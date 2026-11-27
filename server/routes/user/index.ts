@@ -1029,7 +1029,7 @@ router.get<{ id: string }, WatchlistResponse>(
         id: item.tmdbId,
         ratingKey: item.ratingKey,
         title: item.title,
-        mediaType: item.type === 'show' ? 'tv' : 'movie',
+        mediaType: item.type === 'show' ? MediaType.TV : MediaType.MOVIE,
         tmdbId: item.tmdbId,
       })),
     });

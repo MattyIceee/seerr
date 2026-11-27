@@ -141,7 +141,11 @@ class RadarrScanner
           ? this.processing4kTmdbIds
           : this.processingTmdbIds;
 
-        return scanComplete && !processingIds.has(media.tmdbId);
+        return (
+          scanComplete &&
+          media.tmdbId != null &&
+          !processingIds.has(media.tmdbId)
+        );
       });
 
       await this.cleanupOrphanedMovies();
@@ -231,8 +235,13 @@ class RadarrScanner
       });
 
       for (const media of processingMovies) {
-        if (!this.scannedTmdbIds.has(media.tmdbId)) {
-          if (await this.existsInAnyServer(media.tmdbId, false)) {
+        const tmdbId = media.tmdbId;
+        if (tmdbId == null) {
+          continue;
+        }
+
+        if (!this.scannedTmdbIds.has(tmdbId)) {
+          if (await this.existsInAnyServer(tmdbId, false)) {
             continue;
           }
 
@@ -240,7 +249,7 @@ class RadarrScanner
           await mediaRepository.save(media);
           await this.declineOrphanedRequests(media, false);
           this.log(
-            `Movie ${media.tmdbId} not found in any Radarr server. Status reset to UNKNOWN.`,
+            `Movie ${tmdbId} not found in any Radarr server. Status reset to UNKNOWN.`,
             'info'
           );
         }
@@ -262,8 +271,13 @@ class RadarrScanner
       });
 
       for (const media of processing4kMovies) {
-        if (!this.scanned4kTmdbIds.has(media.tmdbId)) {
-          if (await this.existsInAnyServer(media.tmdbId, true)) {
+        const tmdbId = media.tmdbId;
+        if (tmdbId == null) {
+          continue;
+        }
+
+        if (!this.scanned4kTmdbIds.has(tmdbId)) {
+          if (await this.existsInAnyServer(tmdbId, true)) {
             continue;
           }
 
@@ -271,7 +285,7 @@ class RadarrScanner
           await mediaRepository.save(media);
           await this.declineOrphanedRequests(media, true);
           this.log(
-            `Movie ${media.tmdbId} not found in any 4K Radarr server. 4K status reset to UNKNOWN.`,
+            `Movie ${tmdbId} not found in any 4K Radarr server. 4K status reset to UNKNOWN.`,
             'info'
           );
         }

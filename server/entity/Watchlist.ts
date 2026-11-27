@@ -7,6 +7,7 @@ import type { WatchlistItem } from '@server/interfaces/api/discoverInterfaces';
 import logger from '@server/logger';
 import { DbAwareColumn, resolveDbType } from '@server/utils/DbColumnHelper';
 import {
+  Check,
   Column,
   Entity,
   Index,
@@ -26,6 +27,10 @@ export class NotFoundError extends Error {
 }
 
 @Entity()
+@Check(
+  'CHK_watchlist_identity',
+  '"tmdbId" IS NOT NULL OR "hardcoverId" IS NOT NULL'
+)
 @Unique('UNIQUE_USER_DB', ['tmdbId', 'mediaType', 'requestedBy'])
 export class Watchlist implements WatchlistItem {
   @PrimaryGeneratedColumn()
@@ -40,9 +45,12 @@ export class Watchlist implements WatchlistItem {
   @Column({ type: 'varchar' })
   title = '';
 
-  @Column()
+  @Column({ type: 'int', nullable: true })
   @Index()
-  public tmdbId: number;
+  public tmdbId?: number | null;
+
+  @Column({ nullable: true, type: 'int' })
+  public hardcoverId?: number | null;
 
   @ManyToOne(() => User, (user) => user.watchlists, {
     eager: true,
@@ -145,6 +153,10 @@ export class Watchlist implements WatchlistItem {
     mediaType: MediaType,
     user: User
   ): Promise<Watchlist | null> {
+    if (tmdbId == null) {
+      throw new NotFoundError('not Found');
+    }
+
     const watchlistRepository = getRepository(this);
     const watchlist = await watchlistRepository.findOneBy({
       tmdbId,

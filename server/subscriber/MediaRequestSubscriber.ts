@@ -72,6 +72,10 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
     const tmdb = new TheMovieDb();
 
     try {
+      if (entity.media.tmdbId == null) {
+        return;
+      }
+
       const movie = await tmdb.getMovie({
         movieId: entity.media.tmdbId,
       });
@@ -145,6 +149,10 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
     const tmdb = new TheMovieDb();
 
     try {
+      if (entity.media.tmdbId == null) {
+        return;
+      }
+
       const tv = await tmdb.getTvShow({ tvId: entity.media.tmdbId });
 
       notificationManager.sendNotification(Notification.MEDIA_AVAILABLE, {
@@ -341,6 +349,10 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
           apiKey: radarrSettings.apiKey,
           url: RadarrAPI.buildUrl(radarrSettings, '/api/v3'),
         });
+        if (entity.media.tmdbId == null) {
+          return;
+        }
+
         const movie = await tmdb.getMovie({ movieId: entity.media.tmdbId });
 
         if (radarrSettings.tagRequests) {
@@ -614,6 +626,10 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
           apiKey: sonarrSettings.apiKey,
           url: SonarrAPI.buildUrl(sonarrSettings, '/api/v3'),
         });
+        if (media.tmdbId == null) {
+          return;
+        }
+
         const series = await tmdb.getTvShow({ tvId: media.tmdbId });
         const tvdbId = series.external_ids.tvdb_id ?? media.tvdbId;
 

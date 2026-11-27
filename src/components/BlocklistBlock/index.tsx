@@ -8,7 +8,7 @@ import { useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { CalendarIcon, TrashIcon, UserIcon } from '@heroicons/react/24/solid';
-import type { MediaType } from '@server/constants/media';
+import { MediaType } from '@server/constants/media';
 import type { Blocklist } from '@server/entity/Blocklist';
 import axios from 'axios';
 import Link from 'next/link';
@@ -22,7 +22,7 @@ const messages = defineMessages('component.BlocklistBlock', {
 });
 
 interface BlocklistBlockProps {
-  tmdbId: number;
+  tmdbId?: number | null;
   mediaType: MediaType;
   onUpdate?: () => void;
   onDelete?: () => void;
@@ -39,10 +39,23 @@ const BlocklistBlock = ({
   const [isUpdating, setIsUpdating] = useState(false);
   const { addToast } = useToasts();
   const { data } = useSWR<Blocklist>(
-    `/api/v1/blocklist/${tmdbId}?mediaType=${mediaType}`
+    tmdbId != null && mediaType !== MediaType.BOOK
+      ? `/api/v1/blocklist/${tmdbId}?mediaType=${mediaType}`
+      : null
   );
 
-  const removeFromBlocklist = async (tmdbId: number, title?: string) => {
+  if (tmdbId == null || mediaType === MediaType.BOOK) {
+    return null;
+  }
+
+  const removeFromBlocklist = async (
+    tmdbId: number | null | undefined,
+    title?: string
+  ) => {
+    if (tmdbId == null) {
+      return;
+    }
+
     setIsUpdating(true);
 
     try {

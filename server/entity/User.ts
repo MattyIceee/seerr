@@ -106,6 +106,15 @@ export class User {
   @Column({ type: 'integer', default: 0 })
   public permissions = 0;
 
+  @Column({ type: 'integer', default: 0 })
+  public permissionsExt = 0;
+
+  @Column({ nullable: true, type: 'integer' })
+  public bookQuotaLimit?: number;
+
+  @Column({ nullable: true, type: 'integer' })
+  public bookQuotaDays?: number;
+
   @Column()
   public avatar: string;
 

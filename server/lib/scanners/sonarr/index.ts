@@ -162,6 +162,7 @@ class SonarrScanner
 
         return (
           scanComplete &&
+          media.tmdbId != null &&
           !failedToScan &&
           (seasonNumber === undefined
             ? !processingIds.has(media.tmdbId)

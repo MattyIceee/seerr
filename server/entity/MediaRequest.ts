@@ -774,7 +774,7 @@ export class MediaRequest {
           break;
       }
 
-      if (entity.type === MediaType.MOVIE) {
+      if (entity.type === MediaType.MOVIE && media.tmdbId != null) {
         const movie = await tmdb.getMovie({ movieId: media.tmdbId });
         notificationManager.sendNotification(type, {
           media,
@@ -793,7 +793,7 @@ export class MediaRequest {
           }),
           image: `https://image.tmdb.org/t/p/w600_and_h900_bestv2${movie.poster_path}`,
         });
-      } else if (entity.type === MediaType.TV) {
+      } else if (entity.type === MediaType.TV && media.tmdbId != null) {
         const tv = await tmdb.getTvShow({ tvId: media.tmdbId });
         notificationManager.sendNotification(type, {
           media,
