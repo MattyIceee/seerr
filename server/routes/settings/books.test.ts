@@ -175,6 +175,16 @@ describe('books settings API', () => {
     assert.equal(settings.books.kavita.apiKey, 'new-kavita-key');
   });
 
+  it('clears removed quota values', async () => {
+    const res = await request(app)
+      .post('/settings/books')
+      .send({ ...structuredClone(storedBooks), defaultQuota: {} });
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.defaultQuota, {});
+    assert.deepEqual(settings.books.defaultQuota, {});
+  });
+
   it('rejects invalid settings', async () => {
     const res = await request(app)
       .post('/settings/books')

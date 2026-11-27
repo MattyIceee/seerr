@@ -123,6 +123,7 @@ booksSettingsRoutes.post(
     };
 
     settings.books = updatedBooks;
+    settings.books.defaultQuota = updatedBooks.defaultQuota;
     await settings.save();
 
     return res.status(200).json(booksSettingsResponse(settings.books));

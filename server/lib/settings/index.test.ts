@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-let Settings: typeof import('@server/lib/settings').default;
+import type SettingsClass from '@server/lib/settings';
+
+let Settings: typeof SettingsClass;
 let configDirectory: string;
 const originalConfigDirectory = process.env.CONFIG_DIRECTORY;
 
