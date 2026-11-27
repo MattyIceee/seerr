@@ -102,7 +102,7 @@ jobs:
           images: ghcr.io/${{ steps.repository.outputs.owner }}/seerr
           tags: |
             type=raw,value=books,enable=${{ github.ref == 'refs/heads/books' }}
-            type=sha,prefix=books-,enable=${{ github.event_name == 'push' }}
+            type=sha,prefix=books-
             type=ref,event=tag
 
       - name: Build and push image

@@ -43,14 +43,19 @@ if ! command -v gh >/dev/null 2>&1; then
 fi
 
 printf 'Listing workflows in %s.\n' "$REPO"
-WORKFLOWS=$(gh workflow list --all --repo "$REPO" --json name,path,state --template '{{range .}}{{tabwriter .name}}{{tab}}{{.path}}{{tab}}{{.state}}{{"\n"}}{{end}}') || {
+WORKFLOWS=$(gh workflow list --all --repo "$REPO" --json id,name,path,state --jq '.[] | [.id, .name, .path, .state] | @tsv') || {
   printf 'Could not list workflows in %s. Enable Actions in the repository settings and authenticate gh, then retry.\n' "$REPO" >&2
   exit 1
 }
 
+if [ -z "$WORKFLOWS" ]; then
+  printf 'No workflows found in %s. If Actions are not enabled yet, enable them first.\n' "$REPO"
+  exit 0
+fi
+
 STATUS=0
-while IFS="$(printf '\t')" read -r NAME WORKFLOW_PATH WORKFLOW_STATE; do
-  if [ "$WORKFLOW_PATH" = ".github/workflows/fork-books.yml" ] || [ "$WORKFLOW_STATE" != "active" ]; then
+while IFS="$(printf '\t')" read -r WORKFLOW_ID NAME WORKFLOW_PATH WORKFLOW_STATE; do
+  if [ -z "$WORKFLOW_ID" ] || [ "$WORKFLOW_PATH" = ".github/workflows/fork-books.yml" ] || [ "$WORKFLOW_STATE" != "active" ]; then
     continue
   fi
 
@@ -58,7 +63,7 @@ while IFS="$(printf '\t')" read -r NAME WORKFLOW_PATH WORKFLOW_STATE; do
     printf 'Would disable: %s (%s)\n' "$NAME" "$WORKFLOW_PATH"
   else
     printf 'Disabling: %s (%s)\n' "$NAME" "$WORKFLOW_PATH"
-    if ! gh workflow disable "$WORKFLOW_PATH" --repo "$REPO"; then
+    if ! gh workflow disable "$WORKFLOW_ID" --repo "$REPO"; then
       printf 'Could not disable: %s (%s)\n' "$NAME" "$WORKFLOW_PATH" >&2
       STATUS=1
     fi
