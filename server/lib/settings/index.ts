@@ -1,3 +1,4 @@
+import { booksEnabled } from '@server/books/lib/switch';
 import { MediaServerType } from '@server/constants/server';
 import { Permission } from '@server/lib/permissions';
 import { runMigrations } from '@server/lib/settings/migrator';
@@ -101,6 +102,33 @@ export interface SonarrSettings extends DVRSettings {
   animeTags?: number[];
   enableSeasonFolders: boolean;
   monitorNewItems: 'all' | 'none';
+}
+
+export interface NabusSettings {
+  id: number;
+  name: string;
+  hostname: string;
+  port: number;
+  useSsl: boolean;
+  baseUrl?: string;
+  apiKey: string;
+  isDefault: boolean;
+  syncEnabled: boolean;
+  audiobookProfileId: number;
+  audiobookRootFolder: string;
+  ebookProfileId: number;
+  ebookRootFolder: string;
+}
+
+export interface BooksSettings {
+  enabled: boolean;
+  scriptorium: { url: string; apiKey: string };
+  nabus: NabusSettings[];
+  kavita: { url: string; apiKey: string; libraryIds: number[] };
+  plexAudiobookLibraryIds: string[];
+  defaultQuota: { quotaLimit?: number; quotaDays?: number };
+  defaultPermissionsExt: number;
+  bulkGrantDone: boolean;
 }
 
 interface Quota {
@@ -209,6 +237,7 @@ interface FullPublicSettings extends PublicSettings {
   jellyfinServerName?: string;
   partialRequestsEnabled: boolean;
   enableSpecialEpisodes: boolean;
+  booksEnabled: boolean;
   cacheImages: boolean;
   vapidPublic: string;
   enablePushRegistration: boolean;
@@ -385,6 +414,7 @@ export interface AllSettings {
   tautulli: TautulliSettings;
   radarr: RadarrSettings[];
   sonarr: SonarrSettings[];
+  books: BooksSettings;
   public: PublicSettings;
   notifications: NotificationSettings;
   jobs: Record<JobId, JobSettings>;
@@ -463,6 +493,16 @@ class Settings {
       },
       radarr: [],
       sonarr: [],
+      books: {
+        enabled: false,
+        scriptorium: { url: '', apiKey: '' },
+        nabus: [],
+        kavita: { url: '', apiKey: '', libraryIds: [] },
+        plexAudiobookLibraryIds: [],
+        defaultQuota: {},
+        defaultPermissionsExt: 0,
+        bulkGrantDone: false,
+      },
       public: {
         initialized: false,
       },
@@ -702,6 +742,14 @@ class Settings {
     this.data.sonarr = data;
   }
 
+  get books(): BooksSettings {
+    return this.data.books;
+  }
+
+  set books(data: BooksSettings) {
+    this.data.books = mergeSettings(this.data.books, data);
+  }
+
   get public(): PublicSettings {
     return this.data.public;
   }
@@ -734,6 +782,7 @@ class Settings {
       mediaServerType: this.main.mediaServerType,
       partialRequestsEnabled: this.data.main.partialRequestsEnabled,
       enableSpecialEpisodes: this.data.main.enableSpecialEpisodes,
+      booksEnabled: booksEnabled(),
       cacheImages: this.data.main.cacheImages,
       vapidPublic: this.vapidPublic,
       enablePushRegistration: this.data.notifications.agents.webpush.enabled,
