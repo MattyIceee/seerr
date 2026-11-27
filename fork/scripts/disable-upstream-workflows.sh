@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 
+REPO_SET=false
 REPO=MattyIceee/seerr
 DRY_RUN=false
 
@@ -24,12 +25,13 @@ while [ "$#" -gt 0 ]; do
       exit 2
       ;;
     *)
-      if [ "$REPO" != "MattyIceee/seerr" ]; then
+      if [ "$REPO_SET" = true ]; then
         printf 'Only one repository may be specified.\n' >&2
         usage >&2
         exit 2
       fi
       REPO=$1
+      REPO_SET=true
       shift
       ;;
   esac
@@ -41,20 +43,28 @@ if ! command -v gh >/dev/null 2>&1; then
 fi
 
 printf 'Listing workflows in %s.\n' "$REPO"
-if ! WORKFLOWS=$(gh workflow list --all --repo "$REPO" --json id,name,path,state); then
+WORKFLOWS=$(gh workflow list --all --repo "$REPO" --json name,path,state --template '{{range .}}{{tabwriter .name}}{{tab}}{{.path}}{{tab}}{{.state}}{{"\n"}}{{end}}') || {
   printf 'Could not list workflows in %s. Enable Actions in the repository settings and authenticate gh, then retry.\n' "$REPO" >&2
   exit 1
-fi
+}
 
-printf '%s\n' "$WORKFLOWS" | while IFS="$(printf '\t')" read -r ID NAME PATH STATE; do
-  if [ "$PATH" = ".github/workflows/fork-books.yml" ] || [ "$STATE" != "active" ]; then
+STATUS=0
+while IFS="$(printf '\t')" read -r NAME WORKFLOW_PATH WORKFLOW_STATE; do
+  if [ "$WORKFLOW_PATH" = ".github/workflows/fork-books.yml" ] || [ "$WORKFLOW_STATE" != "active" ]; then
     continue
   fi
 
   if [ "$DRY_RUN" = true ]; then
-    printf 'Would disable: %s (%s)\n' "$NAME" "$ID"
+    printf 'Would disable: %s (%s)\n' "$NAME" "$WORKFLOW_PATH"
   else
-    printf 'Disabling: %s (%s)\n' "$NAME" "$ID"
-    gh workflow disable "$ID" --repo "$REPO"
+    printf 'Disabling: %s (%s)\n' "$NAME" "$WORKFLOW_PATH"
+    if ! gh workflow disable "$WORKFLOW_PATH" --repo "$REPO"; then
+      printf 'Could not disable: %s (%s)\n' "$NAME" "$WORKFLOW_PATH" >&2
+      STATUS=1
+    fi
   fi
-done
+done <<EOF
+$WORKFLOWS
+EOF
+
+exit "$STATUS"
