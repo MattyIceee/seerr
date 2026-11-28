@@ -3,6 +3,7 @@ import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import PermissionEdit from '@app/components/PermissionEdit';
+import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
 import { useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
@@ -28,6 +29,7 @@ const messages = defineMessages(
 const UserPermissions = () => {
   const intl = useIntl();
   const { addToast } = useToasts();
+  const settings = useSettings();
   const router = useRouter();
   const { user: currentUser } = useUser();
   const { user, revalidate: revalidateUser } = useUser({
@@ -37,7 +39,7 @@ const UserPermissions = () => {
     data,
     error,
     mutate: revalidate,
-  } = useSWR<{ permissions?: number }>(
+  } = useSWR<{ permissions?: number; permissionsExt?: number }>(
     user ? `/api/v1/user/${user?.id}/settings/permissions` : null
   );
 
@@ -80,12 +82,16 @@ const UserPermissions = () => {
       <Formik
         initialValues={{
           currentPermissions: data?.permissions,
+          currentPermissionsExt: data?.permissionsExt ?? 0,
         }}
         enableReinitialize
         onSubmit={async (values) => {
           try {
             await axios.post(`/api/v1/user/${user?.id}/settings/permissions`, {
               permissions: values.currentPermissions ?? 0,
+              ...(settings.currentSettings.booksEnabled && {
+                permissionsExt: values.currentPermissionsExt ?? 0,
+              }),
             });
 
             addToast(intl.formatMessage(messages.toastSettingsSuccess), {
@@ -111,8 +117,12 @@ const UserPermissions = () => {
                   actingUser={currentUser}
                   currentUser={user}
                   currentPermission={values.currentPermissions ?? 0}
+                  currentPermissionExt={values.currentPermissionsExt ?? 0}
                   onUpdate={(newPermission) =>
                     setFieldValue('currentPermissions', newPermission)
+                  }
+                  onUpdateExt={(newPermissionsExt) =>
+                    setFieldValue('currentPermissionsExt', newPermissionsExt)
                   }
                 />
               </div>

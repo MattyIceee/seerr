@@ -1,6 +1,7 @@
 import useSettings from '@app/hooks/useSettings';
 import type { User } from '@app/hooks/useUser';
-import { Permission } from '@app/hooks/useUser';
+import { Permission, PermissionExt } from '@app/hooks/useUser';
+import { hasPermissionExt } from '@server/books/lib/permissionsExt';
 import { hasPermission } from '@server/lib/permissions';
 
 export interface PermissionItem {
@@ -8,12 +9,14 @@ export interface PermissionItem {
   name: string;
   description: string;
   permission: Permission;
+  permissionExt?: PermissionExt;
   children?: PermissionItem[];
   requires?: PermissionRequirement[];
 }
 
 interface PermissionRequirement {
   permissions: Permission[];
+  permissionsExt?: PermissionExt[];
   type?: 'and' | 'or';
 }
 
@@ -22,8 +25,10 @@ interface PermissionOptionProps {
   actingUser?: User;
   currentUser?: User;
   currentPermission: number;
+  currentPermissionExt?: number;
   parent?: PermissionItem;
   onUpdate: (newPermissions: number) => void;
+  onUpdateExt?: (newPermissionsExt: number) => void;
 }
 
 const PermissionOption = ({
@@ -31,7 +36,9 @@ const PermissionOption = ({
   actingUser,
   currentUser,
   currentPermission,
+  currentPermissionExt = 0,
   onUpdate,
+  onUpdateExt,
   parent,
 }: PermissionOptionProps) => {
   const settings = useSettings();
@@ -44,9 +51,16 @@ const PermissionOption = ({
     Permission.AUTO_APPROVE_4K_MOVIE,
     Permission.AUTO_APPROVE_4K_TV,
   ];
+  const autoApprovePermissionsExt = [
+    PermissionExt.AUTO_APPROVE_AUDIOBOOK,
+    PermissionExt.AUTO_APPROVE_EBOOK,
+  ];
 
   let disabled = false;
-  let checked = hasPermission(option.permission, currentPermission);
+  let checked =
+    option.permissionExt !== undefined
+      ? !!(currentPermissionExt & option.permissionExt)
+      : hasPermission(option.permission, currentPermission);
 
   if (
     // Permissions for user ID 1 (Plex server owner) cannot be changed
@@ -55,7 +69,9 @@ const PermissionOption = ({
     (option.permission !== Permission.ADMIN &&
       hasPermission(Permission.ADMIN, currentPermission)) ||
     // Manage Requests permission automatically grants all Auto-Approve permissions
-    (autoApprovePermissions.includes(option.permission) &&
+    ((autoApprovePermissions.includes(option.permission) ||
+      (option.permissionExt !== undefined &&
+        autoApprovePermissionsExt.includes(option.permissionExt))) &&
       hasPermission(Permission.MANAGE_REQUESTS, currentPermission)) ||
     // Selecting a parent permission automatically selects all children
     (!!parent?.permission &&
@@ -76,11 +92,31 @@ const PermissionOption = ({
   if (
     // Some permissions are dependent on others; check requirements are fulfilled
     (option.requires &&
-      !option.requires.every((requirement) =>
-        hasPermission(requirement.permissions, currentPermission, {
-          type: requirement.type ?? 'and',
-        })
-      )) ||
+      !option.requires.every((requirement) => {
+        const options = { type: requirement.type ?? 'and' } as const;
+        const legacyPermission = hasPermission(
+          requirement.permissions,
+          currentPermission,
+          options
+        );
+
+        if (!requirement.permissionsExt?.length) {
+          return legacyPermission;
+        }
+
+        const extendedPermission = hasPermissionExt(
+          requirement.permissionsExt,
+          {
+            permissions: currentPermission,
+            permissionsExt: currentPermissionExt,
+          },
+          options
+        );
+
+        return options.type === 'or'
+          ? legacyPermission || extendedPermission
+          : legacyPermission && extendedPermission;
+      })) ||
     // Request 4K and Auto-Approve 4K require both 4K movie & 4K series requests to be enabled
     ((option.permission === Permission.REQUEST_4K ||
       option.permission === Permission.AUTO_APPROVE_4K) &&
@@ -109,10 +145,23 @@ const PermissionOption = ({
         <div className="flex h-6 items-center">
           <input
             id={option.id}
-            name="permissions"
+            name={
+              option.permissionExt !== undefined
+                ? 'permissionsExt'
+                : 'permissions'
+            }
             type="checkbox"
             disabled={disabled}
             onChange={() => {
+              if (option.permissionExt !== undefined) {
+                onUpdateExt?.(
+                  currentPermissionExt & option.permissionExt
+                    ? currentPermissionExt - option.permissionExt
+                    : currentPermissionExt + option.permissionExt
+                );
+                return;
+              }
+
               onUpdate(
                 hasPermission(option.permission, currentPermission)
                   ? currentPermission - option.permission
@@ -138,7 +187,11 @@ const PermissionOption = ({
           <PermissionOption
             option={child}
             currentPermission={currentPermission}
+            currentPermissionExt={currentPermissionExt}
             onUpdate={(newPermission) => onUpdate(newPermission)}
+            onUpdateExt={(newPermissionsExt) =>
+              onUpdateExt?.(newPermissionsExt)
+            }
             parent={option}
           />
         </div>
