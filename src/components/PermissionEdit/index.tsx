@@ -1,8 +1,9 @@
+import { bookPermissionMessages } from '@app/components/Books/permissionMessages';
 import type { PermissionItem } from '@app/components/PermissionOption';
 import PermissionOption from '@app/components/PermissionOption';
 import useSettings from '@app/hooks/useSettings';
 import type { User } from '@app/hooks/useUser';
-import { Permission } from '@app/hooks/useUser';
+import { Permission, PermissionExt } from '@app/hooks/useUser';
 import defineMessages from '@app/utils/defineMessages';
 import { MediaServerType } from '@server/constants/server';
 import { useIntl } from 'react-intl';
@@ -91,14 +92,18 @@ interface PermissionEditProps {
   actingUser?: User;
   currentUser?: User;
   currentPermission: number;
+  currentPermissionExt?: number;
   onUpdate: (newPermissions: number) => void;
+  onUpdateExt?: (newPermissionsExt: number) => void;
 }
 
 export const PermissionEdit = ({
   actingUser,
   currentUser,
   currentPermission,
+  currentPermissionExt = 0,
   onUpdate,
+  onUpdateExt,
 }: PermissionEditProps) => {
   const intl = useIntl();
   const settings = useSettings();
@@ -182,6 +187,30 @@ export const PermissionEdit = ({
           description: intl.formatMessage(messages.requestTvDescription),
           permission: Permission.REQUEST_TV,
         },
+        ...(settings.currentSettings.booksEnabled && onUpdateExt
+          ? [
+              {
+                id: 'request-audiobooks',
+                name: intl.formatMessage(
+                  bookPermissionMessages.requestAudiobooks
+                ),
+                description: intl.formatMessage(
+                  bookPermissionMessages.requestAudiobooksDescription
+                ),
+                permission: Permission.NONE,
+                permissionExt: PermissionExt.REQUEST_AUDIOBOOK,
+              },
+              {
+                id: 'request-ebooks',
+                name: intl.formatMessage(bookPermissionMessages.requestEbooks),
+                description: intl.formatMessage(
+                  bookPermissionMessages.requestEbooksDescription
+                ),
+                permission: Permission.NONE,
+                permissionExt: PermissionExt.REQUEST_EBOOK,
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -219,6 +248,46 @@ export const PermissionEdit = ({
             },
           ],
         },
+        ...(settings.currentSettings.booksEnabled && onUpdateExt
+          ? [
+              {
+                id: 'autoapproveaudiobooks',
+                name: intl.formatMessage(
+                  bookPermissionMessages.autoapproveAudiobooks
+                ),
+                description: intl.formatMessage(
+                  bookPermissionMessages.autoapproveAudiobooksDescription
+                ),
+                permission: Permission.NONE,
+                permissionExt: PermissionExt.AUTO_APPROVE_AUDIOBOOK,
+                requires: [
+                  {
+                    permissions: [Permission.REQUEST],
+                    permissionsExt: [PermissionExt.REQUEST_AUDIOBOOK],
+                    type: 'or' as const,
+                  },
+                ],
+              },
+              {
+                id: 'autoapproveebooks',
+                name: intl.formatMessage(
+                  bookPermissionMessages.autoapproveEbooks
+                ),
+                description: intl.formatMessage(
+                  bookPermissionMessages.autoapproveEbooksDescription
+                ),
+                permission: Permission.NONE,
+                permissionExt: PermissionExt.AUTO_APPROVE_EBOOK,
+                requires: [
+                  {
+                    permissions: [Permission.REQUEST],
+                    permissionsExt: [PermissionExt.REQUEST_EBOOK],
+                    type: 'or' as const,
+                  },
+                ],
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -366,7 +435,9 @@ export const PermissionEdit = ({
           actingUser={actingUser}
           currentUser={currentUser}
           currentPermission={currentPermission}
+          currentPermissionExt={currentPermissionExt}
           onUpdate={(newPermission) => onUpdate(newPermission)}
+          onUpdateExt={(newPermissionsExt) => onUpdateExt?.(newPermissionsExt)}
         />
       ))}
     </>

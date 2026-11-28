@@ -1,3 +1,5 @@
+import type { PermissionExt } from '@server/books/lib/permissionsExt';
+import { hasPermissionExt } from '@server/books/lib/permissionsExt';
 import { MediaRequestStatus, MediaType } from '@server/constants/media';
 import { UserType } from '@server/constants/user';
 import { getRepository } from '@server/datasource';
@@ -199,6 +201,13 @@ export class User {
     options?: PermissionCheckOptions
   ): boolean {
     return !!hasPermission(permissions, this.permissions, options);
+  }
+
+  public hasPermissionExt(
+    permissions: PermissionExt | PermissionExt[],
+    options?: PermissionCheckOptions
+  ): boolean {
+    return hasPermissionExt(permissions, this, options);
   }
 
   public passwordMatch(password: string): Promise<boolean> {

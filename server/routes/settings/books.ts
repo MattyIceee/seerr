@@ -98,6 +98,7 @@ booksSettingsRoutes.post(
     const currentBooks = settings.books;
     const updatedBooks: BooksSettings = {
       ...bodyResult.data,
+      bulkGrantDone: currentBooks.bulkGrantDone,
       scriptorium: {
         ...bodyResult.data.scriptorium,
         apiKey: preserveApiKey(
