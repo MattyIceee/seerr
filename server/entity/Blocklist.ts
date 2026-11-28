@@ -6,6 +6,7 @@ import type { BlocklistItem } from '@server/interfaces/api/blocklistInterfaces';
 import { DbAwareColumn } from '@server/utils/DbColumnHelper';
 import type { EntityManager } from 'typeorm';
 import {
+  Check,
   Column,
   Entity,
   Index,
@@ -18,6 +19,14 @@ import {
 import type { ZodNumber, ZodOptional, ZodString } from 'zod';
 
 @Entity()
+@Check(
+  'CHK_blocklist_identity',
+  '"tmdbId" IS NOT NULL OR "hardcoverId" IS NOT NULL'
+)
+@Index('IDX_blocklist_hardcover', ['hardcoverId', 'mediaType'], {
+  unique: true,
+  where: '"hardcoverId" IS NOT NULL',
+})
 @Unique(['tmdbId', 'mediaType'])
 export class Blocklist implements BlocklistItem {
   @PrimaryGeneratedColumn()
@@ -29,9 +38,12 @@ export class Blocklist implements BlocklistItem {
   @Column({ nullable: true, type: 'varchar' })
   title?: string;
 
-  @Column()
+  @Column({ type: 'int', nullable: true })
   @Index()
-  public tmdbId: number;
+  public tmdbId?: number | null;
+
+  @Column({ nullable: true, type: 'int' })
+  public hardcoverId?: number | null;
 
   @ManyToOne(() => User, (user) => user.id, {
     eager: true,

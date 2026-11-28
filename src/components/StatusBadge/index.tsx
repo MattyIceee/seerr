@@ -6,7 +6,7 @@ import useSettings from '@app/hooks/useSettings';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { MediaStatus } from '@server/constants/media';
+import { MediaStatus, MediaType } from '@server/constants/media';
 import { MediaServerType } from '@server/constants/server';
 import type { DownloadingItem } from '@server/lib/downloadtracker';
 import { useIntl } from 'react-intl';
@@ -28,8 +28,8 @@ interface StatusBadgeProps {
   inProgress?: boolean;
   plexUrl?: string;
   serviceUrl?: string;
-  tmdbId?: number;
-  mediaType?: 'movie' | 'tv';
+  tmdbId?: number | null;
+  mediaType?: `${MediaType}`;
   title?: string | string[];
   statusLabelOverride?: string;
 }
@@ -49,6 +49,8 @@ const StatusBadge = ({
   const intl = useIntl();
   const { hasPermission } = useUser();
   const settings = useSettings();
+  const isMovie = mediaType === MediaType.MOVIE;
+  const isTv = mediaType === MediaType.TV;
 
   let mediaLink: string | undefined;
   let mediaLinkDescription: string | undefined;
@@ -58,28 +60,24 @@ const StatusBadge = ({
   };
 
   if (
-    mediaType &&
+    (isMovie || isTv) &&
     plexUrl &&
     hasPermission(
       is4k
         ? [
             Permission.REQUEST_4K,
-            mediaType === 'movie'
-              ? Permission.REQUEST_4K_MOVIE
-              : Permission.REQUEST_4K_TV,
+            isMovie ? Permission.REQUEST_4K_MOVIE : Permission.REQUEST_4K_TV,
           ]
         : [
             Permission.REQUEST,
-            mediaType === 'movie'
-              ? Permission.REQUEST_MOVIE
-              : Permission.REQUEST_TV,
+            isMovie ? Permission.REQUEST_MOVIE : Permission.REQUEST_TV,
           ],
       {
         type: 'or',
       }
     ) &&
     (!is4k ||
-      (mediaType === 'movie'
+      (isMovie
         ? settings.currentSettings.movie4kEnabled
         : settings.currentSettings.series4kEnabled))
   ) {
@@ -93,17 +91,21 @@ const StatusBadge = ({
             : 'Jellyfin',
     });
   } else if (hasPermission(Permission.MANAGE_REQUESTS)) {
-    if (mediaType && tmdbId) {
+    if ((isMovie || isTv) && tmdbId != null) {
       mediaLink = `/${mediaType}/${tmdbId}?manage=1`;
       mediaLinkDescription = intl.formatMessage(messages.managemedia, {
         mediaType: intl.formatMessage(
-          mediaType === 'movie' ? globalMessages.movie : globalMessages.tvshow
+          isMovie ? globalMessages.movie : globalMessages.tvshow
         ),
       });
-    } else if (hasPermission(Permission.ADMIN) && serviceUrl) {
+    } else if (
+      (isMovie || isTv) &&
+      hasPermission(Permission.ADMIN) &&
+      serviceUrl
+    ) {
       mediaLink = serviceUrl;
       mediaLinkDescription = intl.formatMessage(messages.openinarr, {
-        arr: mediaType === 'movie' ? 'Radarr' : 'Sonarr',
+        arr: isMovie ? 'Radarr' : 'Sonarr',
       });
     }
   }

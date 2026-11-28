@@ -10,6 +10,7 @@ import { getRepository } from '@server/datasource';
 import { Blocklist } from '@server/entity/Blocklist';
 import type { User } from '@server/entity/User';
 import { Watchlist } from '@server/entity/Watchlist';
+import Edition from '@server/entity/books/Edition';
 import type { DownloadingItem } from '@server/lib/downloadtracker';
 import downloadTracker from '@server/lib/downloadtracker';
 import { Permission } from '@server/lib/permissions';
@@ -19,6 +20,7 @@ import { DbAwareColumn, resolveDbType } from '@server/utils/DbColumnHelper';
 import { getHostname } from '@server/utils/getHostname';
 import {
   AfterLoad,
+  Check,
   Column,
   Entity,
   Index,
@@ -32,7 +34,15 @@ import { MediaRequest } from './MediaRequest';
 import Season from './Season';
 
 @Entity()
+@Check(
+  'CHK_media_identity',
+  '"tmdbId" IS NOT NULL OR "hardcoverId" IS NOT NULL'
+)
 @Index(['tmdbId', 'mediaType'])
+@Index('IDX_media_hardcover', ['hardcoverId', 'mediaType'], {
+  unique: true,
+  where: '"hardcoverId" IS NOT NULL',
+})
 class Media {
   public static async getRelatedMedia(
     user: User | undefined,
@@ -120,9 +130,12 @@ class Media {
   @Column({ type: 'varchar' })
   public mediaType: MediaType;
 
-  @Column()
+  @Column({ type: 'int', nullable: true })
   @Index()
-  public tmdbId: number;
+  public tmdbId?: number | null;
+
+  @Column({ nullable: true, type: 'int' })
+  public hardcoverId?: number | null;
 
   @Column({ unique: true, nullable: true })
   @Index()
@@ -153,6 +166,9 @@ class Media {
     eager: true,
   })
   public seasons: Season[];
+
+  @OneToMany(() => Edition, (edition) => edition.media)
+  public editions: Edition[];
 
   @OneToMany(() => Issue, (issue) => issue.media, { cascade: true })
   public issues: Issue[];

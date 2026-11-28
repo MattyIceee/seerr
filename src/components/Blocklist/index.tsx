@@ -296,7 +296,14 @@ const BlocklistedItem = ({ item, revalidateList }: BlocklistedItemProps) => {
     );
   }
 
-  const removeFromBlocklist = async (tmdbId: number, title?: string) => {
+  const removeFromBlocklist = async (
+    tmdbId: number | null | undefined,
+    title?: string
+  ) => {
+    if (tmdbId == null) {
+      return;
+    }
+
     setIsUpdating(true);
 
     try {

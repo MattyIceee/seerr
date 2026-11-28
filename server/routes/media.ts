@@ -214,6 +214,21 @@ mediaRoutes.delete(
       const is4k = String(req.query.is4k) === 'true';
       const isMovie = media.mediaType === MediaType.MOVIE;
 
+      if (media.mediaType === MediaType.BOOK) {
+        return next({
+          status: 400,
+          message: 'Book media files cannot be deleted',
+        });
+      }
+
+      const tmdbId = media.tmdbId;
+      if (tmdbId == null) {
+        return next({
+          status: 400,
+          message: 'TMDB ID not found',
+        });
+      }
+
       let serviceSettings;
       if (isMovie) {
         serviceSettings = settings.radarr.find(
@@ -271,10 +286,10 @@ mediaRoutes.delete(
       }
 
       if (isMovie) {
-        await (service as RadarrAPI).removeMovie(media.tmdbId);
+        await (service as RadarrAPI).removeMovie(tmdbId);
       } else {
         const tmdb = new TheMovieDb();
-        const series = await tmdb.getTvShow({ tvId: media.tmdbId });
+        const series = await tmdb.getTvShow({ tvId: tmdbId });
         const tvdbId = series.external_ids.tvdb_id ?? media.tvdbId;
         if (!tvdbId) {
           throw new Error('TVDB ID not found');

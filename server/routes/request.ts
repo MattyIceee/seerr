@@ -244,6 +244,11 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
                 ?.profiles?.find((profile) => profile.id === r.profileId)?.name,
             };
           }
+          default:
+            return {
+              ...r,
+              profileName: undefined,
+            };
         }
       });
 
@@ -273,6 +278,11 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
                 ),
               };
             }
+            default:
+              return {
+                ...r,
+                canRemove: false,
+              };
           }
         });
       }
@@ -576,15 +586,23 @@ requestRoutes.put<{ requestId: string }>(
               });
             }
 
+            const tmdbId = request.media.tmdbId;
+            if (tmdbId == null) {
+              return next({
+                status: 400,
+                message: 'TMDB ID not found',
+              });
+            }
+
             // Same key as create, so an edit cannot claim a season that a new
             // request is taking at the same moment
             return mediaLock.dispatch(
-              mediaKey(MediaType.TV, request.media.tmdbId),
+              mediaKey(MediaType.TV, tmdbId),
               async () => {
                 // Get existing media so we can work with all the requests
                 const media = await mediaRepository.findOneOrFail({
                   where: {
-                    tmdbId: request.media.tmdbId,
+                    tmdbId,
                     mediaType: MediaType.TV,
                   },
                   relations: { requests: true },

@@ -1,15 +1,16 @@
 import TitleCard from '@app/components/TitleCard';
 import { Permission, useUser } from '@app/hooks/useUser';
+import { MediaType } from '@server/constants/media';
 import type { MovieDetails } from '@server/models/Movie';
 import type { TvDetails } from '@server/models/Tv';
 import { useInView } from 'react-intersection-observer';
 import useSWR from 'swr';
 
 export interface TmdbTitleCardProps {
-  id: number;
-  tmdbId: number;
+  id?: number | null;
+  tmdbId?: number | null;
   tvdbId?: number;
-  type: 'movie' | 'tv';
+  type: `${MediaType}`;
   canExpand?: boolean;
   isAddedToWatchlist?: boolean;
   mutateParent?: () => void;
@@ -36,8 +37,14 @@ const TmdbTitleCard = ({
   const url =
     type === 'movie' ? `/api/v1/movie/${tmdbId}` : `/api/v1/tv/${tmdbId}`;
   const { data: title, error } = useSWR<MovieDetails | TvDetails>(
-    inView ? `${url}` : null
+    inView && id != null && tmdbId != null && type !== MediaType.BOOK
+      ? url
+      : null
   );
+
+  if (id == null || tmdbId == null || type === MediaType.BOOK) {
+    return null;
+  }
 
   if (!title && !error) {
     return (

@@ -2,14 +2,15 @@ import CollectionRequestModal from '@app/components/RequestModal/CollectionReque
 import MovieRequestModal from '@app/components/RequestModal/MovieRequestModal';
 import TvRequestModal from '@app/components/RequestModal/TvRequestModal';
 import { Transition } from '@headlessui/react';
+import { MediaType } from '@server/constants/media';
 import type { MediaStatus } from '@server/constants/media';
 import type { MediaRequest } from '@server/entity/MediaRequest';
 import type { NonFunctionProperties } from '@server/interfaces/api/common';
 
 interface RequestModalProps {
   show: boolean;
-  type: 'movie' | 'tv' | 'collection';
-  tmdbId: number;
+  type: `${MediaType}` | 'collection';
+  tmdbId?: number | null;
   is4k?: boolean;
   editRequest?: NonFunctionProperties<MediaRequest>;
   onComplete?: (newStatus: MediaStatus) => void;
@@ -27,6 +28,10 @@ const RequestModal = ({
   onUpdating,
   onCancel,
 }: RequestModalProps) => {
+  if (tmdbId == null || type === MediaType.BOOK) {
+    return null;
+  }
+
   return (
     <Transition
       as="div"
