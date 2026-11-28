@@ -4299,6 +4299,41 @@ paths:
                   type: string
               required:
                 - password
+  /book/permissions/bulk-grant:
+    post:
+      summary: Grant book request permissions to existing requesters
+      description: |
+        Adds audiobook and ebook request permission to every user who can already request movies or series. Requires the `MANAGE_USERS` permission and returns 404 while books are disabled. The operation only runs once.
+      tags:
+        - users
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Bulk grant result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  granted:
+                    type: integer
+                    example: 2
+                  alreadyDone:
+                    type: boolean
+                    example: false
+                required:
+                  - granted
+                  - alreadyDone
+        '403':
+          description: Missing MANAGE_USERS permission
+        '404':
+          description: Books are disabled
   /user:
     get:
       summary: Get all users
