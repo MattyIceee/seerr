@@ -24,6 +24,7 @@ const defaultSettings = {
   originalLanguage: '',
   mediaServerType: MediaServerType.NOT_CONFIGURED,
   partialRequestsEnabled: true,
+  booksEnabled: false,
   enableSpecialEpisodes: false,
   cacheImages: false,
   vapidPublic: '',
