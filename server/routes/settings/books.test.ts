@@ -195,6 +195,24 @@ describe('books settings API', () => {
     assert.equal(settings.books.enabled, false);
   });
 
+  it('keeps the bulk grant completion marker server-owned', async () => {
+    settings.books.bulkGrantDone = true;
+    const resetAttempt = await request(app)
+      .post('/settings/books')
+      .send({ ...storedBooks, bulkGrantDone: false });
+
+    assert.equal(resetAttempt.status, 200);
+    assert.equal(settings.books.bulkGrantDone, true);
+
+    settings.books.bulkGrantDone = false;
+    const prematureAttempt = await request(app)
+      .post('/settings/books')
+      .send({ ...storedBooks, bulkGrantDone: true });
+
+    assert.equal(prematureAttempt.status, 200);
+    assert.equal(settings.books.bulkGrantDone, false);
+  });
+
   it('requires MANAGE_SETTINGS', async () => {
     const restrictedApp = createApp(false);
 

@@ -1,3 +1,4 @@
+import { PermissionExt } from '@server/books/lib/permissionsExt';
 import { UserType } from '@server/constants/user';
 import type { PermissionCheckOptions } from '@server/lib/permissions';
 import { hasPermission, Permission } from '@server/lib/permissions';
@@ -6,7 +7,7 @@ import { useRouter } from 'next/router';
 import type { MutatorCallback } from 'swr';
 import useSWR from 'swr';
 
-export { Permission, UserType };
+export { Permission, PermissionExt, UserType };
 export type { PermissionCheckOptions };
 
 export interface User {
@@ -19,6 +20,7 @@ export interface User {
   email: string;
   avatar: string;
   permissions: number;
+  permissionsExt: number;
   userType: number;
   createdAt: Date;
   updatedAt: Date;

@@ -209,6 +209,7 @@ router.post(
         username: body.username,
         password: body.password,
         permissions: settings.main.defaultPermissions,
+        permissionsExt: settings.books.defaultPermissionsExt,
         plexToken: '',
         userType: UserType.LOCAL,
       });
@@ -524,7 +525,7 @@ export const canModifyUser = (user: User, requester?: User): boolean =>
 router.put<
   Record<string, never>,
   Partial<User>[],
-  { ids: string[]; permissions: number }
+  { ids: string[]; permissions: number; permissionsExt?: number }
 >('/', isAuthenticated(Permission.MANAGE_USERS), async (req, res, next) => {
   try {
     const isOwner = req.user?.id === 1;
@@ -551,10 +552,14 @@ router.put<
 
     const updatedUsers = await Promise.all(
       users.map(async (user) => {
-        return userRepository.save(<User>{
-          ...user,
-          ...{ permissions: req.body.permissions },
-        });
+        const updates: Partial<User> = {
+          permissions: req.body.permissions,
+          ...(req.body.permissionsExt !== undefined && {
+            permissionsExt: req.body.permissionsExt,
+          }),
+        };
+
+        return userRepository.save(<User>{ ...user, ...updates });
       })
     );
 
@@ -586,8 +591,10 @@ router.put<{ id: string }>(
       if (
         !canModifyUser(user, req.user) ||
         (req.user?.id === user.id &&
-          req.body.permissions !== undefined &&
-          req.body.permissions !== user.permissions)
+          ((req.body.permissions !== undefined &&
+            req.body.permissions !== user.permissions) ||
+            (req.body.permissionsExt !== undefined &&
+              req.body.permissionsExt !== user.permissionsExt)))
       ) {
         return next({
           status: 403,
@@ -605,6 +612,9 @@ router.put<{ id: string }>(
       Object.assign(user, {
         username: req.body.username,
         permissions: req.body.permissions,
+        ...(req.body.permissionsExt !== undefined && {
+          permissionsExt: req.body.permissionsExt,
+        }),
       });
 
       await userRepository.save(user);
@@ -730,6 +740,7 @@ router.post(
                 plexUsername: account.username,
                 email: account.email,
                 permissions: settings.main.defaultPermissions,
+                permissionsExt: settings.books.defaultPermissionsExt,
                 plexId: parseInt(account.id),
                 plexToken: '',
                 avatar: account.thumb,
@@ -811,6 +822,7 @@ router.post(
             ).toString('base64'),
             email: jellyfinUser?.Name,
             permissions: settings.main.defaultPermissions,
+            permissionsExt: settings.books.defaultPermissionsExt,
             avatar: `/avatarproxy/${jellyfinUser?.Id}`,
             userType:
               settings.main.mediaServerType === MediaServerType.JELLYFIN

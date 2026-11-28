@@ -17,6 +17,10 @@ This is a downstream fork of seerr-team/seerr that adds books (audiobooks and eb
   identical to upstream.
 - Never edit, delete, or rename existing files under `.github/`. Fork CI lives only in
   `.github/workflows/fork-books.yml`.
+- **Every new or changed `/api/v1` route must be documented in `seerr-api.yml`** (path, method, request body,
+  responses). Seerr runs `express-openapi-validator` in production, which answers undocumented routes with
+  `404 not found` — unit tests call routes directly and will not catch a missing entry. New request fields on
+  existing routes must be added to those routes' schemas too.
 
 ## Before you finish any task
 

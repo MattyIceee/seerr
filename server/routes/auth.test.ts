@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { before, beforeEach, describe, it, mock } from 'node:test';
 
 import JellyfinAPI from '@server/api/jellyfin';
+import { PermissionExt } from '@server/books/lib/permissionsExt';
 import { ApiErrorCode } from '@server/constants/error';
 import { MediaServerType } from '@server/constants/server';
 import { UserType } from '@server/constants/user';
@@ -527,6 +528,45 @@ describe('POST /auth/jellyfin/quickconnect/authenticate', () => {
     assert.strictEqual(user.permissions, 32);
   });
 
+  it('applies defaultPermissionsExt to Quick Connect users', async () => {
+    const settings = getSettings();
+    const originalDefaults = settings.books.defaultPermissionsExt;
+    settings.main.newPlexLogin = true;
+    settings.books.defaultPermissionsExt =
+      PermissionExt.REQUEST_AUDIOBOOK | PermissionExt.AUTO_APPROVE_EBOOK;
+
+    authenticateQCMock.mock.mockImplementation(async () => ({
+      User: {
+        Id: 'jf-book-perms-user',
+        Name: 'bookpermsuser',
+        ServerId: 'server-1',
+        Policy: { IsAdministrator: false },
+      },
+      AccessToken: 'book-perms-token',
+    }));
+
+    try {
+      const res = await request(app)
+        .post('/auth/jellyfin/quickconnect/authenticate')
+        .send({ secret: 'abc123def456abc123def456' });
+
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(
+        res.body.permissionsExt,
+        PermissionExt.REQUEST_AUDIOBOOK | PermissionExt.AUTO_APPROVE_EBOOK
+      );
+      const user = await getRepository(User).findOneOrFail({
+        where: { jellyfinUserId: 'jf-book-perms-user' },
+      });
+      assert.strictEqual(
+        user.permissionsExt,
+        PermissionExt.REQUEST_AUDIOBOOK | PermissionExt.AUTO_APPROVE_EBOOK
+      );
+    } finally {
+      settings.books.defaultPermissionsExt = originalDefaults;
+    }
+  });
+
   it('returns 403 when newPlexLogin is disabled and user does not exist', async () => {
     const settings = getSettings();
     settings.main.newPlexLogin = false;
@@ -582,6 +622,11 @@ describe('GET /auth/me', () => {
   });
 
   it('returns the authenticated user', async () => {
+    const admin = await getRepository(User).findOneOrFail({
+      where: { email: 'admin@seerr.dev' },
+    });
+    admin.permissionsExt = PermissionExt.REQUEST_EBOOK;
+    await getRepository(User).save(admin);
     const agent = await authenticatedAgent('admin@seerr.dev', 'test1234');
 
     const res = await agent.get('/auth/me');
@@ -589,6 +634,7 @@ describe('GET /auth/me', () => {
     assert.strictEqual(res.status, 200);
     assert.ok('id' in res.body);
     assert.strictEqual(res.body.displayName, 'admin');
+    assert.strictEqual(res.body.permissionsExt, PermissionExt.REQUEST_EBOOK);
   });
 
   it('includes userEmailRequired warning when email is required but invalid', async () => {

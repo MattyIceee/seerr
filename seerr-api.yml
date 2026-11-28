@@ -136,6 +136,10 @@ components:
         permissions:
           type: number
           example: 0
+        permissionsExt:
+          type: integer
+          example: 0
+          default: 0
         avatar:
           type: string
           readOnly: true
@@ -4295,6 +4299,102 @@ paths:
                   type: string
               required:
                 - password
+  /settings/books:
+    get:
+      summary: Get books settings
+      description: |
+        Returns the books settings with every API key masked as `********`, plus `forceDisabled` (true when the
+        `BOOKS_FORCE_DISABLED` environment variable turns books off). Requires the `MANAGE_SETTINGS` permission.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: Books settings
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    post:
+      summary: Update books settings
+      description: |
+        Replaces the books settings. An API key sent as `********` keeps the stored value. The body is validated
+        by the route itself; `bulkGrantDone` is read-only. Requires the `MANAGE_SETTINGS` permission.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated books settings (API keys masked)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Invalid books settings
+  /book/status:
+    get:
+      summary: Books feature status
+      description: 'Returns `{ "enabled": true }` when books are enabled; 404 while they are disabled.'
+      tags:
+        - settings
+      responses:
+        '200':
+          description: Books are enabled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: boolean
+                    example: true
+                required:
+                  - enabled
+        '404':
+          description: Books are disabled
+  /book/permissions/bulk-grant:
+    post:
+      summary: Grant book request permissions to existing requesters
+      description: |
+        Adds audiobook and ebook request permission to every user who can already request movies or series. Requires the `MANAGE_USERS` permission and returns 404 while books are disabled. The operation only runs once.
+      tags:
+        - users
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Bulk grant result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  granted:
+                    type: integer
+                    example: 2
+                  alreadyDone:
+                    type: boolean
+                    example: false
+                required:
+                  - granted
+                  - alreadyDone
+        '403':
+          description: Missing MANAGE_USERS permission
+        '404':
+          description: Books are disabled
   /user:
     get:
       summary: Get all users
@@ -4399,6 +4499,8 @@ paths:
                   items:
                     type: integer
                 permissions:
+                  type: integer
+                permissionsExt:
                   type: integer
       responses:
         '200':
@@ -5448,6 +5550,9 @@ paths:
                   permissions:
                     type: number
                     example: 2
+                  permissionsExt:
+                    type: integer
+                    example: 0
     post:
       summary: Update permission settings for a user
       description: Updates and returns permission settings for a specific user. Requires `MANAGE_USERS` permission if editing other users.
@@ -5468,6 +5573,8 @@ paths:
               properties:
                 permissions:
                   type: number
+                permissionsExt:
+                  type: integer
               required:
                 - permissions
       responses:
@@ -5481,6 +5588,9 @@ paths:
                   permissions:
                     type: number
                     example: 2
+                  permissionsExt:
+                    type: integer
+                    example: 0
   /user/{userId}/watch_data:
     get:
       summary: Get watch data

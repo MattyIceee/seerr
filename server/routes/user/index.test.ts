@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
-import { before, describe, it } from 'node:test';
+import { before, describe, it, mock } from 'node:test';
 
+import JellyfinAPI from '@server/api/jellyfin';
+import PlexTvAPI from '@server/api/plextv';
+import { PermissionExt } from '@server/books/lib/permissionsExt';
 import { MediaStatus, MediaType } from '@server/constants/media';
+import { MediaServerType } from '@server/constants/server';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { User } from '@server/entity/User';
@@ -21,6 +25,22 @@ import express from 'express';
 import session from 'express-session';
 import request from 'supertest';
 import userRoutes from '.';
+
+const plexUsersMock = mock.method(
+  PlexTvAPI.prototype,
+  'getUsers',
+  async () => ({ MediaContainer: { User: [] } })
+);
+const plexAccessMock = mock.method(
+  PlexTvAPI.prototype,
+  'checkUserAccess',
+  async () => true
+);
+const jellyfinUsersMock = mock.method(
+  JellyfinAPI.prototype,
+  'getUsers',
+  async () => ({ users: [] })
+);
 
 let app: Express;
 
@@ -74,6 +94,11 @@ async function loginAs(email: string, password: string) {
   }
 }
 
+async function permissionsExtOf(id: number) {
+  const user = await getRepository(User).findOneOrFail({ where: { id } });
+  return user.permissionsExt;
+}
+
 describe('GET /user/:id/watchlist', () => {
   it('omits notification settings from every requestedBy in the page', async () => {
     const owner = await seedUserSettings('demo@seerr.dev');
@@ -109,6 +134,23 @@ describe('GET /user/:id/watchlist', () => {
 });
 
 describe('GET /user/:id', () => {
+  it('returns the extended permission mask', async () => {
+    const owner = await getRepository(User).findOneOrFail({
+      where: { email: 'demo@seerr.dev' },
+    });
+    owner.permissionsExt = PermissionExt.REQUEST_AUDIOBOOK;
+    await getRepository(User).save(owner);
+
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+    const res = await agent.get(`/user/${owner.id}`);
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(
+      res.body.permissionsExt,
+      PermissionExt.REQUEST_AUDIOBOOK
+    );
+  });
+
   it('still returns full settings to the user themselves', async () => {
     const owner = await seedUserSettings('demo@seerr.dev');
 
@@ -189,6 +231,50 @@ describe('PUT /user/:id', () => {
     assert.strictEqual(res.body.username, 'renamed');
   });
 
+  it('stops a manager from changing their own extended permissions', async () => {
+    const { manager } = await seedManagerAndAdmin();
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+
+    const res = await agent.put(`/user/${manager.id}`).send({
+      username: 'demo',
+      permissions: Permission.MANAGE_USERS,
+      permissionsExt: PermissionExt.REQUEST_EBOOK,
+    });
+
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(await permissionsExtOf(manager.id), 0);
+  });
+
+  it('lets a manager update another user extended permissions', async () => {
+    await seedManagerAndAdmin();
+    const regular = await getRepository(User).save(
+      new User({
+        email: 'regular@seerr.dev',
+        permissions: Permission.REQUEST,
+        permissionsExt: PermissionExt.REQUEST_AUDIOBOOK,
+        avatar: '',
+      })
+    );
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+
+    const res = await agent.put(`/user/${regular.id}`).send({
+      username: 'regular',
+      permissions: Permission.REQUEST,
+      permissionsExt:
+        PermissionExt.REQUEST_AUDIOBOOK | PermissionExt.AUTO_APPROVE_EBOOK,
+    });
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(
+      res.body.permissionsExt,
+      PermissionExt.REQUEST_AUDIOBOOK | PermissionExt.AUTO_APPROVE_EBOOK
+    );
+    assert.strictEqual(
+      await permissionsExtOf(regular.id),
+      PermissionExt.REQUEST_AUDIOBOOK | PermissionExt.AUTO_APPROVE_EBOOK
+    );
+  });
+
   it('lets the owner remove admin from another admin', async () => {
     const { otherAdmin } = await seedManagerAndAdmin();
     const owner = await loginAs('admin@seerr.dev', 'test1234');
@@ -209,6 +295,7 @@ describe('PUT /user', () => {
       new User({
         email: 'regular@seerr.dev',
         permissions: Permission.REQUEST,
+        permissionsExt: PermissionExt.REQUEST_AUDIOBOOK,
         avatar: '',
       })
     );
@@ -217,6 +304,7 @@ describe('PUT /user', () => {
     const res = await agent.put('/user').send({
       ids: [otherAdmin.id, manager.id, regular.id].map(String),
       permissions: Permission.VOTE,
+      permissionsExt: PermissionExt.AUTO_APPROVE_EBOOK,
     });
 
     assert.strictEqual(res.status, 200);
@@ -226,6 +314,35 @@ describe('PUT /user', () => {
       Permission.MANAGE_USERS
     );
     assert.strictEqual(await permissionsOf(regular.id), Permission.VOTE);
+    assert.strictEqual(
+      await permissionsExtOf(regular.id),
+      PermissionExt.AUTO_APPROVE_EBOOK
+    );
+    assert.strictEqual(await permissionsExtOf(otherAdmin.id), 0);
+    assert.strictEqual(await permissionsExtOf(manager.id), 0);
+  });
+
+  it('preserves extended permissions when the bulk edit omits them', async () => {
+    const regular = await getRepository(User).save(
+      new User({
+        email: 'regular@seerr.dev',
+        permissions: Permission.REQUEST,
+        permissionsExt: PermissionExt.REQUEST_EBOOK,
+        avatar: '',
+      })
+    );
+    const owner = await loginAs('admin@seerr.dev', 'test1234');
+
+    const res = await owner.put('/user').send({
+      ids: [String(regular.id)],
+      permissions: Permission.VOTE,
+    });
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(
+      await permissionsExtOf(regular.id),
+      PermissionExt.REQUEST_EBOOK
+    );
   });
 
   it('lets the owner bulk edit admins', async () => {
@@ -238,6 +355,118 @@ describe('PUT /user', () => {
 
     assert.strictEqual(res.status, 200);
     assert.strictEqual(await permissionsOf(otherAdmin.id), Permission.REQUEST);
+  });
+});
+
+describe('user creation defaults', () => {
+  it('applies defaultPermissionsExt to local users', async () => {
+    const settings = getSettings();
+    const originalDefaults = settings.books.defaultPermissionsExt;
+    settings.books.defaultPermissionsExt =
+      PermissionExt.REQUEST_AUDIOBOOK | PermissionExt.REQUEST_EBOOK;
+
+    try {
+      const owner = await loginAs('admin@seerr.dev', 'test1234');
+      const res = await owner.post('/user').send({
+        email: 'local@seerr.dev',
+        username: 'local',
+        password: 'test1234',
+      });
+
+      assert.strictEqual(res.status, 201);
+      assert.strictEqual(
+        res.body.permissionsExt,
+        PermissionExt.REQUEST_AUDIOBOOK | PermissionExt.REQUEST_EBOOK
+      );
+      const user = await getRepository(User).findOneOrFail({
+        where: { email: 'local@seerr.dev' },
+      });
+      assert.strictEqual(
+        user.permissionsExt,
+        PermissionExt.REQUEST_AUDIOBOOK | PermissionExt.REQUEST_EBOOK
+      );
+    } finally {
+      settings.books.defaultPermissionsExt = originalDefaults;
+    }
+  });
+
+  it('applies defaultPermissionsExt to Plex imports', async () => {
+    const settings = getSettings();
+    const originalDefaults = settings.books.defaultPermissionsExt;
+    settings.books.defaultPermissionsExt = PermissionExt.REQUEST_EBOOK;
+    plexUsersMock.mock.mockImplementation(async () => ({
+      MediaContainer: {
+        User: [
+          {
+            $: {
+              id: '98765',
+              title: 'Plex Import',
+              username: 'pleximport',
+              email: 'pleximport@seerr.dev',
+              thumb: '',
+            },
+            Server: [],
+          },
+        ],
+      },
+    }));
+
+    try {
+      plexAccessMock.mock.resetCalls();
+      const owner = await loginAs('admin@seerr.dev', 'test1234');
+      const res = await owner
+        .post('/user/import-from-plex')
+        .send({ plexIds: ['98765'] });
+
+      assert.strictEqual(res.status, 201);
+      assert.strictEqual(
+        res.body.createdUsers[0].permissionsExt,
+        PermissionExt.REQUEST_EBOOK
+      );
+      assert.strictEqual(plexAccessMock.mock.callCount(), 1);
+    } finally {
+      settings.books.defaultPermissionsExt = originalDefaults;
+      plexUsersMock.mock.mockImplementation(async () => ({
+        MediaContainer: { User: [] },
+      }));
+    }
+  });
+
+  it('applies defaultPermissionsExt to Jellyfin imports', async () => {
+    const settings = getSettings();
+    const originalDefaults = settings.books.defaultPermissionsExt;
+    const originalMediaServerType = settings.main.mediaServerType;
+    settings.books.defaultPermissionsExt = PermissionExt.AUTO_APPROVE_EBOOK;
+    settings.main.mediaServerType = MediaServerType.JELLYFIN;
+    jellyfinUsersMock.mock.mockImplementation(async () => ({
+      users: [
+        {
+          Id: '0123456789abcdef0123456789abcdef',
+          Name: 'jellyfinimport',
+          ServerId: 'server-1',
+          ServerName: 'Jellyfin',
+          Configuration: { GroupedFolders: [] },
+          Policy: { IsAdministrator: false },
+        },
+      ],
+    }));
+
+    try {
+      const owner = await loginAs('admin@seerr.dev', 'test1234');
+      const res = await owner
+        .post('/user/import-from-jellyfin')
+        .send({ jellyfinUserIds: ['0123456789abcdef0123456789abcdef'] });
+
+      assert.strictEqual(res.status, 201);
+      assert.strictEqual(
+        res.body[0].permissionsExt,
+        PermissionExt.AUTO_APPROVE_EBOOK
+      );
+    } finally {
+      settings.books.defaultPermissionsExt = originalDefaults;
+      settings.main.mediaServerType = originalMediaServerType;
+      jellyfinUsersMock.mock.mockImplementation(async () => ({ users: [] }));
+    }
   });
 });
 

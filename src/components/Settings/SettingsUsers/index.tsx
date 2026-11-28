@@ -11,7 +11,7 @@ import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { ArrowDownOnSquareIcon } from '@heroicons/react/24/outline';
 import { MediaServerType } from '@server/constants/server';
-import type { MainSettings } from '@server/lib/settings';
+import type { BooksSettings, MainSettings } from '@server/lib/settings';
 import axios from 'axios';
 import { Field, Form, Formik } from 'formik';
 import { useIntl } from 'react-intl';
@@ -53,6 +53,9 @@ const SettingsUsers = () => {
     mutate: revalidate,
   } = useSWR<MainSettings>('/api/v1/settings/main');
   const settings = useSettings();
+  const { data: booksData } = useSWR<BooksSettings>(
+    settings.currentSettings.booksEnabled ? '/api/v1/settings/books' : null
+  );
 
   const schema = yup
     .object()
@@ -115,6 +118,7 @@ const SettingsUsers = () => {
             tvQuotaLimit: data?.defaultQuotas.tv.quotaLimit ?? 0,
             tvQuotaDays: data?.defaultQuotas.tv.quotaDays ?? 7,
             defaultPermissions: data?.defaultPermissions ?? 0,
+            defaultPermissionsExt: booksData?.defaultPermissionsExt ?? 0,
           }}
           validationSchema={schema}
           enableReinitialize
@@ -136,6 +140,17 @@ const SettingsUsers = () => {
                 },
                 defaultPermissions: values.defaultPermissions,
               });
+              if (
+                settings.currentSettings.booksEnabled &&
+                booksData &&
+                values.defaultPermissionsExt !== booksData.defaultPermissionsExt
+              ) {
+                await axios.post('/api/v1/settings/books', {
+                  ...booksData,
+                  defaultPermissionsExt: values.defaultPermissionsExt,
+                });
+                mutate('/api/v1/settings/books');
+              }
               mutate('/api/v1/settings/public');
 
               addToast(intl.formatMessage(messages.toastSettingsSuccess), {
@@ -292,8 +307,20 @@ const SettingsUsers = () => {
                       <div className="max-w-lg">
                         <PermissionEdit
                           currentPermission={values.defaultPermissions}
+                          currentPermissionExt={
+                            values.defaultPermissionsExt ?? 0
+                          }
                           onUpdate={(newPermissions) =>
                             setFieldValue('defaultPermissions', newPermissions)
+                          }
+                          onUpdateExt={
+                            booksData
+                              ? (newPermissionsExt) =>
+                                  setFieldValue(
+                                    'defaultPermissionsExt',
+                                    newPermissionsExt
+                                  )
+                              : undefined
                           }
                         />
                       </div>

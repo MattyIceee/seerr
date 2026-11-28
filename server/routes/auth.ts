@@ -106,6 +106,7 @@ authRoutes.post('/plex', async (req, res, next) => {
         plexId: account.id,
         plexToken: account.authToken,
         permissions: Permission.ADMIN,
+        permissionsExt: settings.books.defaultPermissionsExt,
         avatar: account.thumb,
         userType: UserType.PLEX,
       });
@@ -196,6 +197,7 @@ authRoutes.post('/plex', async (req, res, next) => {
             plexId: account.id,
             plexToken: account.authToken,
             permissions: settings.main.defaultPermissions,
+            permissionsExt: settings.books.defaultPermissionsExt,
             avatar: account.thumb,
             userType: UserType.PLEX,
           });
@@ -379,6 +381,7 @@ authRoutes.post('/jellyfin', async (req, res, next) => {
           jellyfinDeviceId: deviceId,
           jellyfinAuthToken: account.AccessToken,
           permissions: Permission.ADMIN,
+          permissionsExt: settings.books.defaultPermissionsExt,
           userType:
             body.serverType === MediaServerType.JELLYFIN
               ? UserType.JELLYFIN
@@ -496,6 +499,7 @@ authRoutes.post('/jellyfin', async (req, res, next) => {
         jellyfinUserId: account.User.Id,
         jellyfinDeviceId: deviceId,
         permissions: settings.main.defaultPermissions,
+        permissionsExt: settings.books.defaultPermissionsExt,
         userType:
           settings.main.mediaServerType === MediaServerType.JELLYFIN
             ? UserType.JELLYFIN
@@ -813,6 +817,7 @@ authRoutes.post(
           jellyfinUserId: account.User.Id,
           jellyfinDeviceId: deviceId,
           permissions: settings.main.defaultPermissions,
+          permissionsExt: settings.books.defaultPermissionsExt,
           userType: UserType.JELLYFIN,
         });
         user.avatar = getUserAvatarUrl(user);
