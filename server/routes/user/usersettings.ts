@@ -738,7 +738,10 @@ userSettingsRoutes.post<{ id: string }, UserSettingsNotificationsResponse>(
   }
 );
 
-userSettingsRoutes.get<{ id: string }, { permissions?: number }>(
+userSettingsRoutes.get<
+  { id: string },
+  { permissions: number; permissionsExt: number }
+>(
   '/permissions',
   isAuthenticated(Permission.MANAGE_USERS),
   async (req, res, next) => {
@@ -753,7 +756,10 @@ userSettingsRoutes.get<{ id: string }, { permissions?: number }>(
         return next({ status: 404, message: 'User not found.' });
       }
 
-      return res.status(200).json({ permissions: user.permissions });
+      return res.status(200).json({
+        permissions: user.permissions,
+        permissionsExt: user.permissionsExt,
+      });
     } catch (e) {
       next({ status: 500, message: e.message });
     }
@@ -762,8 +768,8 @@ userSettingsRoutes.get<{ id: string }, { permissions?: number }>(
 
 userSettingsRoutes.post<
   { id: string },
-  { permissions?: number },
-  { permissions: number }
+  { permissions: number; permissionsExt: number },
+  { permissions: number; permissionsExt?: number }
 >(
   '/permissions',
   isAuthenticated(Permission.MANAGE_USERS),
@@ -801,10 +807,16 @@ userSettingsRoutes.post<
         });
       }
       user.permissions = req.body.permissions;
+      if (req.body.permissionsExt !== undefined) {
+        user.permissionsExt = req.body.permissionsExt;
+      }
 
       await userRepository.save(user);
 
-      return res.status(200).json({ permissions: user.permissions });
+      return res.status(200).json({
+        permissions: user.permissions,
+        permissionsExt: user.permissionsExt,
+      });
     } catch (e) {
       next({ status: 500, message: e.message });
     }

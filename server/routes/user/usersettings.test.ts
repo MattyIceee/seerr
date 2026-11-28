@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { before, beforeEach, describe, it, mock } from 'node:test';
 
 import JellyfinAPI from '@server/api/jellyfin';
+import { PermissionExt } from '@server/books/lib/permissionsExt';
 import { MediaServerType } from '@server/constants/server';
 import { UserType } from '@server/constants/user';
 import { getRepository } from '@server/datasource';
@@ -135,7 +136,108 @@ describe('POST /user/:id/settings/linked-accounts/jellyfin/quickconnect', () => 
   });
 });
 
+describe('GET /user/:id/settings/permissions', () => {
+  it('returns both permission masks', async () => {
+    await seedManagerAndAdmin();
+    const target = await getRepository(User).save(
+      new User({
+        email: 'permissions@seerr.dev',
+        permissions: Permission.REQUEST,
+        permissionsExt: PermissionExt.REQUEST_AUDIOBOOK,
+        avatar: '',
+      })
+    );
+    const { agent } = await loginAs('demo@seerr.dev', 'test1234');
+
+    const res = await agent.get(`/user/${target.id}/settings/permissions`);
+
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.body, {
+      permissions: Permission.REQUEST,
+      permissionsExt: PermissionExt.REQUEST_AUDIOBOOK,
+    });
+  });
+});
+
 describe('POST /user/:id/settings/permissions', () => {
+  it('updates both permission masks', async () => {
+    await seedManagerAndAdmin();
+    const target = await getRepository(User).save(
+      new User({
+        email: 'permissions@seerr.dev',
+        permissions: Permission.REQUEST,
+        permissionsExt: PermissionExt.REQUEST_AUDIOBOOK,
+        avatar: '',
+      })
+    );
+    const { agent } = await loginAs('demo@seerr.dev', 'test1234');
+    const permissionsExt =
+      PermissionExt.REQUEST_EBOOK | PermissionExt.AUTO_APPROVE_AUDIOBOOK;
+
+    const res = await agent
+      .post(`/user/${target.id}/settings/permissions`)
+      .send({ permissions: Permission.VOTE, permissionsExt });
+
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.body, {
+      permissions: Permission.VOTE,
+      permissionsExt,
+    });
+    const updated = await getRepository(User).findOneOrFail({
+      where: { id: target.id },
+    });
+    assert.strictEqual(updated.permissions, Permission.VOTE);
+    assert.strictEqual(updated.permissionsExt, permissionsExt);
+  });
+
+  it('preserves extended permissions when they are omitted', async () => {
+    await seedManagerAndAdmin();
+    const target = await getRepository(User).save(
+      new User({
+        email: 'permissions@seerr.dev',
+        permissions: Permission.REQUEST,
+        permissionsExt: PermissionExt.REQUEST_EBOOK,
+        avatar: '',
+      })
+    );
+    const { agent } = await loginAs('demo@seerr.dev', 'test1234');
+
+    const res = await agent
+      .post(`/user/${target.id}/settings/permissions`)
+      .send({ permissions: Permission.VOTE });
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.body.permissionsExt, PermissionExt.REQUEST_EBOOK);
+    const updated = await getRepository(User).findOneOrFail({
+      where: { id: target.id },
+    });
+    assert.strictEqual(updated.permissionsExt, PermissionExt.REQUEST_EBOOK);
+  });
+
+  it('accepts an explicit zero extended permission mask', async () => {
+    await seedManagerAndAdmin();
+    const target = await getRepository(User).save(
+      new User({
+        email: 'permissions@seerr.dev',
+        permissions: Permission.REQUEST,
+        permissionsExt: PermissionExt.REQUEST_EBOOK,
+        avatar: '',
+      })
+    );
+    const { agent } = await loginAs('demo@seerr.dev', 'test1234');
+
+    const res = await agent
+      .post(`/user/${target.id}/settings/permissions`)
+      .send({ permissions: Permission.REQUEST, permissionsExt: 0 });
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.body.permissionsExt, 0);
+    const updated = await getRepository(User).findOneOrFail({
+      where: { id: target.id },
+    });
+    assert.strictEqual(updated.permissionsExt, 0);
+  });
+
   it('stops a manager from removing admin from another admin', async () => {
     const { otherAdmin } = await seedManagerAndAdmin();
     const { agent } = await loginAs('demo@seerr.dev', 'test1234');

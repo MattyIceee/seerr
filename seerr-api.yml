@@ -136,6 +136,10 @@ components:
         permissions:
           type: number
           example: 0
+        permissionsExt:
+          type: integer
+          example: 0
+          default: 0
         avatar:
           type: string
           readOnly: true
@@ -4400,6 +4404,8 @@ paths:
                     type: integer
                 permissions:
                   type: integer
+                permissionsExt:
+                  type: integer
       responses:
         '200':
           description: Successfully updated user details
@@ -5448,6 +5454,9 @@ paths:
                   permissions:
                     type: number
                     example: 2
+                  permissionsExt:
+                    type: integer
+                    example: 0
     post:
       summary: Update permission settings for a user
       description: Updates and returns permission settings for a specific user. Requires `MANAGE_USERS` permission if editing other users.
@@ -5468,6 +5477,8 @@ paths:
               properties:
                 permissions:
                   type: number
+                permissionsExt:
+                  type: integer
               required:
                 - permissions
       responses:
@@ -5481,6 +5492,9 @@ paths:
                   permissions:
                     type: number
                     example: 2
+                  permissionsExt:
+                    type: integer
+                    example: 0
   /user/{userId}/watch_data:
     get:
       summary: Get watch data
