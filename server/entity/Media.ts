@@ -40,6 +40,7 @@ import Season from './Season';
 )
 @Index(['tmdbId', 'mediaType'])
 @Index('IDX_media_hardcover', ['hardcoverId', 'mediaType'], {
+  unique: true,
   where: '"hardcoverId" IS NOT NULL',
 })
 class Media {
