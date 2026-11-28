@@ -3,13 +3,15 @@ CREATE TEMP TABLE "books_revert_guard" (
 );
 
 INSERT INTO "temp"."books_revert_guard" ("present")
-SELECT 1
-WHERE EXISTS (
-  SELECT 1
-  FROM "migrations"
-  WHERE "name" LIKE '%Books%'
-    AND "timestamp" >= 1900000000000
-);
+SELECT CASE
+  WHEN EXISTS (
+    SELECT 1
+    FROM "migrations"
+    WHERE "name" LIKE '%Books%'
+      AND "timestamp" >= 1900000000000
+  ) THEN 1
+  ELSE 0
+END;
 
 DROP TABLE "temp"."books_revert_guard";
 
