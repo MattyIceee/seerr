@@ -34,6 +34,8 @@ tags:
     description: Endpoints related to media management.
   - name: collection
     description: Endpoints related to retrieving collection details.
+  - name: books
+    description: Endpoints related to book discovery and requests.
   - name: service
     description: Endpoints related to getting service (Radarr/Sonarr) details.
   - name: watchlist
@@ -1311,6 +1313,18 @@ components:
         tmdbId:
           type: number
           readOnly: true
+          nullable: true
+        hardcoverId:
+          type: number
+          readOnly: true
+          nullable: true
+        mediaType:
+          type: string
+          readOnly: true
+          enum:
+            - movie
+            - tv
+            - book
         tvdbId:
           type: number
           readOnly: true
@@ -2093,6 +2107,132 @@ components:
         message:
           type: string
           example: A comment
+    BookListSummary:
+      type: object
+      properties:
+        slug:
+          type: string
+          example: hardcover-trending
+        name:
+          type: string
+          example: Trending on Hardcover
+        kind:
+          type: string
+          enum: [trending, bestseller, upcoming, curated]
+        formatScope:
+          type: string
+          enum: [any, audiobook, ebook]
+        source:
+          type: string
+          example: hardcover
+        refreshedAt:
+          type: string
+          nullable: true
+        attribution:
+          type: string
+          nullable: true
+          example: Data provided by The New York Times
+      required:
+        - slug
+        - name
+        - kind
+        - formatScope
+        - source
+    BookSummary:
+      type: object
+      properties:
+        id:
+          type: number
+          example: 123
+        title:
+          type: string
+          example: Test Book
+        subtitle:
+          type: string
+          nullable: true
+        authors:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: number
+              name:
+                type: string
+            required:
+              - id
+              - name
+        releaseYear:
+          type: number
+          nullable: true
+        coverUrl:
+          type: string
+          nullable: true
+        rating:
+          type: number
+          nullable: true
+        usersCount:
+          type: number
+        hasAudiobook:
+          type: boolean
+        hasEbook:
+          type: boolean
+        series:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: number
+              name:
+                type: string
+              position:
+                type: number
+            required:
+              - id
+              - name
+              - position
+      required:
+        - id
+        - title
+        - authors
+        - usersCount
+        - hasAudiobook
+        - hasEbook
+        - series
+    BookResult:
+      allOf:
+        - $ref: '#/components/schemas/BookSummary'
+        - type: object
+          properties:
+            mediaType:
+              type: string
+              enum: [book]
+            mediaInfo:
+              $ref: '#/components/schemas/MediaInfo'
+          required:
+            - mediaType
+    BookListResponse:
+      type: object
+      properties:
+        page:
+          type: number
+          example: 1
+        totalPages:
+          type: number
+          example: 3
+        totalResults:
+          type: number
+          example: 40
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookResult'
+      required:
+        - page
+        - totalPages
+        - totalResults
+        - results
     DiscoverSlider:
       type: object
       properties:
@@ -4385,6 +4525,58 @@ paths:
           description: Invalid scriptorium connection fields
         '403':
           description: Missing MANAGE_SETTINGS permission
+  /book/lists:
+    get:
+      summary: Get available book lists
+      description: Returns every scriptorium list available for discover sliders, including required attribution text. Returns 404 while books are disabled.
+      tags:
+        - books
+      responses:
+        '200':
+          description: Available book lists
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BookListSummary'
+        '404':
+          description: Books are disabled
+        '500':
+          description: Unable to retrieve book lists from scriptorium
+  /book/lists/{slug}:
+    get:
+      summary: Get a paged book list
+      description: Returns hydrated books with local media information when present. Returns 404 while books are disabled or when the list does not exist.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+          example: hardcover-trending
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: A page of books from the requested list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookListResponse'
+        '400':
+          description: Invalid page number
+        '404':
+          description: Books are disabled or the list does not exist
+        '500':
+          description: Unable to retrieve the book list from scriptorium
   /book/status:
     get:
       summary: Books feature status
