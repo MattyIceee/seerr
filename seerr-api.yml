@@ -854,6 +854,146 @@ components:
             oneOf:
               - $ref: '#/components/schemas/MovieResult'
               - $ref: '#/components/schemas/TvResult'
+    BookResult:
+      type: object
+      required:
+        - id
+        - mediaType
+        - title
+      properties:
+        id:
+          type: number
+          example: 1234
+        mediaType:
+          type: string
+          enum:
+            - book
+        title:
+          type: string
+          example: Example Book
+        subtitle:
+          type: string
+          nullable: true
+        authors:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - name
+            properties:
+              id:
+                type: number
+              name:
+                type: string
+        releaseYear:
+          type: number
+          nullable: true
+        coverUrl:
+          type: string
+          format: uri
+          nullable: true
+        rating:
+          type: number
+          nullable: true
+        usersCount:
+          type: number
+        hasAudiobook:
+          type: boolean
+        hasEbook:
+          type: boolean
+        series:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - name
+              - position
+            properties:
+              id:
+                type: number
+              name:
+                type: string
+              position:
+                type: number
+        popularity:
+          type: number
+        posterPath:
+          type: string
+          format: uri
+        mediaInfo:
+          $ref: '#/components/schemas/MediaInfo'
+    HardcoverPersonResult:
+      type: object
+      required:
+        - id
+        - mediaType
+        - name
+        - source
+      properties:
+        id:
+          type: number
+        mediaType:
+          type: string
+          enum:
+            - person
+        name:
+          type: string
+        popularity:
+          type: number
+        adult:
+          type: boolean
+          example: false
+        knownFor:
+          type: array
+          items: {}
+        source:
+          type: string
+          enum:
+            - hardcover
+        booksCount:
+          type: number
+        coverUrl:
+          type: string
+          format: uri
+          nullable: true
+    HardcoverCollectionResult:
+      type: object
+      required:
+        - id
+        - mediaType
+        - title
+        - source
+      properties:
+        id:
+          type: number
+        mediaType:
+          type: string
+          enum:
+            - collection
+        title:
+          type: string
+        originalTitle:
+          type: string
+        adult:
+          type: boolean
+          example: false
+        overview:
+          type: string
+        originalLanguage:
+          type: string
+        source:
+          type: string
+          enum:
+            - hardcover
+        name:
+          type: string
+        authorName:
+          type: string
+          nullable: true
+        booksCount:
+          type: number
     Genre:
       type: object
       properties:
@@ -5668,8 +5808,8 @@ paths:
                     type: number
   /search:
     get:
-      summary: Search for movies, TV shows, or people
-      description: Returns a list of movies, TV shows, or people a JSON object.
+      summary: Search for movies, TV shows, people, books, authors, or series
+      description: Returns interleaved movie, TV, people, book, author, and series results when books are enabled.
       tags:
         - search
       parameters:
@@ -5714,6 +5854,9 @@ paths:
                         - $ref: '#/components/schemas/MovieResult'
                         - $ref: '#/components/schemas/TvResult'
                         - $ref: '#/components/schemas/PersonResult'
+                        - $ref: '#/components/schemas/BookResult'
+                        - $ref: '#/components/schemas/HardcoverPersonResult'
+                        - $ref: '#/components/schemas/HardcoverCollectionResult'
   /search/keyword:
     get:
       summary: Search for keywords

@@ -1,5 +1,7 @@
 import TheMovieDb from '@server/api/themoviedb';
 import type { TmdbSearchMultiResponse } from '@server/api/themoviedb/interfaces';
+import { mergeBookResults } from '@server/books/lib/search';
+import { booksEnabled } from '@server/books/lib/switch';
 import Media from '@server/entity/Media';
 import { findSearchProvider } from '@server/lib/search';
 import logger from '@server/logger';
@@ -31,6 +33,19 @@ searchRoutes.get('/', async (req, res, next) => {
         page: Number(req.query.page),
         language: (req.query.language as string) ?? req.locale,
       });
+    }
+
+    if (booksEnabled()) {
+      return res
+        .status(200)
+        .json(
+          await mergeBookResults(
+            results,
+            queryString,
+            Number(req.query.page),
+            req.user
+          )
+        );
     }
 
     const media = await Media.getRelatedMedia(
