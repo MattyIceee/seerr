@@ -17,6 +17,7 @@ import useSWR, { mutate } from 'swr';
 import * as yup from 'yup';
 
 import BookQuotaSelector from './BookQuotaSelector';
+import NabusSettingsSection from './Nabus';
 import { saveBooksSettings } from './booksSettingsClient';
 
 type BooksSettingsResponse = BooksSettings & { forceDisabled: boolean };
@@ -50,7 +51,8 @@ const messages = defineMessages('components.Books.Settings', {
   bulkGrantDescription:
     'Give audiobook and ebook request permission to users who can already request movies or TV.',
   nabus: 'nabus',
-  nabusDescription: 'nabus configuration will be available in a future update.',
+  nabusDescription:
+    'Configure nabus servers and per-format profiles and root folders for book fulfilment.',
   kavita: 'Kavita',
   kavitaDescription:
     'Kavita configuration will be available in a future update.',
@@ -383,6 +385,11 @@ const SettingsBooks = () => {
                   <p className="description">
                     {intl.formatMessage(messages.nabusDescription)}
                   </p>
+                  <NabusSettingsSection
+                    servers={values.nabus}
+                    onChange={(nabus) => setFieldValue('nabus', nabus)}
+                    disabled={isSubmitting}
+                  />
                 </div>
 
                 <div className="form-group">

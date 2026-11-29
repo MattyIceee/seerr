@@ -4,6 +4,7 @@ import {
   testScriptorium,
 } from '@server/books/lib/scriptoriumSettings';
 import { booksForceDisabled } from '@server/books/lib/switch';
+import nabusSettingsRoutes from '@server/books/routes/nabusSettings';
 import { Permission } from '@server/lib/permissions';
 import type { BooksSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
@@ -77,6 +78,8 @@ const booksSettingsResponse = (books: BooksSettings) => ({
 });
 
 const booksSettingsRoutes = Router();
+
+booksSettingsRoutes.use('/nabus', nabusSettingsRoutes);
 
 booksSettingsRoutes.get(
   '/',
