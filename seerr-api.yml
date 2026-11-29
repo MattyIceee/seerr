@@ -647,7 +647,7 @@ components:
         id:
           type: integer
           minimum: 0
-          readOnly: true
+          description: Assigned by the server on create; the path id is authoritative on update.
           example: 0
         name:
           type: string
