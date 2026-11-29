@@ -223,12 +223,15 @@ afterEach(() => {
   setForceDisabled(originalForceDisabled);
 });
 
-const seedRequestedBook = async () => {
+const seedRequestedBook = async (
+  mediaStatus = MediaStatus.PARTIALLY_AVAILABLE,
+  audiobookStatus = MediaStatus.AVAILABLE
+) => {
   const media = await getRepository(Media).save(
     new Media({
       mediaType: MediaType.BOOK,
       hardcoverId: BOOK.id,
-      status: MediaStatus.PARTIALLY_AVAILABLE,
+      status: mediaStatus,
     })
   );
   await getRepository(Edition).save([
@@ -236,7 +239,7 @@ const seedRequestedBook = async () => {
       media: Promise.resolve(media),
       hardcoverEditionId: 10,
       format: 'audiobook',
-      status: MediaStatus.AVAILABLE,
+      status: audiobookStatus,
     }),
     new Edition({
       media: Promise.resolve(media),
@@ -281,6 +284,22 @@ describe('GET /api/v1/book/:hardcoverId', () => {
     );
     assert.equal(res.body.editions.audiobook[0].status, undefined);
     assert.equal(res.body.mediaInfo, undefined);
+  });
+
+  it('merges requested local status', async () => {
+    await seedRequestedBook(MediaStatus.PENDING, MediaStatus.PENDING);
+
+    const res = await get('/api/v1/book/123');
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.mediaInfo.status, MediaStatus.PENDING);
+    assert.deepEqual(
+      res.body.editions.audiobook.map(
+        (edition: { status?: number }) => edition.status
+      ),
+      [MediaStatus.PENDING, MediaStatus.PENDING]
+    );
+    assert.equal(res.body.mediaInfo.requests.length, 1);
   });
 
   it('merges local status, requests, editions, and download status', async () => {
