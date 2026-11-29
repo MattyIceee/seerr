@@ -1832,6 +1832,18 @@ components:
         tmdbId:
           type: number
           readOnly: true
+          nullable: true
+        hardcoverId:
+          type: number
+          readOnly: true
+          nullable: true
+        mediaType:
+          type: string
+          readOnly: true
+          enum:
+            - movie
+            - tv
+            - book
         tvdbId:
           type: number
           readOnly: true
@@ -2688,6 +2700,58 @@ components:
             - certification: 'PG'
               meaning: 'Some material may not be suitable for children under 10.'
               order: 2
+    BookListSummary:
+      type: object
+      properties:
+        slug:
+          type: string
+          example: hardcover-trending
+        name:
+          type: string
+          example: Trending on Hardcover
+        kind:
+          type: string
+          enum: [trending, bestseller, upcoming, curated]
+        formatScope:
+          type: string
+          enum: [any, audiobook, ebook]
+        source:
+          type: string
+          example: hardcover
+        refreshedAt:
+          type: string
+          nullable: true
+        attribution:
+          type: string
+          nullable: true
+          example: Data provided by The New York Times
+      required:
+        - slug
+        - name
+        - kind
+        - formatScope
+        - source
+    BookListResponse:
+      type: object
+      properties:
+        page:
+          type: number
+          example: 1
+        totalPages:
+          type: number
+          example: 3
+        totalResults:
+          type: number
+          example: 40
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookResult'
+      required:
+        - page
+        - totalPages
+        - totalResults
+        - results
   securitySchemes:
     cookieAuth:
       type: apiKey
@@ -9110,6 +9174,58 @@ paths:
         '500':
           description: Unable to evaluate override rules
 
+  /book/lists:
+    get:
+      summary: Get available book lists
+      description: Returns every scriptorium list available for discover sliders, including required attribution text. Returns 404 while books are disabled.
+      tags:
+        - books
+      responses:
+        '200':
+          description: Available book lists
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BookListSummary'
+        '404':
+          description: Books are disabled
+        '500':
+          description: Unable to retrieve book lists from scriptorium
+  /book/lists/{slug}:
+    get:
+      summary: Get a paged book list
+      description: Returns hydrated books with local media information when present. Returns 404 while books are disabled or when the list does not exist.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+          example: hardcover-trending
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: A page of books from the requested list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookListResponse'
+        '400':
+          description: Invalid page number
+        '404':
+          description: Books are disabled or the list does not exist
+        '500':
+          description: Unable to retrieve the book list from scriptorium
 security:
   - cookieAuth: []
   - apiKey: []

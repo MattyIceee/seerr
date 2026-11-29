@@ -1,3 +1,4 @@
+import BookListSlider from '@app/components/Books/BookListSlider';
 import Button from '@app/components/Common/Button';
 import ConfirmButton from '@app/components/Common/ConfirmButton';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
@@ -15,6 +16,7 @@ import TvGenreSlider from '@app/components/Discover/TvGenreSlider';
 import { sliderTitles } from '@app/components/Discover/constants';
 import MediaSlider from '@app/components/MediaSlider';
 import { encodeURIExtraParams } from '@app/hooks/useDiscover';
+import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
@@ -56,6 +58,7 @@ const Discover = () => {
   const intl = useIntl();
   const { hasPermission } = useUser();
   const { addToast } = useToasts();
+  const settings = useSettings();
   const {
     data: discoverData,
     error: discoverError,
@@ -209,6 +212,13 @@ const Discover = () => {
         </>
       )}
       {(isEditing ? sliders : discoverData)?.map((slider, index) => {
+        if (
+          slider.type === DiscoverSliderType.BOOK_LIST &&
+          (!settings.currentSettings.booksEnabled || !slider.data)
+        ) {
+          return null;
+        }
+
         let sliderComponent: React.ReactNode;
 
         switch (slider.type) {
@@ -395,6 +405,15 @@ const Discover = () => {
                 linkUrl={`/discover/tv?watchRegion=${
                   slider.data?.split(',')[0]
                 }&watchProviders=${slider.data?.split(',')[1]}`}
+              />
+            );
+            break;
+          case DiscoverSliderType.BOOK_LIST:
+            sliderComponent = (
+              <BookListSlider
+                sliderKey={`custom-slider-${slider.id}`}
+                title={slider.title ?? ''}
+                slug={slider.data ?? ''}
               />
             );
             break;
