@@ -22,8 +22,10 @@ export interface BookEditions {
   unknown?: BookEdition[];
 }
 
+export type BookEditionRequest = Omit<EditionRequest, 'request'>;
+
 export interface BookMediaRequest extends MediaRequest {
-  editionRequests: EditionRequest[];
+  editionRequests: BookEditionRequest[];
 }
 
 export interface BookMedia extends Media {

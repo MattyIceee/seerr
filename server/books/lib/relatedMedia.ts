@@ -1,4 +1,7 @@
-import type { BookMedia } from '@server/books/interfaces/book';
+import type {
+  BookEditionRequest,
+  BookMedia,
+} from '@server/books/interfaces/book';
 import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
@@ -36,6 +39,7 @@ export const getRelatedBookMedia = async (
         hardcoverIds: uniqueIds,
       })
       .orderBy('media.hardcoverId', 'ASC')
+      .addOrderBy('edition.hardcoverEditionId', 'ASC')
       .getMany();
 
     const requestIds = media.flatMap((item) =>
@@ -44,21 +48,19 @@ export const getRelatedBookMedia = async (
     const editionRequests = requestIds.length
       ? await getRepository(EditionRequest)
           .createQueryBuilder('editionRequest')
-          .innerJoin('editionRequest.request', 'request')
+          .innerJoinAndSelect('editionRequest.request', 'request')
           .where('request.id IN (:...requestIds)', { requestIds })
           .orderBy('editionRequest.id', 'ASC')
           .getMany()
       : [];
-    const editionRequestsByRequest = new Map<number, EditionRequest[]>();
+    const editionRequestsByRequest = new Map<number, BookEditionRequest[]>();
 
     for (const editionRequest of editionRequests) {
+      const { request, ...editionRequestData } = editionRequest;
       const requestEditionRequests =
-        editionRequestsByRequest.get(editionRequest.request.id) ?? [];
-      requestEditionRequests.push(editionRequest);
-      editionRequestsByRequest.set(
-        editionRequest.request.id,
-        requestEditionRequests
-      );
+        editionRequestsByRequest.get(request.id) ?? [];
+      requestEditionRequests.push(editionRequestData);
+      editionRequestsByRequest.set(request.id, requestEditionRequests);
     }
 
     return media.map((item) => {
