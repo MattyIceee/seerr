@@ -9,9 +9,15 @@ import ScriptoriumAPI, {
   type ScriptoriumPagedResponse,
   type ScriptoriumSearchResult,
 } from '@server/books/api/scriptorium';
-import { MediaStatus, MediaType } from '@server/constants/media';
+import {
+  MediaRequestStatus,
+  MediaStatus,
+  MediaType,
+} from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
+import { MediaRequest } from '@server/entity/MediaRequest';
+import { User } from '@server/entity/User';
 import Edition from '@server/entity/books/Edition';
 import { setupTestDb } from '@server/test/db';
 import {
@@ -196,6 +202,16 @@ describe('mergeBookResults', () => {
     });
     edition.media = media as unknown as Promise<Media>;
     await getRepository(Edition).save(edition);
+    const requester = await getRepository(User).findOneByOrFail({ id: 2 });
+    await getRepository(MediaRequest).save(
+      new MediaRequest({
+        type: MediaType.BOOK,
+        status: MediaRequestStatus.COMPLETED,
+        media,
+        requestedBy: requester,
+        is4k: false,
+      })
+    );
     searchMock.mock.mockImplementation(async () =>
       scriptoriumPage([book(501)])
     );
@@ -209,6 +225,9 @@ describe('mergeBookResults', () => {
     assert.equal(result.mediaInfo?.status, MediaStatus.PENDING);
     assert.equal(result.mediaInfo?.editions.length, 1);
     assert.equal(result.mediaInfo?.editions[0].hardcoverEditionId, 601);
+    assert.equal(result.mediaInfo?.requests.length, 1);
+    assert.equal(result.mediaInfo?.requests[0].requestedBy.email, undefined);
+    assert.equal(result.mediaInfo?.requests[0].requestedBy.plexId, undefined);
   });
 
   it('returns the TMDB page alone when scriptorium fails', async () => {

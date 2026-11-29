@@ -197,7 +197,9 @@ export const mergeBookResults = async (
     mapScriptoriumResult(
       result,
       result.mediaType === 'book'
-        ? bookMedia.find((media) => media.hardcoverId === result.id)
+        ? bookMedia
+            .find((media) => media.hardcoverId === result.id)
+            ?.filter(user)
         : undefined
     )
   );

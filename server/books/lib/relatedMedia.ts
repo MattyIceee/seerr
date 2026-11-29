@@ -24,6 +24,8 @@ export const getRelatedBookMedia = async (
         { userId: user?.id }
       )
       .leftJoinAndSelect('media.requests', 'request')
+      .leftJoinAndSelect('request.requestedBy', 'requestedBy')
+      .leftJoinAndSelect('request.modifiedBy', 'modifiedBy')
       .leftJoinAndSelect('media.editions', 'edition')
       .where('media.mediaType = :mediaType', { mediaType: MediaType.BOOK })
       .andWhere('media.hardcoverId IN (:...ids)', { ids })

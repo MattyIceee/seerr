@@ -100,7 +100,7 @@ Object.defineProperty(ScriptoriumAPI.prototype, 'search', {
 
 const app = express();
 app.use((req, _res, next) => {
-  req.user = { id: 1 } as User;
+  req.user = { id: 1, hasPermission: () => false } as unknown as User;
   req.locale = 'en';
   next();
 });
@@ -110,8 +110,12 @@ app.use(
     error: { status?: number; message?: string },
     _req: express.Request,
     res: express.Response,
-    _next: express.NextFunction
+    next: express.NextFunction
   ) => {
+    if (res.headersSent) {
+      return next(error);
+    }
+
     res.status(error.status ?? 500).json({ message: error.message });
   }
 );
