@@ -5,6 +5,7 @@ import useSettings from '@app/hooks/useSettings';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { MediaServerType } from '@server/constants/server';
+import { Permission } from '@server/lib/permissions';
 import { useIntl } from 'react-intl';
 
 const messages = defineMessages('components.Settings', {
@@ -13,6 +14,7 @@ const messages = defineMessages('components.Settings', {
   menuPlexSettings: 'Plex',
   menuJellyfinSettings: '{mediaServerName}',
   menuServices: 'Services',
+  menuBooks: 'Books',
   menuNetwork: 'Network',
   menuNotifications: 'Notifications',
   menuLogs: 'Logs',
@@ -54,6 +56,12 @@ const SettingsLayout = ({ children }: SettingsLayoutProps) => {
       text: intl.formatMessage(messages.menuServices),
       route: '/settings/services',
       regex: /^\/settings\/services/,
+    },
+    {
+      text: intl.formatMessage(messages.menuBooks),
+      route: '/settings/books',
+      regex: /^\/settings\/books/,
+      requiredPermission: Permission.ADMIN,
     },
     {
       text: intl.formatMessage(messages.menuNetwork),

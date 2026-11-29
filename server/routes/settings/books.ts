@@ -1,3 +1,8 @@
+import {
+  preserveScriptoriumApiKey,
+  resolveScriptoriumConfig,
+  testScriptorium,
+} from '@server/books/lib/scriptoriumSettings';
 import { booksForceDisabled } from '@server/books/lib/switch';
 import { Permission } from '@server/lib/permissions';
 import type { BooksSettings } from '@server/lib/settings';
@@ -24,12 +29,14 @@ const nabusSettingsSchema = z.object({
   ebookRootFolder: z.string(),
 });
 
+const scriptoriumSettingsSchema = z.object({
+  url: z.string(),
+  apiKey: z.string(),
+});
+
 const booksSettingsSchema = z.object({
   enabled: z.boolean(),
-  scriptorium: z.object({
-    url: z.string(),
-    apiKey: z.string(),
-  }),
+  scriptorium: scriptoriumSettingsSchema,
   nabus: z.array(nabusSettingsSchema),
   kavita: z.object({
     url: z.string(),
@@ -64,9 +71,6 @@ const maskBooksSettings = (books: BooksSettings): BooksSettings => ({
   },
 });
 
-const preserveApiKey = (apiKey: string, currentApiKey: string): string =>
-  apiKey === API_KEY_PLACEHOLDER ? currentApiKey : apiKey;
-
 const booksSettingsResponse = (books: BooksSettings) => ({
   ...maskBooksSettings(books),
   forceDisabled: booksForceDisabled(),
@@ -81,6 +85,35 @@ booksSettingsRoutes.get(
     const books = getSettings().books;
 
     res.status(200).json(booksSettingsResponse(books));
+  }
+);
+
+booksSettingsRoutes.post(
+  '/test-scriptorium',
+  isAuthenticated(Permission.MANAGE_SETTINGS),
+  async (req, res) => {
+    const result = z
+      .object({ scriptorium: scriptoriumSettingsSchema.partial().optional() })
+      .safeParse(req.body ?? {});
+
+    if (!result.success) {
+      return res.status(400).json({
+        ok: false,
+        error: 'A valid scriptorium URL and API key are required.',
+      });
+    }
+
+    const settings = getSettings();
+    return res
+      .status(200)
+      .json(
+        await testScriptorium(
+          resolveScriptoriumConfig(
+            result.data.scriptorium,
+            settings.books.scriptorium
+          )
+        )
+      );
   }
 );
 
@@ -101,27 +134,41 @@ booksSettingsRoutes.post(
       bulkGrantDone: currentBooks.bulkGrantDone,
       scriptorium: {
         ...bodyResult.data.scriptorium,
-        apiKey: preserveApiKey(
+        apiKey: preserveScriptoriumApiKey(
           bodyResult.data.scriptorium.apiKey,
           currentBooks.scriptorium.apiKey
         ),
       },
       nabus: bodyResult.data.nabus.map((nabus) => ({
         ...nabus,
-        apiKey: preserveApiKey(
-          nabus.apiKey,
-          currentBooks.nabus.find((current) => current.id === nabus.id)
-            ?.apiKey ?? ''
-        ),
+        apiKey:
+          nabus.apiKey === API_KEY_PLACEHOLDER
+            ? (currentBooks.nabus.find((current) => current.id === nabus.id)
+                ?.apiKey ?? '')
+            : nabus.apiKey,
       })),
       kavita: {
         ...bodyResult.data.kavita,
-        apiKey: preserveApiKey(
-          bodyResult.data.kavita.apiKey,
-          currentBooks.kavita.apiKey
-        ),
+        apiKey:
+          bodyResult.data.kavita.apiKey === API_KEY_PLACEHOLDER
+            ? currentBooks.kavita.apiKey
+            : bodyResult.data.kavita.apiKey,
       },
     };
+
+    if (!currentBooks.enabled && updatedBooks.enabled) {
+      const test = await testScriptorium(
+        resolveScriptoriumConfig(updatedBooks.scriptorium)
+      );
+
+      if (!test.ok) {
+        return next({
+          status: 400,
+          message:
+            'Books cannot be enabled until the scriptorium connection test succeeds.',
+        });
+      }
+    }
 
     settings.books = updatedBooks;
     settings.books.defaultQuota = updatedBooks.defaultQuota;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 
+import ScriptoriumAPI from '@server/books/api/scriptorium';
 import type { User } from '@server/entity/User';
 import { Permission } from '@server/lib/permissions';
 import type { BooksSettings } from '@server/lib/settings';
@@ -15,6 +16,7 @@ const originalBooks = structuredClone(settings.books);
 const originalForceDisabled = process.env.BOOKS_FORCE_DISABLED;
 const saveMock = mock.method(settings, 'save').mock;
 saveMock.mockImplementation(async () => undefined);
+const whoamiMock = mock.method(ScriptoriumAPI.prototype, 'whoami').mock;
 
 const storedBooks: BooksSettings = {
   enabled: false,
@@ -83,6 +85,8 @@ const setForceDisabled = (value: string | undefined) => {
 beforeEach(() => {
   settings.books = structuredClone(storedBooks);
   saveMock.resetCalls();
+  whoamiMock.resetCalls();
+  whoamiMock.mockImplementation(async () => ({ name: 'seerr' }));
   setForceDisabled(undefined);
 });
 
@@ -122,6 +126,8 @@ describe('books settings API', () => {
   });
 
   it('preserves stored keys when placeholders are submitted', async () => {
+    storedBooks.scriptorium.url = 'http://scriptorium.test';
+    settings.books = structuredClone(storedBooks);
     const body = {
       ...structuredClone(storedBooks),
       enabled: true,
@@ -145,6 +151,7 @@ describe('books settings API', () => {
     assert.equal(settings.books.nabus[0].apiKey, 'nabus-test-key');
     assert.equal(settings.books.kavita.apiKey, 'kavita-test-key');
     assert.equal(saveMock.callCount(), 1);
+    assert.equal(whoamiMock.callCount(), 1);
   });
 
   it('saves replacement keys without returning them', async () => {
@@ -220,9 +227,157 @@ describe('books settings API', () => {
     const postRes = await request(restrictedApp)
       .post('/settings/books')
       .send(storedBooks);
+    const testRes = await request(restrictedApp)
+      .post('/settings/books/test-scriptorium')
+      .send({});
 
     assert.equal(getRes.status, 403);
     assert.equal(postRes.status, 403);
+    assert.equal(testRes.status, 403);
     assert.equal(saveMock.callCount(), 0);
+    assert.equal(whoamiMock.callCount(), 0);
+  });
+});
+
+describe('POST /api/v1/settings/books/test-scriptorium', () => {
+  it('tests the stored connection when fields are omitted', async () => {
+    storedBooks.scriptorium.url = 'http://scriptorium.test';
+    settings.books = structuredClone(storedBooks);
+
+    const res = await request(app)
+      .post('/settings/books/test-scriptorium')
+      .send({});
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { ok: true, client: { name: 'seerr' } });
+    assert.equal(whoamiMock.callCount(), 1);
+    assert.equal(saveMock.callCount(), 0);
+  });
+
+  it('tests submitted connection fields', async () => {
+    const res = await request(app)
+      .post('/settings/books/test-scriptorium')
+      .send({
+        scriptorium: {
+          url: 'http://replacement.test/',
+          apiKey: API_KEY_PLACEHOLDER,
+        },
+      });
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { ok: true, client: { name: 'seerr' } });
+    assert.equal(settings.books.scriptorium.apiKey, 'scriptorium-test-key');
+    assert.equal(saveMock.callCount(), 0);
+  });
+
+  it('uses stored fields when only one connection field is submitted', async () => {
+    storedBooks.scriptorium.url = 'http://scriptorium.test';
+    settings.books = structuredClone(storedBooks);
+
+    const urlRes = await request(app)
+      .post('/settings/books/test-scriptorium')
+      .send({ scriptorium: { url: 'http://replacement.test' } });
+    const keyRes = await request(app)
+      .post('/settings/books/test-scriptorium')
+      .send({ scriptorium: { apiKey: 'replacement-test-key' } });
+
+    assert.equal(urlRes.status, 200);
+    assert.equal(urlRes.body.ok, true);
+    assert.equal(keyRes.status, 200);
+    assert.equal(keyRes.body.ok, true);
+    assert.equal(whoamiMock.callCount(), 2);
+    assert.equal(saveMock.callCount(), 0);
+  });
+
+  it('returns a clear failure for an unavailable service', async () => {
+    whoamiMock.mockImplementation(async () => {
+      throw new Error('Unable to communicate with scriptorium.');
+    });
+
+    const res = await request(app)
+      .post('/settings/books/test-scriptorium')
+      .send({});
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, {
+      ok: false,
+      error: 'Unable to communicate with scriptorium.',
+    });
+  });
+
+  it('rejects invalid connection fields without calling scriptorium', async () => {
+    const res = await request(app)
+      .post('/settings/books/test-scriptorium')
+      .send({ scriptorium: { url: 42, apiKey: false } });
+
+    assert.equal(res.status, 400);
+    assert.deepEqual(res.body, {
+      ok: false,
+      error: 'A valid scriptorium URL and API key are required.',
+    });
+    assert.equal(whoamiMock.callCount(), 0);
+  });
+});
+
+describe('enabling books', () => {
+  it('refuses enabling without a passing scriptorium test', async () => {
+    storedBooks.scriptorium.url = 'http://scriptorium.test';
+    settings.books = structuredClone(storedBooks);
+    whoamiMock.mockImplementation(async () => {
+      throw new Error('Unable to communicate with scriptorium.');
+    });
+
+    const res = await request(app)
+      .post('/settings/books')
+      .send({ ...storedBooks, enabled: true });
+
+    assert.equal(res.status, 400);
+    assert.equal(
+      res.body.message,
+      'Books cannot be enabled until the scriptorium connection test succeeds.'
+    );
+    assert.equal(settings.books.enabled, false);
+    assert.equal(saveMock.callCount(), 0);
+    assert.equal(whoamiMock.callCount(), 1);
+  });
+
+  it('enables books after a successful save-time connection test', async () => {
+    storedBooks.scriptorium.url = 'http://scriptorium.test';
+    settings.books = structuredClone(storedBooks);
+
+    const res = await request(app)
+      .post('/settings/books')
+      .send({ ...storedBooks, enabled: true });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.enabled, true);
+    assert.equal(settings.books.enabled, true);
+    assert.equal(whoamiMock.callCount(), 1);
+    assert.equal(saveMock.callCount(), 1);
+  });
+
+  it('does not retest an already enabled books setting', async () => {
+    storedBooks.scriptorium.url = 'http://scriptorium.test';
+    settings.books = structuredClone(storedBooks);
+    settings.books.enabled = true;
+
+    const res = await request(app)
+      .post('/settings/books')
+      .send({ ...storedBooks, defaultQuota: {} });
+
+    assert.equal(res.status, 200);
+    assert.equal(whoamiMock.callCount(), 0);
+    assert.equal(saveMock.callCount(), 1);
+  });
+
+  it('can disable books without testing scriptorium', async () => {
+    settings.books = structuredClone(storedBooks);
+    settings.books.enabled = true;
+
+    const res = await request(app).post('/settings/books').send(storedBooks);
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.enabled, false);
+    assert.equal(whoamiMock.callCount(), 0);
   });
 });

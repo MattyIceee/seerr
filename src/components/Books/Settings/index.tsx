@@ -1,0 +1,459 @@
+import Alert from '@app/components/Common/Alert';
+import Button from '@app/components/Common/Button';
+import LoadingSpinner from '@app/components/Common/LoadingSpinner';
+import PageTitle from '@app/components/Common/PageTitle';
+import SensitiveInput from '@app/components/Common/SensitiveInput';
+import useToasts from '@app/hooks/useToasts';
+import globalMessages from '@app/i18n/globalMessages';
+import defineMessages from '@app/utils/defineMessages';
+import { isValidURL } from '@app/utils/urlValidationHelper';
+import { ArrowDownOnSquareIcon } from '@heroicons/react/24/outline';
+import type { BooksSettings } from '@server/lib/settings';
+import axios from 'axios';
+import { Field, Form, Formik } from 'formik';
+import { useState, type ChangeEvent } from 'react';
+import { useIntl } from 'react-intl';
+import useSWR, { mutate } from 'swr';
+import * as yup from 'yup';
+
+import BookQuotaSelector from './BookQuotaSelector';
+import { saveBooksSettings } from './booksSettingsClient';
+
+type BooksSettingsResponse = BooksSettings & { forceDisabled: boolean };
+type BooksSettingsFormValues = BooksSettings & { bulkGrant: boolean };
+type ScriptoriumTestResult =
+  | { ok: true; client?: { name?: string } }
+  | { ok: false; error?: string };
+
+const messages = defineMessages('components.Books.Settings', {
+  booksSettings: 'Books',
+  booksSettingsDescription:
+    'Configure book metadata, request permissions, and availability services.',
+  books: 'Books',
+  booksDescription:
+    'Enable book requests. Books can only be enabled after the scriptorium connection test succeeds.',
+  forceDisabledTitle: 'Books are force-disabled',
+  forceDisabledDescription:
+    'BOOKS_FORCE_DISABLED is set, so books remain disabled even when the switch is on.',
+  scriptorium: 'scriptorium',
+  scriptoriumDescription:
+    'Configure the metadata service used for books, authors, series, and editions.',
+  url: 'URL',
+  apiKey: 'API key',
+  testSuccess: 'Connection test succeeded.',
+  testSuccessNamed: '{clientName} authenticated successfully.',
+  testFailure: 'Connection test failed',
+  validationUrl: 'Enter a valid HTTP or HTTPS URL.',
+  connectionRequired:
+    'A scriptorium URL and API key are required to enable books.',
+  bulkGrant: 'Bulk grant',
+  bulkGrantDescription:
+    'Give audiobook and ebook request permission to users who can already request movies or TV.',
+  nabus: 'nabus',
+  nabusDescription: 'nabus configuration will be available in a future update.',
+  kavita: 'Kavita',
+  kavitaDescription:
+    'Kavita configuration will be available in a future update.',
+  plexAudiobookLibraries: 'Plex audiobook libraries',
+  plexAudiobookLibrariesDescription:
+    'Plex audiobook library selection will be available in a future update.',
+  defaultBookQuota: 'Default book quota',
+  defaultBookQuotaDescription:
+    'Set the default request limit and time period for new users.',
+  loadFailed: 'Unable to load books settings.',
+  settingsSaved: 'Books settings saved successfully.',
+  settingsSaveFailed: 'Unable to save books settings.',
+  bulkGrantFailed:
+    'Books settings were saved, but the bulk permission grant failed.',
+  bulkGrantUpdated:
+    'Books settings saved. {count, plural, one {# user was updated.} other {# users were updated.}}',
+});
+
+const responseError = (error: unknown): string | undefined => {
+  if (axios.isAxiosError<{ error?: string; message?: string }>(error)) {
+    const data = error.response?.data;
+    return typeof data?.error === 'string'
+      ? data.error
+      : typeof data?.message === 'string'
+        ? data.message
+        : undefined;
+  }
+
+  return undefined;
+};
+
+const SettingsBooks = () => {
+  const intl = useIntl();
+  const { addToast } = useToasts();
+  const [isTesting, setIsTesting] = useState(false);
+  const [testResult, setTestResult] = useState<ScriptoriumTestResult>();
+  const {
+    data,
+    error,
+    mutate: revalidate,
+  } = useSWR<BooksSettingsResponse>('/api/v1/settings/books');
+
+  const testConnection = async (scriptorium: BooksSettings['scriptorium']) => {
+    setIsTesting(true);
+    setTestResult(undefined);
+
+    try {
+      const response = await axios.post<ScriptoriumTestResult>(
+        '/api/v1/settings/books/test-scriptorium',
+        { scriptorium }
+      );
+      setTestResult(response.data);
+    } catch (requestError) {
+      setTestResult({ ok: false, error: responseError(requestError) });
+    } finally {
+      setIsTesting(false);
+    }
+  };
+
+  if (!data && !error) {
+    return <LoadingSpinner />;
+  }
+
+  if (!data) {
+    return (
+      <Alert type="error" title={intl.formatMessage(messages.loadFailed)} />
+    );
+  }
+
+  const schema = yup
+    .object({
+      enabled: yup.boolean().required(),
+      scriptorium: yup.object({
+        url: yup
+          .string()
+          .test(
+            'valid-url',
+            intl.formatMessage(messages.validationUrl),
+            (value) => !value || isValidURL(value)
+          ),
+        apiKey: yup.string(),
+      }),
+      bulkGrant: yup.boolean().required(),
+    })
+    .test(
+      'scriptorium-required',
+      intl.formatMessage(messages.connectionRequired),
+      (values) => {
+        if (!values.enabled) {
+          return true;
+        }
+
+        return Boolean(
+          values.scriptorium?.url?.trim() && values.scriptorium?.apiKey?.trim()
+        );
+      }
+    );
+
+  return (
+    <>
+      <PageTitle
+        title={[
+          intl.formatMessage(messages.booksSettings),
+          intl.formatMessage(globalMessages.settings),
+        ]}
+      />
+      <div className="mb-6">
+        <h3 className="heading">
+          {intl.formatMessage(messages.booksSettings)}
+        </h3>
+        <p className="description">
+          {intl.formatMessage(messages.booksSettingsDescription)}
+        </p>
+      </div>
+      {data.forceDisabled && (
+        <Alert
+          type="warning"
+          title={intl.formatMessage(messages.forceDisabledTitle)}
+        >
+          {intl.formatMessage(messages.forceDisabledDescription)}
+        </Alert>
+      )}
+      <Formik<BooksSettingsFormValues>
+        initialValues={{
+          enabled: data.enabled,
+          scriptorium: data.scriptorium,
+          nabus: data.nabus,
+          kavita: data.kavita,
+          plexAudiobookLibraryIds: data.plexAudiobookLibraryIds,
+          defaultQuota: data.defaultQuota,
+          defaultPermissionsExt: data.defaultPermissionsExt,
+          bulkGrantDone: data.bulkGrantDone,
+          bulkGrant: !data.bulkGrantDone,
+        }}
+        validationSchema={schema}
+        validateOnMount
+        enableReinitialize
+        onSubmit={async (values) => {
+          const { bulkGrant, ...submitted } = values;
+
+          try {
+            const result = await saveBooksSettings(data, submitted, bulkGrant);
+
+            if (!result.ok) {
+              addToast(
+                result.settingsSaved
+                  ? intl.formatMessage(messages.bulkGrantFailed)
+                  : (responseError(result.error) ??
+                      intl.formatMessage(messages.settingsSaveFailed)),
+                {
+                  autoDismiss: true,
+                  appearance: 'error',
+                }
+              );
+              return;
+            }
+
+            setTestResult(undefined);
+            addToast(
+              result.bulkGrant
+                ? intl.formatMessage(messages.bulkGrantUpdated, {
+                    count: result.bulkGrant.granted,
+                  })
+                : intl.formatMessage(messages.settingsSaved),
+              {
+                autoDismiss: true,
+                appearance: 'success',
+              }
+            );
+          } finally {
+            await revalidate();
+            mutate('/api/v1/settings/public');
+          }
+        }}
+      >
+        {({
+          errors,
+          touched,
+          values,
+          setFieldValue,
+          isSubmitting,
+          isValid,
+        }) => (
+          <Form className="section">
+            <div className="form-group">
+              <h3 className="heading">{intl.formatMessage(messages.books)}</h3>
+              <p className="description">
+                {intl.formatMessage(messages.booksDescription)}
+              </p>
+              <div className="form-row">
+                <label htmlFor="enabled" className="checkbox-label">
+                  {intl.formatMessage(messages.books)}
+                </label>
+                <div className="form-input-area">
+                  <Field
+                    type="checkbox"
+                    id="enabled"
+                    name="enabled"
+                    onChange={() => setFieldValue('enabled', !values.enabled)}
+                  />
+                  {typeof errors.enabled === 'string' && errors.enabled && (
+                    <div className="error">{errors.enabled}</div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="form-group">
+              <h3 className="heading">
+                {intl.formatMessage(messages.scriptorium)}
+              </h3>
+              <p className="description">
+                {intl.formatMessage(messages.scriptoriumDescription)}
+              </p>
+              <div className="form-row">
+                <label htmlFor="scriptoriumUrl" className="text-label">
+                  {intl.formatMessage(messages.url)}
+                </label>
+                <div className="form-input-area">
+                  <Field
+                    type="text"
+                    inputMode="url"
+                    id="scriptoriumUrl"
+                    name="scriptorium.url"
+                    autoComplete="off"
+                    onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                      setTestResult(undefined);
+                      setFieldValue('scriptorium.url', event.target.value);
+                    }}
+                  />
+                  {typeof errors.scriptorium?.url === 'string' &&
+                    errors.scriptorium.url &&
+                    touched.scriptorium?.url && (
+                      <div className="error">{errors.scriptorium.url}</div>
+                    )}
+                </div>
+              </div>
+              <div className="form-row">
+                <label htmlFor="scriptoriumApiKey" className="text-label">
+                  {intl.formatMessage(messages.apiKey)}
+                </label>
+                <div className="form-input-area">
+                  <div className="flex items-center gap-2">
+                    <div className="form-input-field flex-1">
+                      <SensitiveInput
+                        as="field"
+                        type="password"
+                        id="scriptoriumApiKey"
+                        name="scriptorium.apiKey"
+                        onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                          setTestResult(undefined);
+                          setFieldValue(
+                            'scriptorium.apiKey',
+                            event.target.value
+                          );
+                        }}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      onClick={() => testConnection(values.scriptorium)}
+                      disabled={isTesting || isSubmitting}
+                    >
+                      {isTesting
+                        ? intl.formatMessage(globalMessages.testing)
+                        : intl.formatMessage(globalMessages.test)}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+              {testResult && (
+                <div className="form-row">
+                  <div className="form-input-area">
+                    {testResult.ok ? (
+                      <Alert
+                        type="info"
+                        title={
+                          testResult.client?.name
+                            ? intl.formatMessage(messages.testSuccessNamed, {
+                                clientName: testResult.client.name,
+                              })
+                            : intl.formatMessage(messages.testSuccess)
+                        }
+                      />
+                    ) : (
+                      <Alert
+                        type="error"
+                        title={intl.formatMessage(messages.testFailure)}
+                      >
+                        {testResult.error}
+                      </Alert>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {values.enabled && !data.forceDisabled && (
+              <>
+                {!data.bulkGrantDone && (
+                  <div className="form-group">
+                    <h3 className="heading">
+                      {intl.formatMessage(messages.bulkGrant)}
+                    </h3>
+                    <p className="description">
+                      {intl.formatMessage(messages.bulkGrantDescription)}
+                    </p>
+                    <div className="form-row">
+                      <label htmlFor="bulkGrant" className="checkbox-label">
+                        {intl.formatMessage(messages.bulkGrant)}
+                      </label>
+                      <div className="form-input-area">
+                        <Field
+                          type="checkbox"
+                          id="bulkGrant"
+                          name="bulkGrant"
+                          onChange={() =>
+                            setFieldValue('bulkGrant', !values.bulkGrant)
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="form-group">
+                  <h3 className="heading">
+                    {intl.formatMessage(messages.nabus)}
+                  </h3>
+                  <p className="description">
+                    {intl.formatMessage(messages.nabusDescription)}
+                  </p>
+                </div>
+
+                <div className="form-group">
+                  <h3 className="heading">
+                    {intl.formatMessage(messages.kavita)}
+                  </h3>
+                  <p className="description">
+                    {intl.formatMessage(messages.kavitaDescription)}
+                  </p>
+                </div>
+
+                <div className="form-group">
+                  <h3 className="heading">
+                    {intl.formatMessage(messages.plexAudiobookLibraries)}
+                  </h3>
+                  <p className="description">
+                    {intl.formatMessage(
+                      messages.plexAudiobookLibrariesDescription
+                    )}
+                  </p>
+                </div>
+
+                <div className="form-group">
+                  <h3 className="heading">
+                    {intl.formatMessage(messages.defaultBookQuota)}
+                  </h3>
+                  <p className="description">
+                    {intl.formatMessage(messages.defaultBookQuotaDescription)}
+                  </p>
+                  <div className="form-row">
+                    <span className="text-label">
+                      {intl.formatMessage(messages.defaultBookQuota)}
+                    </span>
+                    <div className="form-input-area">
+                      <BookQuotaSelector
+                        onChange={setFieldValue}
+                        dayFieldName="defaultQuota.quotaDays"
+                        limitFieldName="defaultQuota.quotaLimit"
+                        defaultDays={values.defaultQuota.quotaDays ?? 7}
+                        defaultLimit={values.defaultQuota.quotaLimit ?? 0}
+                        isDisabled={isSubmitting}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div className="actions">
+              <div className="flex justify-end">
+                <span className="ml-3 inline-flex rounded-md shadow-sm">
+                  <Button
+                    buttonType="primary"
+                    type="submit"
+                    disabled={isSubmitting || !isValid || isTesting}
+                  >
+                    <ArrowDownOnSquareIcon />
+                    <span>
+                      {isSubmitting
+                        ? intl.formatMessage(globalMessages.saving)
+                        : intl.formatMessage(globalMessages.save)}
+                    </span>
+                  </Button>
+                </span>
+              </div>
+            </div>
+          </Form>
+        )}
+      </Formik>
+    </>
+  );
+};
+
+export default SettingsBooks;

@@ -4318,8 +4318,9 @@ paths:
     post:
       summary: Update books settings
       description: |
-        Replaces the books settings. An API key sent as `********` keeps the stored value. The body is validated
-        by the route itself; `bulkGrantDone` is read-only. Requires the `MANAGE_SETTINGS` permission.
+        Replaces the books settings. An API key sent as `********` keeps the stored value. Enabling books tests
+        the submitted scriptorium connection and returns 400 if it fails. The body is validated by the route
+        itself; `bulkGrantDone` is read-only. Requires the `MANAGE_SETTINGS` permission.
       tags:
         - settings
       requestBody:
@@ -4338,7 +4339,52 @@ paths:
                 type: object
                 additionalProperties: true
         '400':
-          description: Invalid books settings
+          description: Invalid books settings or a failed scriptorium connection test while enabling books
+  /settings/books/test-scriptorium:
+    post:
+      summary: Test the scriptorium connection
+      description: |
+        Tests submitted scriptorium fields, falling back to stored values for omitted fields. An API key sent as
+        `********` uses the stored key. Requires the `MANAGE_SETTINGS` permission.
+      tags:
+        - settings
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                scriptorium:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    url:
+                      type: string
+                    apiKey:
+                      type: string
+      responses:
+        '200':
+          description: Connection test result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  client:
+                    type: object
+                    additionalProperties: true
+                  error:
+                    type: string
+                required:
+                  - ok
+        '400':
+          description: Invalid scriptorium connection fields
+        '403':
+          description: Missing MANAGE_SETTINGS permission
   /book/status:
     get:
       summary: Books feature status
