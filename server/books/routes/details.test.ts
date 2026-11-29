@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 
 import {
@@ -24,6 +25,7 @@ import EditionRequest from '@server/entity/books/EditionRequest';
 import { getSettings } from '@server/lib/settings';
 import { setupTestDb } from '@server/test/db';
 import express from 'express';
+import * as OpenApiValidator from 'express-openapi-validator';
 import request from 'supertest';
 import { createBookDetailsRoutes, type BookScriptoriumClient } from './details';
 import { createBookRoutes } from './index';
@@ -140,6 +142,13 @@ const getSeriesClientMock = mock.fn(
 const getSeriesMock = getSeriesClientMock.mock;
 
 const app = express();
+app.use(
+  OpenApiValidator.middleware({
+    apiSpec: resolve(process.cwd(), 'seerr-api.yml'),
+    validateRequests: true,
+    validateResponses: false,
+  })
+);
 app.use(express.json());
 app.use((req, _res, next) => {
   req.user = actingUser;
@@ -163,6 +172,9 @@ app.use(
     res.status(err.status ?? 500).json({ message: err.message });
   }
 );
+
+const get = (path: string) =>
+  request(app).get(path).set('X-Api-Key', 'test-api-key');
 
 const settings = getSettings();
 const originalEnabled = settings.books.enabled;
@@ -253,7 +265,7 @@ const seedRequestedBook = async () => {
 
 describe('GET /api/v1/book/:hardcoverId', () => {
   it('returns grouped editions without local media', async () => {
-    const res = await request(app).get('/api/v1/book/123');
+    const res = await get('/api/v1/book/123');
 
     assert.equal(res.status, 200);
     assert.equal(res.body.title, BOOK.title);
@@ -274,7 +286,7 @@ describe('GET /api/v1/book/:hardcoverId', () => {
   it('merges local status, requests, editions, and download status', async () => {
     await seedRequestedBook();
 
-    const res = await request(app).get('/api/v1/book/123');
+    const res = await get('/api/v1/book/123');
 
     assert.equal(res.status, 200);
     assert.equal(res.body.mediaInfo.hardcoverId, 123);
@@ -311,7 +323,7 @@ describe('GET /api/v1/book/:hardcoverId', () => {
   it('maps a missing book to 404', async () => {
     getBookMock.mockImplementation(async () => null);
 
-    const res = await request(app).get('/api/v1/book/999');
+    const res = await get('/api/v1/book/999');
 
     assert.equal(res.status, 404);
     assert.deepEqual(res.body, { message: 'Book not found.' });
@@ -325,7 +337,7 @@ describe('GET /api/v1/book/:hardcoverId', () => {
       );
     });
 
-    const res = await request(app).get('/api/v1/book/123');
+    const res = await get('/api/v1/book/123');
 
     assert.equal(res.status, 503);
     assert.deepEqual(res.body, { message: 'Scriptorium is unavailable.' });
@@ -334,7 +346,7 @@ describe('GET /api/v1/book/:hardcoverId', () => {
   it('does not call scriptorium when books are disabled', async () => {
     settings.books.enabled = false;
 
-    const res = await request(app).get('/api/v1/book/123');
+    const res = await get('/api/v1/book/123');
 
     assert.equal(res.status, 404);
     assert.deepEqual(res.body, { message: 'Books are disabled' });
@@ -344,7 +356,7 @@ describe('GET /api/v1/book/:hardcoverId', () => {
 
 describe('GET /api/v1/book/author/:id', () => {
   it('returns author details', async () => {
-    const res = await request(app).get('/api/v1/book/author/1');
+    const res = await get('/api/v1/book/author/1');
 
     assert.equal(res.status, 200);
     assert.deepEqual(res.body, AUTHOR);
@@ -353,7 +365,7 @@ describe('GET /api/v1/book/author/:id', () => {
   it('maps a missing author to 404', async () => {
     getAuthorMock.mockImplementation(async () => null);
 
-    const res = await request(app).get('/api/v1/book/author/999');
+    const res = await get('/api/v1/book/author/999');
 
     assert.equal(res.status, 404);
     assert.deepEqual(res.body, { message: 'Author not found.' });
@@ -364,9 +376,7 @@ describe('GET /api/v1/book/author/:id/books', () => {
   it('returns paged summaries with local media information', async () => {
     await seedRequestedBook();
 
-    const res = await request(app)
-      .get('/api/v1/book/author/1/books')
-      .query({ page: 2 });
+    const res = await get('/api/v1/book/author/1/books').query({ page: 2 });
 
     assert.equal(res.status, 200);
     assert.deepEqual(getAuthorBooksMock.calls[0].arguments, [1, 2]);
@@ -383,14 +393,14 @@ describe('GET /api/v1/book/author/:id/books', () => {
     getAuthorBooksMock.mockImplementation(async () => {
       throw new ScriptoriumError(404, 'Not found.');
     });
-    const missing = await request(app).get('/api/v1/book/author/999/books');
+    const missing = await get('/api/v1/book/author/999/books');
     assert.equal(missing.status, 404);
     assert.deepEqual(missing.body, { message: 'Author not found.' });
 
     getAuthorBooksMock.mockImplementation(async () => {
       throw new Error('offline');
     });
-    const unavailable = await request(app).get('/api/v1/book/author/1/books');
+    const unavailable = await get('/api/v1/book/author/1/books');
     assert.equal(unavailable.status, 503);
     assert.deepEqual(unavailable.body, {
       message: 'Scriptorium is unavailable.',
@@ -402,7 +412,7 @@ describe('GET /api/v1/book/series/:id', () => {
   it('returns books in series order with local media information', async () => {
     await seedRequestedBook();
 
-    const res = await request(app).get('/api/v1/book/series/9');
+    const res = await get('/api/v1/book/series/9');
 
     assert.equal(res.status, 200);
     assert.equal(res.body.id, 9);
@@ -423,7 +433,7 @@ describe('GET /api/v1/book/series/:id', () => {
   it('maps a missing series to 404', async () => {
     getSeriesMock.mockImplementation(async () => null);
 
-    const res = await request(app).get('/api/v1/book/series/999');
+    const res = await get('/api/v1/book/series/999');
 
     assert.equal(res.status, 404);
     assert.deepEqual(res.body, { message: 'Series not found.' });
@@ -434,7 +444,7 @@ describe('GET /api/v1/book/series/:id', () => {
       throw new ScriptoriumError(0, 'Unable to communicate with scriptorium.');
     });
 
-    const res = await request(app).get('/api/v1/book/series/9');
+    const res = await get('/api/v1/book/series/9');
 
     assert.equal(res.status, 503);
     assert.deepEqual(res.body, { message: 'Scriptorium is unavailable.' });
