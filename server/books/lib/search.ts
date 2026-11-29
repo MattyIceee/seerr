@@ -132,37 +132,43 @@ const interleaveResults = <T, U>(
 };
 
 export const mergeBookResults = async (
-  tmdbPage: TmdbSearchMultiResponse,
+  tmdbPage: TmdbSearchMultiResponse | Promise<TmdbSearchMultiResponse>,
   query: string,
   page: number,
   user?: User
 ): Promise<BookSearchResponse> => {
-  const tmdbMediaPromise = Media.getRelatedMedia(
-    user,
-    tmdbPage.results.map((result) => ({
-      tmdbId: result.id,
-      mediaType: result.media_type,
-    }))
-  );
+  const bookPagePromise: Promise<
+    ScriptoriumPagedResponse<ScriptoriumSearchResult> | undefined
+  > = (async () => {
+    try {
+      const scriptorium = new ScriptoriumAPI(getSettings().books.scriptorium);
+      return await scriptorium.search(query, {
+        type: 'all',
+        page: Number.isInteger(page) && page > 0 ? page : 1,
+      });
+    } catch (error) {
+      logger.error('Something went wrong retrieving book search results', {
+        label: 'API',
+        errorMessage: error.message,
+        query,
+      });
+      return undefined;
+    }
+  })();
 
-  let bookPage: ScriptoriumPagedResponse<ScriptoriumSearchResult> | undefined;
-
-  try {
-    const scriptorium = new ScriptoriumAPI(getSettings().books.scriptorium);
-    bookPage = await scriptorium.search(query, {
-      type: 'all',
-      page: Number.isInteger(page) && page > 0 ? page : 1,
-    });
-  } catch (error) {
-    logger.error('Something went wrong retrieving book search results', {
-      label: 'API',
-      errorMessage: error.message,
-      query,
-    });
-  }
+  const [resolvedTmdbPage, bookPage] = await Promise.all([
+    tmdbPage,
+    bookPagePromise,
+  ]);
 
   const [tmdbMedia, bookMedia] = await Promise.all([
-    tmdbMediaPromise,
+    Media.getRelatedMedia(
+      user,
+      resolvedTmdbPage.results.map((result) => ({
+        tmdbId: result.id,
+        mediaType: result.media_type,
+      }))
+    ),
     bookPage
       ? getRelatedBookMedia(
           user,
@@ -176,13 +182,13 @@ export const mergeBookResults = async (
       : Promise.resolve([]),
   ]);
 
-  const tmdbResults = mapSearchResults(tmdbPage.results, tmdbMedia);
+  const tmdbResults = mapSearchResults(resolvedTmdbPage.results, tmdbMedia);
 
   if (!bookPage) {
     return {
-      page: tmdbPage.page,
-      totalPages: tmdbPage.total_pages,
-      totalResults: tmdbPage.total_results,
+      page: resolvedTmdbPage.page,
+      totalPages: resolvedTmdbPage.total_pages,
+      totalResults: resolvedTmdbPage.total_results,
       results: tmdbResults,
     };
   }
@@ -197,9 +203,9 @@ export const mergeBookResults = async (
   );
 
   return {
-    page: tmdbPage.page,
-    totalPages: Math.max(tmdbPage.total_pages, bookPage.totalPages),
-    totalResults: tmdbPage.total_results + bookPage.totalResults,
+    page: resolvedTmdbPage.page,
+    totalPages: Math.max(resolvedTmdbPage.total_pages, bookPage.totalPages),
+    totalResults: resolvedTmdbPage.total_results + bookPage.totalResults,
     results: interleaveResults(tmdbResults, bookResults),
   };
 };
