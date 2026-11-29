@@ -640,6 +640,84 @@ components:
         - is4k
         - minimumAvailability
         - isDefault
+    NabusSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          minimum: 0
+          readOnly: true
+          example: 0
+        name:
+          type: string
+          example: Primary
+        hostname:
+          type: string
+          example: nabus.example.invalid
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+          example: 8080
+        useSsl:
+          type: boolean
+          example: false
+        baseUrl:
+          type: string
+          example: /nabus
+        apiKey:
+          type: string
+          description: Send `********` when editing to preserve the stored key.
+        isDefault:
+          type: boolean
+          example: true
+        syncEnabled:
+          type: boolean
+          example: true
+        audiobookProfileId:
+          type: integer
+          minimum: 0
+          example: 1
+        audiobookRootFolder:
+          type: string
+          example: /audiobooks
+        ebookProfileId:
+          type: integer
+          minimum: 0
+          example: 2
+        ebookRootFolder:
+          type: string
+          example: /ebooks
+      required:
+        - name
+        - hostname
+        - port
+        - useSsl
+        - apiKey
+        - isDefault
+        - syncEnabled
+        - audiobookProfileId
+        - audiobookRootFolder
+        - ebookProfileId
+        - ebookRootFolder
+    NabusProfile:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        format:
+          type: string
+          enum: [audiobook, ebook]
+    NabusRootFolder:
+      type: object
+      properties:
+        id:
+          type: integer
+        path:
+          type: string
     SonarrSettings:
       type: object
       properties:
@@ -4385,6 +4463,171 @@ paths:
           description: Invalid scriptorium connection fields
         '403':
           description: Missing MANAGE_SETTINGS permission
+  /settings/books/nabus:
+    get:
+      summary: Get nabus settings
+      description: Returns all configured nabus servers with API keys masked as `********`. Requires `MANAGE_SETTINGS`.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: nabus servers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NabusSettings'
+        '403':
+          description: Missing MANAGE_SETTINGS permission
+    post:
+      summary: Create a nabus server
+      description: |
+        Creates a nabus server with a server-assigned id. Setting `isDefault` clears the flag on every other
+        nabus server. The response masks the API key. Requires `MANAGE_SETTINGS`.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NabusSettings'
+      responses:
+        '201':
+          description: Created nabus server (API key masked)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NabusSettings'
+        '400':
+          description: Invalid nabus settings
+        '403':
+          description: Missing MANAGE_SETTINGS permission
+  /settings/books/nabus/test:
+    post:
+      summary: Test a nabus connection
+      description: |
+        Tests the submitted connection and returns system health, version, profiles, and root folders. An API key
+        sent as `********` uses the key stored for the optional server `id`. Requires `MANAGE_SETTINGS`.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                id:
+                  type: integer
+                  minimum: 0
+                hostname:
+                  type: string
+                port:
+                  type: integer
+                  minimum: 1
+                  maximum: 65535
+                useSsl:
+                  type: boolean
+                baseUrl:
+                  type: string
+                apiKey:
+                  type: string
+              required:
+                - hostname
+                - port
+                - useSsl
+                - apiKey
+      responses:
+        '200':
+          description: Connection details, including an unhealthy service when its API is reachable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version:
+                    type: string
+                  healthy:
+                    type: boolean
+                  profiles:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NabusProfile'
+                  rootFolders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NabusRootFolder'
+                required:
+                  - version
+                  - healthy
+                  - profiles
+                  - rootFolders
+        '400':
+          description: Invalid connection settings or an unresolved masked API key
+        '403':
+          description: Missing MANAGE_SETTINGS permission
+        '500':
+          description: Unable to connect to nabus
+  /settings/books/nabus/{nabusId}:
+    put:
+      summary: Update a nabus server
+      description: |
+        Updates a nabus server. The path id is authoritative, an API key sent as `********` preserves the stored
+        key, and setting `isDefault` clears the flag on every other nabus server. Requires `MANAGE_SETTINGS`.
+      tags:
+        - settings
+      parameters:
+        - in: path
+          name: nabusId
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NabusSettings'
+      responses:
+        '200':
+          description: Updated nabus server (API key masked)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NabusSettings'
+        '400':
+          description: Invalid nabus settings
+        '403':
+          description: Missing MANAGE_SETTINGS permission
+        '404':
+          description: Nabus server not found
+    delete:
+      summary: Delete a nabus server
+      description: Deletes a nabus server and returns it with its API key masked. Requires `MANAGE_SETTINGS`.
+      tags:
+        - settings
+      parameters:
+        - in: path
+          name: nabusId
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: Deleted nabus server (API key masked)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NabusSettings'
+        '403':
+          description: Missing MANAGE_SETTINGS permission
+        '404':
+          description: Nabus server not found
   /book/status:
     get:
       summary: Books feature status
