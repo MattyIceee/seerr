@@ -1,9 +1,12 @@
+import BookListSlider from '@app/components/Books/BookListSlider';
+import { getBookListTitle } from '@app/components/Books/bookList';
 import Button from '@app/components/Common/Button';
 import Tooltip from '@app/components/Common/Tooltip';
 import { sliderTitles } from '@app/components/Discover/constants';
 import MediaSlider from '@app/components/MediaSlider';
 import { WatchProviderSelector } from '@app/components/Selector';
 import { encodeURIExtraParams } from '@app/hooks/useDiscover';
+import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
 import defineMessages from '@app/utils/defineMessages';
 import type {
@@ -11,6 +14,7 @@ import type {
   TmdbGenre,
   TmdbKeywordSearchResponse,
 } from '@server/api/themoviedb/interfaces';
+import type { ScriptoriumListSummary } from '@server/books/api/scriptorium';
 import { DiscoverSliderType } from '@server/constants/discover';
 import type DiscoverSlider from '@server/entity/DiscoverSlider';
 import type { GenreSliderItem } from '@server/interfaces/api/discoverInterfaces';
@@ -20,6 +24,7 @@ import { Field, Form, Formik } from 'formik';
 import { useCallback, useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 import AsyncSelect from 'react-select/async';
+import useSWR from 'swr';
 import * as Yup from 'yup';
 
 const messages = defineMessages('components.Discover.CreateSlider', {
@@ -44,6 +49,8 @@ const messages = defineMessages('components.Discover.CreateSlider', {
   searchStudios: 'Search studios…',
   starttyping: 'Starting typing to search.',
   nooptions: 'No results.',
+  selectbooklist: 'Select a book list',
+  booklistsloadfailed: 'Unable to load book lists.',
 });
 
 type CreateSliderProps = {
@@ -63,6 +70,14 @@ type CreateOption = {
 const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
   const intl = useIntl();
   const { addToast } = useToasts();
+  const settings = useSettings();
+  const {
+    data: bookLists,
+    error: bookListsError,
+    isLoading: bookListsLoading,
+  } = useSWR<ScriptoriumListSummary[]>(
+    settings.currentSettings.booksEnabled ? '/api/v1/book/lists' : null
+  );
   const [resultCount, setResultCount] = useState(0);
   const [defaultDataValue, setDefaultDataValue] = useState<
     { label: string; value: number }[] | null
@@ -295,6 +310,18 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
       params: 'watchRegion=$regionValue&watchProviders=$providersValue',
       titlePlaceholderText: intl.formatMessage(messages.slidernameplaceholder),
     },
+    ...(settings.currentSettings.booksEnabled
+      ? [
+          {
+            type: DiscoverSliderType.BOOK_LIST,
+            title: intl.formatMessage(sliderTitles.booklist),
+            dataUrl: '/api/v1/book/lists/$value',
+            titlePlaceholderText: intl.formatMessage(
+              messages.slidernameplaceholder
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -470,6 +497,50 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
               />
             );
             break;
+          case DiscoverSliderType.BOOK_LIST:
+            dataInput = (
+              <>
+                <Field
+                  as="select"
+                  id="data"
+                  name="data"
+                  disabled={
+                    bookListsLoading || !bookLists || bookLists.length === 0
+                  }
+                  onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+                    const selectedList = bookLists?.find(
+                      (list) => list.slug === event.target.value
+                    );
+                    setFieldValue('data', event.target.value);
+
+                    if (
+                      selectedList &&
+                      (!values.title ||
+                        bookLists?.some(
+                          (list) => getBookListTitle(list) === values.title
+                        ))
+                    ) {
+                      setFieldValue('title', getBookListTitle(selectedList));
+                    }
+                  }}
+                >
+                  <option value="">
+                    {intl.formatMessage(messages.selectbooklist)}
+                  </option>
+                  {bookLists?.map((list) => (
+                    <option key={list.slug} value={list.slug}>
+                      {getBookListTitle(list)}
+                    </option>
+                  ))}
+                </Field>
+                {bookListsError && (
+                  <div className="error">
+                    {intl.formatMessage(messages.booklistsloadfailed)}
+                  </div>
+                )}
+              </>
+            );
+            break;
           default:
             dataInput = (
               <Field
@@ -484,7 +555,20 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
         return (
           <Form data-testid="create-discover-option-form">
             <div className="flex flex-col space-y-2 text-gray-100">
-              <Field as="select" id="sliderType" name="sliderType">
+              <Field
+                as="select"
+                id="sliderType"
+                name="sliderType"
+                onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+                  const sliderType = Number(event.target.value);
+                  setFieldValue('sliderType', sliderType);
+
+                  if (sliderType === DiscoverSliderType.BOOK_LIST) {
+                    setFieldValue('data', '');
+                    setFieldValue('title', '');
+                  }
+                }}
+              >
                 {options.map((option) => (
                   <option value={option.type} key={`type-${option.type}`}>
                     {option.title}
@@ -534,34 +618,43 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
 
             {activeOption && values.title && values.data && (
               <div className="relative py-4">
-                <MediaSlider
-                  sliderKey={`preview-${values.title}`}
-                  title={values.title}
-                  url={activeOption?.dataUrl.replace(
-                    '$value',
-                    encodeURIExtraParams(values.data)
-                  )}
-                  extraParams={
-                    activeOption.type ===
-                      DiscoverSliderType.TMDB_MOVIE_STREAMING_SERVICES ||
-                    activeOption.type ===
-                      DiscoverSliderType.TMDB_TV_STREAMING_SERVICES
-                      ? activeOption.params
-                          ?.replace(
-                            '$regionValue',
-                            encodeURIExtraParams(values?.data.split(',')[0])
+                {activeOption.type === DiscoverSliderType.BOOK_LIST ? (
+                  <BookListSlider
+                    sliderKey={`preview-${values.title}`}
+                    title={values.title}
+                    slug={values.data}
+                    onNewTitles={updateResultCount}
+                  />
+                ) : (
+                  <MediaSlider
+                    sliderKey={`preview-${values.title}`}
+                    title={values.title}
+                    url={activeOption.dataUrl.replace(
+                      '$value',
+                      encodeURIExtraParams(values.data)
+                    )}
+                    extraParams={
+                      activeOption.type ===
+                        DiscoverSliderType.TMDB_MOVIE_STREAMING_SERVICES ||
+                      activeOption.type ===
+                        DiscoverSliderType.TMDB_TV_STREAMING_SERVICES
+                        ? activeOption.params
+                            ?.replace(
+                              '$regionValue',
+                              encodeURIExtraParams(values?.data.split(',')[0])
+                            )
+                            .replace(
+                              '$providersValue',
+                              encodeURIExtraParams(values?.data.split(',')[1])
+                            )
+                        : activeOption.params?.replace(
+                            '$value',
+                            encodeURIExtraParams(values.data)
                           )
-                          .replace(
-                            '$providersValue',
-                            encodeURIExtraParams(values?.data.split(',')[1])
-                          )
-                      : activeOption.params?.replace(
-                          '$value',
-                          encodeURIExtraParams(values.data)
-                        )
-                  }
-                  onNewTitles={updateResultCount}
-                />
+                    }
+                    onNewTitles={updateResultCount}
+                  />
+                )}
               </div>
             )}
           </Form>
