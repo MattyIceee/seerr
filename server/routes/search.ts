@@ -1,5 +1,6 @@
 import TheMovieDb from '@server/api/themoviedb';
-import type { TmdbSearchMultiResponse } from '@server/api/themoviedb/interfaces';
+import { mergeBookResults } from '@server/books/lib/search';
+import { booksEnabled } from '@server/books/lib/switch';
 import Media from '@server/entity/Media';
 import { findSearchProvider } from '@server/lib/search';
 import logger from '@server/logger';
@@ -11,28 +12,38 @@ const searchRoutes = Router();
 searchRoutes.get('/', async (req, res, next) => {
   const queryString = req.query.query as string;
   const searchProvider = findSearchProvider(queryString.toLowerCase());
-  let results: TmdbSearchMultiResponse;
-
   try {
-    if (searchProvider) {
-      const [id] = queryString
-        .toLowerCase()
-        .match(searchProvider.pattern) as RegExpMatchArray;
-      results = await searchProvider.search({
-        id,
-        language: (req.query.language as string) ?? req.locale,
-        query: queryString,
-      });
-    } else {
-      const tmdb = new TheMovieDb();
+    const resultsPromise = searchProvider
+      ? (() => {
+          const [id] = queryString
+            .toLowerCase()
+            .match(searchProvider.pattern) as RegExpMatchArray;
+          return searchProvider.search({
+            id,
+            language: (req.query.language as string) ?? req.locale,
+            query: queryString,
+          });
+        })()
+      : new TheMovieDb().searchMulti({
+          query: queryString,
+          page: Number(req.query.page),
+          language: (req.query.language as string) ?? req.locale,
+        });
 
-      results = await tmdb.searchMulti({
-        query: queryString,
-        page: Number(req.query.page),
-        language: (req.query.language as string) ?? req.locale,
-      });
+    if (booksEnabled()) {
+      return res
+        .status(200)
+        .json(
+          await mergeBookResults(
+            resultsPromise,
+            queryString,
+            Number(req.query.page),
+            req.user
+          )
+        );
     }
 
+    const results = await resultsPromise;
     const media = await Media.getRelatedMedia(
       req.user,
       results.results.map((result) => ({
