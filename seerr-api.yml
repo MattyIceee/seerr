@@ -34,6 +34,8 @@ tags:
     description: Endpoints related to media management.
   - name: collection
     description: Endpoints related to retrieving collection details.
+  - name: books
+    description: Endpoints related to retrieving books, authors, and book series.
   - name: service
     description: Endpoints related to getting service (Radarr/Sonarr) details.
   - name: watchlist
@@ -930,6 +932,385 @@ components:
           type: string
           enum:
             - 'YouTube'
+    BookEdition:
+      type: object
+      properties:
+        id:
+          type: integer
+        bookId:
+          type: integer
+        format:
+          type: string
+          enum: [audiobook, ebook, physical, unknown]
+        title:
+          type: string
+          nullable: true
+        subtitle:
+          type: string
+          nullable: true
+        asin:
+          type: string
+          nullable: true
+        isbn13:
+          type: string
+          nullable: true
+        isbn10:
+          type: string
+          nullable: true
+        audioSeconds:
+          type: integer
+          nullable: true
+        pages:
+          type: integer
+          nullable: true
+        language:
+          type: string
+          nullable: true
+        publisher:
+          type: string
+          nullable: true
+        releaseDate:
+          type: string
+          nullable: true
+        editionFormat:
+          type: string
+          nullable: true
+        narrators:
+          type: array
+          items:
+            type: string
+        usersCount:
+          type: integer
+        coverUrl:
+          type: string
+          nullable: true
+        status:
+          type: integer
+          nullable: true
+          description: Local edition availability when a matching Edition row exists.
+      required:
+        - id
+        - bookId
+        - format
+        - narrators
+        - usersCount
+    BookFields:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+        authors:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+            required:
+              - id
+              - name
+        releaseYear:
+          type: integer
+          nullable: true
+        coverUrl:
+          type: string
+          nullable: true
+        rating:
+          type: number
+          nullable: true
+        usersCount:
+          type: integer
+        hasAudiobook:
+          type: boolean
+        hasEbook:
+          type: boolean
+        series:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+              position:
+                type: number
+            required:
+              - id
+              - name
+              - position
+      required:
+        - id
+        - title
+        - subtitle
+        - authors
+        - usersCount
+        - hasAudiobook
+        - hasEbook
+        - series
+    BookSummary:
+      allOf:
+        - $ref: '#/components/schemas/BookFields'
+        - type: object
+          properties:
+            mediaType:
+              type: string
+              enum: [book]
+            mediaInfo:
+              $ref: '#/components/schemas/BookMediaInfo'
+          required:
+            - mediaType
+    BookDetails:
+      allOf:
+        - $ref: '#/components/schemas/BookFields'
+        - type: object
+          properties:
+            description:
+              type: string
+              nullable: true
+            pages:
+              type: integer
+              nullable: true
+            audioSeconds:
+              type: integer
+              nullable: true
+            ratingsCount:
+              type: integer
+            tags:
+              type: array
+              items:
+                type: object
+                properties:
+                  slug:
+                    type: string
+                  name:
+                    type: string
+                  type:
+                    type: string
+            similarIds:
+              type: array
+              items:
+                type: integer
+            editions:
+              type: object
+              properties:
+                audiobook:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/BookEdition'
+                ebook:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/BookEdition'
+                physical:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/BookEdition'
+                unknown:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/BookEdition'
+              required:
+                - audiobook
+                - ebook
+            preferredEditions:
+              type: object
+              properties:
+                audiobook:
+                  type: integer
+                  nullable: true
+                ebook:
+                  type: integer
+                  nullable: true
+            fetchedAt:
+              type: string
+            mediaInfo:
+              $ref: '#/components/schemas/BookMediaInfo'
+    BookAuthor:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        bio:
+          type: string
+          nullable: true
+        bornYear:
+          type: integer
+          nullable: true
+        deathYear:
+          type: integer
+          nullable: true
+        booksCount:
+          type: integer
+        coverUrl:
+          type: string
+          nullable: true
+        identifiers:
+          type: object
+          additionalProperties: true
+      required:
+        - id
+        - name
+        - booksCount
+        - identifiers
+    BookAuthorBooks:
+      type: object
+      properties:
+        page:
+          type: integer
+        totalPages:
+          type: integer
+        totalResults:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookSummary'
+      required:
+        - page
+        - totalPages
+        - totalResults
+        - results
+    BookSeriesBook:
+      allOf:
+        - $ref: '#/components/schemas/BookSummary'
+        - type: object
+          properties:
+            position:
+              type: number
+              example: 3.5
+    BookSeries:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        authorName:
+          type: string
+          nullable: true
+        booksCount:
+          type: integer
+        primaryBooksCount:
+          type: integer
+        isCompleted:
+          type: boolean
+          nullable: true
+        books:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookSeriesBook'
+      required:
+        - id
+        - name
+        - booksCount
+        - primaryBooksCount
+        - books
+    BookEditionRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        format:
+          type: string
+          enum: [audiobook, ebook]
+        hardcoverEditionId:
+          type: integer
+          nullable: true
+        status:
+          type: integer
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    BookMediaRequest:
+      allOf:
+        - $ref: '#/components/schemas/MediaRequest'
+        - type: object
+          properties:
+            editionRequests:
+              type: array
+              items:
+                $ref: '#/components/schemas/BookEditionRequest'
+    BookLocalEdition:
+      type: object
+      properties:
+        id:
+          type: integer
+        hardcoverEditionId:
+          type: integer
+        format:
+          type: string
+          enum: [audiobook, ebook]
+        status:
+          type: integer
+        externalServiceId:
+          type: integer
+          nullable: true
+        serviceId:
+          type: integer
+          nullable: true
+        ratingKey:
+          type: string
+          nullable: true
+        kavitaSeriesId:
+          type: integer
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    BookMediaInfo:
+      type: object
+      properties:
+        id:
+          type: integer
+        mediaType:
+          type: string
+          enum: [book]
+        hardcoverId:
+          type: integer
+        tmdbId:
+          type: integer
+          nullable: true
+        status:
+          type: integer
+        status4k:
+          type: integer
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookMediaRequest'
+        editions:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookLocalEdition'
+        downloadStatus:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - mediaType
+        - hardcoverId
+        - status
+        - requests
+        - editions
+        - downloadStatus
     MovieDetails:
       type: object
       properties:
@@ -4385,6 +4766,116 @@ paths:
           description: Invalid scriptorium connection fields
         '403':
           description: Missing MANAGE_SETTINGS permission
+  /book/author/{id}:
+    get:
+      summary: Get book author details
+      description: Returns a scriptorium author. Requires authentication and returns 404 while books are disabled.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Author details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookAuthor'
+        '400':
+          description: Invalid author ID
+        '404':
+          description: Author not found or books are disabled
+        '503':
+          description: Scriptorium is unavailable
+  /book/author/{id}/books:
+    get:
+      summary: Get books by author
+      description: Returns a page of book summaries with local media information. Requires authentication and returns 404 while books are disabled.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: Paged books by the author
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookAuthorBooks'
+        '400':
+          description: Invalid author ID or page
+        '404':
+          description: Author not found or books are disabled
+        '503':
+          description: Scriptorium is unavailable
+  /book/series/{id}:
+    get:
+      summary: Get book series details
+      description: Returns a scriptorium series with its books in series order and local media information. Requires authentication and returns 404 while books are disabled.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Series details and books
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookSeries'
+        '400':
+          description: Invalid series ID
+        '404':
+          description: Series not found or books are disabled
+        '503':
+          description: Scriptorium is unavailable
+  /book/{hardcoverId}:
+    get:
+      summary: Get book details
+      description: Returns scriptorium book metadata, editions grouped by format, preferred editions, and merged local media status. Requires authentication and returns 404 while books are disabled.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: hardcoverId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Book details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookDetails'
+        '400':
+          description: Invalid book ID
+        '404':
+          description: Book not found or books are disabled
+        '503':
+          description: Scriptorium is unavailable
   /book/status:
     get:
       summary: Books feature status
