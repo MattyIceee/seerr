@@ -1,3 +1,4 @@
+import { BookRequestSubscriber } from '@server/books/subscriber/BookRequestSubscriber';
 import { Blocklist } from '@server/entity/Blocklist';
 import DiscoverSlider from '@server/entity/DiscoverSlider';
 import Issue from '@server/entity/Issue';
@@ -46,6 +47,7 @@ const entities = [
 ];
 
 const subscribers = [
+  BookRequestSubscriber,
   IssueCommentSubscriber,
   IssueSubscriber,
   MediaRequestSubscriber,

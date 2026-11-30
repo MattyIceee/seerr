@@ -392,20 +392,28 @@ export const requestBook = async (
  * The generic request status and retry endpoints call this helper.
  */
 export const updateBookRequestStatus = async (
-  request: MediaRequest
-): Promise<BookMediaRequest> =>
-  dataSource.transaction(async (entityManager) => {
-    await entityManager.update(
+  request: MediaRequest,
+  entityManager?: EntityManager
+): Promise<BookMediaRequest> => {
+  const synchronizeStatus = async (
+    manager: EntityManager
+  ): Promise<BookMediaRequest> => {
+    await manager.update(
       EditionRequest,
       { request: { id: request.id } },
       { status: request.status }
     );
-    await entityManager.save(request);
+    await manager.save(request);
 
-    const editionRequests = await entityManager.find(EditionRequest, {
+    const editionRequests = await manager.find(EditionRequest, {
       where: { request: { id: request.id } },
       order: { id: 'ASC' },
     });
 
     return mapRequest(request, editionRequests);
-  });
+  };
+
+  return entityManager
+    ? synchronizeStatus(entityManager)
+    : dataSource.transaction(synchronizeStatus);
+};
