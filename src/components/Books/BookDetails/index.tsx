@@ -1,0 +1,327 @@
+import BookCard from '@app/components/Books/BookCard';
+import {
+  formatRating,
+  formatSeriesPosition,
+  getFormatStatus,
+  getRuntimeParts,
+  hasRequestableFormat,
+} from '@app/components/Books/bookInfo';
+import Button from '@app/components/Common/Button';
+import CachedImage from '@app/components/Common/CachedImage';
+import LoadingSpinner from '@app/components/Common/LoadingSpinner';
+import PageTitle from '@app/components/Common/PageTitle';
+import Tag from '@app/components/Common/Tag';
+import Tooltip from '@app/components/Common/Tooltip';
+import Slider from '@app/components/Slider';
+import StatusBadge from '@app/components/StatusBadge';
+import useSettings from '@app/hooks/useSettings';
+import { useUser } from '@app/hooks/useUser';
+import ErrorPage from '@app/pages/_error';
+import defineMessages from '@app/utils/defineMessages';
+import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { canRequestFormat } from '@server/books/lib/permissionsExt';
+import type {
+  BookAuthorBooksResponse,
+  BookDetails as BookDetailsType,
+} from '@server/books/interfaces/book';
+import axios from 'axios';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { Fragment } from 'react';
+import { useIntl } from 'react-intl';
+import useSWR from 'swr';
+import EditionList from './EditionList';
+
+const messages = defineMessages('components.Books.BookDetails', {
+  overview: 'Overview',
+  overviewunavailable: 'Overview unavailable.',
+  request: 'Request',
+  requestUnavailable: 'Requesting books is not available yet.',
+  noRequestableEditions: 'No audiobook or ebook editions are available.',
+  seriesPosition: '{series} #{position}',
+  rating: '{rating} / 5 ({count, number} ratings)',
+  pages: '{count, number} pages',
+  runtime: '{hours}h {minutes}m',
+  runtimeMinutes: '{minutes}m',
+  audiobook: 'Audiobook',
+  ebook: 'Ebook',
+  notRequested: 'Not requested',
+  releaseYear: 'Release Year',
+  similar: 'Similar Books',
+});
+
+const BookDetails = () => {
+  const intl = useIntl();
+  const router = useRouter();
+  const settings = useSettings();
+  const { user } = useUser();
+  const booksEnabled = settings.currentSettings.booksEnabled;
+  const bookId = router.query.bookId;
+
+  const { data, error } = useSWR<BookDetailsType>(
+    booksEnabled && bookId ? `/api/v1/book/${bookId}` : null
+  );
+  const { data: similar, error: similarError } =
+    useSWR<BookAuthorBooksResponse>(
+      booksEnabled && bookId ? `/api/v1/book/${bookId}/similar` : null
+    );
+
+  if (!booksEnabled) {
+    return <ErrorPage statusCode={404} />;
+  }
+
+  if (!data && !error) {
+    return <LoadingSpinner />;
+  }
+
+  if (!data) {
+    return (
+      <ErrorPage
+        statusCode={axios.isAxiosError(error) ? error.response?.status : 500}
+      />
+    );
+  }
+
+  const authors = data.authors.map((author) => (
+    <Link
+      key={`author-${author.id}`}
+      href={`/book/author/${author.id}`}
+      className="hover:underline"
+    >
+      {author.name}
+    </Link>
+  ));
+  const rating = formatRating(data.rating);
+  const runtime = getRuntimeParts(data.audioSeconds);
+  const canRequest =
+    !!user &&
+    (canRequestFormat(user, 'audiobook') || canRequestFormat(user, 'ebook'));
+  const genres = data.tags.filter((tag) => tag.type.toLowerCase() === 'genre');
+  const otherTags = data.tags.filter(
+    (tag) => tag.type.toLowerCase() !== 'genre'
+  );
+
+  const formatAvailability = (
+    format: 'audiobook' | 'ebook',
+    editions: BookDetailsType['editions']['audiobook']
+  ) =>
+    editions.length > 0 && (
+      <div className="media-fact" key={format}>
+        <span>{intl.formatMessage(messages[format])}</span>
+        <span className="media-fact-value">
+          {getFormatStatus(editions) !== undefined ? (
+            <StatusBadge
+              status={getFormatStatus(editions)}
+              mediaType="book"
+            />
+          ) : (
+            intl.formatMessage(messages.notRequested)
+          )}
+        </span>
+      </div>
+    );
+
+  return (
+    <div
+      className="media-page"
+      style={{
+        height: 493,
+      }}
+      data-testid="book-details"
+    >
+      {data.coverUrl && (
+        <div className="media-page-bg-image">
+          <CachedImage
+            type="hardcover"
+            alt=""
+            src={data.coverUrl}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              filter: 'blur(24px)',
+              transform: 'scale(1.1)',
+            }}
+            fill
+            priority
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage:
+                'linear-gradient(180deg, rgba(17, 24, 39, 0.75) 0%, rgba(17, 24, 39, 1) 100%)',
+            }}
+          />
+        </div>
+      )}
+      <PageTitle title={data.title} />
+      <div className="media-header">
+        <div className="media-poster">
+          <CachedImage
+            type="hardcover"
+            src={data.coverUrl || '/images/seerr_poster_not_found.png'}
+            alt=""
+            sizes="100vw"
+            style={{ width: '100%', height: 'auto' }}
+            width={600}
+            height={900}
+            priority
+          />
+        </div>
+        <div className="media-title">
+          <div className="media-status">
+            <StatusBadge status={data.mediaInfo?.status} mediaType="book" />
+          </div>
+          <h1 data-testid="media-title">
+            {data.title}
+            {data.releaseYear != null && (
+              <span className="media-year">{` (${data.releaseYear})`}</span>
+            )}
+          </h1>
+          {data.subtitle && (
+            <div className="mt-1 text-gray-300 xl:text-lg">
+              {data.subtitle}
+            </div>
+          )}
+          <span className="media-attributes">
+            {authors.map((author, index) => (
+              <Fragment key={`author-attr-${index}`}>
+                {index > 0 && <span>,</span>}
+                {author}
+              </Fragment>
+            ))}
+            {data.series.map((series) => (
+              <Fragment key={`series-attr-${series.id}`}>
+                <span>|</span>
+                <Link
+                  href={`/book/series/${series.id}`}
+                  data-testid="book-series-link"
+                >
+                  {intl.formatMessage(messages.seriesPosition, {
+                    series: series.name,
+                    position: formatSeriesPosition(series.position),
+                  })}
+                </Link>
+              </Fragment>
+            ))}
+          </span>
+        </div>
+        <div className="media-actions">
+          {canRequest && (
+            <Tooltip
+              content={intl.formatMessage(
+                hasRequestableFormat(data)
+                  ? messages.requestUnavailable
+                  : messages.noRequestableEditions
+              )}
+            >
+              <span>
+                <Button
+                  buttonType="primary"
+                  disabled
+                  data-testid="book-request-button"
+                >
+                  <ArrowDownTrayIcon />
+                  <span>{intl.formatMessage(messages.request)}</span>
+                </Button>
+              </span>
+            </Tooltip>
+          )}
+        </div>
+      </div>
+      <div className="media-overview">
+        <div className="media-overview-left">
+          <h2>{intl.formatMessage(messages.overview)}</h2>
+          <p>
+            {data.description
+              ? data.description
+              : intl.formatMessage(messages.overviewunavailable)}
+          </p>
+          {(genres.length > 0 || otherTags.length > 0) && (
+            <div className="mt-6" data-testid="book-tags">
+              {[...genres, ...otherTags].map((tag) => (
+                <span
+                  key={`tag-${tag.type}-${tag.slug}`}
+                  className="mb-2 mr-2 inline-flex last:mr-0"
+                >
+                  <Tag>{tag.name}</Tag>
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="mt-6">
+            <EditionList book={data} />
+          </div>
+        </div>
+        <div className="media-overview-right">
+          <div className="media-facts">
+            {rating && (
+              <div className="media-ratings">
+                <div className="media-rating">
+                  {intl.formatMessage(messages.rating, {
+                    rating,
+                    count: data.ratingsCount,
+                  })}
+                </div>
+              </div>
+            )}
+            {(data.editions.audiobook.length > 0 ||
+              data.editions.ebook.length > 0) && (
+              <>
+                {formatAvailability('audiobook', data.editions.audiobook)}
+                {formatAvailability('ebook', data.editions.ebook)}
+              </>
+            )}
+            {runtime && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.audiobook)}</span>
+                <span className="media-fact-value">
+                  {runtime.hours > 0
+                    ? intl.formatMessage(messages.runtime, runtime)
+                    : intl.formatMessage(messages.runtimeMinutes, {
+                        minutes: runtime.minutes,
+                      })}
+                </span>
+              </div>
+            )}
+            {data.pages ? (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.ebook)}</span>
+                <span className="media-fact-value">
+                  {intl.formatMessage(messages.pages, { count: data.pages })}
+                </span>
+              </div>
+            ) : null}
+            {data.releaseYear != null && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.releaseYear)}</span>
+                <span className="media-fact-value">{data.releaseYear}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+      {similar && similar.results.length > 0 && !similarError && (
+        <>
+          <div className="slider-header">
+            <div className="slider-title">
+              <span>{intl.formatMessage(messages.similar)}</span>
+            </div>
+          </div>
+          <Slider
+            sliderKey="book-similar"
+            isLoading={false}
+            isEmpty={false}
+            placeholder={<BookCard.Placeholder />}
+            items={similar.results
+              .slice(0, 20)
+              .map((book) => <BookCard key={book.id} book={book} />)}
+          />
+        </>
+      )}
+      <div className="extra-bottom-space relative" />
+    </div>
+  );
+};
+
+export default BookDetails;

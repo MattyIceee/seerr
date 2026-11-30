@@ -21,7 +21,7 @@ const createClient = () => new ScriptoriumAPI(getSettings().books.scriptorium);
 
 export type BookScriptoriumClient = Pick<
   ScriptoriumAPI,
-  'getBook' | 'getAuthor' | 'getAuthorBooks' | 'getSeries'
+  'getBook' | 'getAuthor' | 'getAuthorBooks' | 'getSeries' | 'getSimilar'
 >;
 
 export const createBookDetailsRoutes = (
@@ -67,6 +67,34 @@ export const createBookDetailsRoutes = (
 
         const media = await getRelatedBookMedia(req.user, [book.id]);
         return res.status(200).json(mapBookDetails(book, media[0]));
+      } catch (error) {
+        return handleError(error, next, 'Book', req.params.hardcoverId);
+      }
+    }
+  );
+
+  bookDetailsRoutes.get<{ hardcoverId: string }, BookAuthorBooksResponse>(
+    '/:hardcoverId/similar',
+    async (req, res, next) => {
+      try {
+        const result = await clientFactory().getSimilar(
+          Number(req.params.hardcoverId),
+          getPage(req.query.page)
+        );
+        const media = await getRelatedBookMedia(
+          req.user,
+          result.results.map((book) => book.id)
+        );
+
+        return res.status(200).json({
+          ...result,
+          results: result.results.map((book) =>
+            mapBookSummary(
+              book,
+              media.find((item) => item.hardcoverId === book.id)
+            )
+          ),
+        });
       } catch (error) {
         return handleError(error, next, 'Book', req.params.hardcoverId);
       }

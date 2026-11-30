@@ -140,6 +140,15 @@ const getSeriesClientMock = mock.fn(
   async (): Promise<ScriptoriumSeries | null> => SERIES
 );
 const getSeriesMock = getSeriesClientMock.mock;
+const getSimilarClientMock = mock.fn(
+  async (): Promise<ScriptoriumPagedResponse<ScriptoriumBookSummary>> => ({
+    page: 1,
+    totalPages: 1,
+    totalResults: 1,
+    results: [makeSummary(456, 'Second Book')],
+  })
+);
+const getSimilarMock = getSimilarClientMock.mock;
 
 const app = express();
 app.use(
@@ -200,11 +209,13 @@ beforeEach(async () => {
     getAuthor: getAuthorClientMock,
     getAuthorBooks: getAuthorBooksClientMock,
     getSeries: getSeriesClientMock,
+    getSimilar: getSimilarClientMock,
   };
   getBookMock.resetCalls();
   getAuthorMock.resetCalls();
   getAuthorBooksMock.resetCalls();
   getSeriesMock.resetCalls();
+  getSimilarMock.resetCalls();
   getBookMock.mockImplementation(async () => BOOK);
   getAuthorMock.mockImplementation(async () => AUTHOR);
   getAuthorBooksMock.mockImplementation(
@@ -265,6 +276,35 @@ const seedRequestedBook = async (
     })
   );
 };
+
+describe('GET /api/v1/book/:hardcoverId/similar', () => {
+  it('returns similar book summaries', async () => {
+    const res = await get('/api/v1/book/123/similar?page=2');
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(getSimilarMock.calls[0].arguments, [123, 2]);
+    assert.equal(res.body.results[0].mediaType, 'book');
+    assert.equal(res.body.results[0].id, 456);
+  });
+
+  it('returns 404 when books are disabled', async () => {
+    settings.books.enabled = false;
+
+    const res = await get('/api/v1/book/123/similar');
+
+    assert.equal(res.status, 404);
+  });
+
+  it('maps an upstream 404 to 404', async () => {
+    getSimilarMock.mockImplementationOnce(async () => {
+      throw new ScriptoriumError(404, 'missing');
+    });
+
+    const res = await get('/api/v1/book/123/similar');
+
+    assert.equal(res.status, 404);
+  });
+});
 
 describe('GET /api/v1/book/:hardcoverId', () => {
   it('returns grouped editions without local media', async () => {
