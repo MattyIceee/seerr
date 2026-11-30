@@ -3,6 +3,7 @@ import { Router } from 'express';
 import bookDetailsRoutes from './details';
 import bookListRoutes from './lists';
 import bookPermissionRoutes from './permissions';
+import bookRequestRoutes from './request';
 
 export const createBookRoutes = (detailsRouter = bookDetailsRoutes) => {
   const bookRoutes = Router();
@@ -23,6 +24,7 @@ export const createBookRoutes = (detailsRouter = bookDetailsRoutes) => {
     res.status(200).json({ enabled: true });
   });
 
+  bookRoutes.use(bookRequestRoutes);
   bookRoutes.use(detailsRouter);
 
   return bookRoutes;

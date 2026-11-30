@@ -1,5 +1,6 @@
 import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
+import { updateBookRequestStatus } from '@server/books/lib/bookRequest';
 import {
   MediaRequestStatus,
   MediaStatus,
@@ -795,7 +796,12 @@ requestRoutes.post<{
         // this also triggers updating the parent media's status & sending to *arr
         request.status = MediaRequestStatus.APPROVED;
         request.modifiedBy = req.user;
-        await requestRepository.save(request);
+
+        if (request.type === MediaType.BOOK) {
+          await updateBookRequestStatus(request);
+        } else {
+          await requestRepository.save(request);
+        }
 
         return res.status(200).json(request);
       });
@@ -851,7 +857,12 @@ requestRoutes.post<{
 
         request.status = newStatus;
         request.modifiedBy = req.user;
-        await requestRepository.save(request);
+
+        if (request.type === MediaType.BOOK) {
+          await updateBookRequestStatus(request);
+        } else {
+          await requestRepository.save(request);
+        }
 
         return res.status(200).json(request);
       });
