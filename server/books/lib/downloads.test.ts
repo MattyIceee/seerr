@@ -91,6 +91,27 @@ describe('updateNabusDownloads', () => {
     });
   });
 
+  it('maps unknown times and download ids without inventing a 1970 date', async () => {
+    getQueueMock.mockImplementation(async () => [
+      createQueueItem({
+        status: 'searching',
+        size: 0,
+        sizeLeft: 0,
+        timeLeft: null,
+        estimatedCompletionTime: null,
+        downloadId: null,
+      }),
+    ]);
+
+    const downloads = await updateNabusDownloads();
+    const [item] = downloads[1];
+
+    assert.equal(item.estimatedCompletionTime, undefined);
+    assert.equal(item.timeLeft, '');
+    assert.equal(item.downloadId, '');
+    assert.equal(item.status, 'searching');
+  });
+
   it('keeps queue caches separate for each nabus server', async () => {
     settings.books.nabus = [
       createNabus({ id: 1, port: 8081 }),

@@ -39,14 +39,17 @@ export const updateNabusDownloads = async (
         const queueItems = await nabus.getQueue();
         const items = queueItems.map((item) => ({
           externalId: item.externalId,
-          estimatedCompletionTime: new Date(item.estimatedCompletionTime),
+          // nabus sends null while the time is unknown; new Date(null) would show 1970.
+          estimatedCompletionTime: item.estimatedCompletionTime
+            ? new Date(item.estimatedCompletionTime)
+            : undefined,
           mediaType: MediaType.BOOK,
           size: item.size,
           sizeLeft: item.sizeLeft,
           status: item.status,
-          timeLeft: item.timeLeft,
+          timeLeft: item.timeLeft ?? '',
           title: item.title,
-          downloadId: item.downloadId,
+          downloadId: item.downloadId ?? '',
         }));
 
         if (queueItems.length > 0) {

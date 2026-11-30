@@ -39,10 +39,13 @@ export interface NabusQueueItem {
   size: number;
   sizeLeft: number;
   status: string;
-  timeLeft: string;
-  estimatedCompletionTime: string;
+  /** `HH:MM:SS`, or null while nothing is downloading. */
+  timeLeft: string | null;
+  /** RFC 3339, or null while unknown (searching, queued). */
+  estimatedCompletionTime: string | null;
   title: string;
-  downloadId: string;
+  /** Download client id, or null before the book is grabbed. */
+  downloadId: string | null;
 }
 
 export interface NabusClientConfig {

@@ -20,7 +20,7 @@ export interface DownloadingItem {
   sizeLeft: number;
   status: string;
   timeLeft: string;
-  estimatedCompletionTime: Date;
+  estimatedCompletionTime?: Date;
   title: string;
   downloadId: string;
   episode?: EpisodeNumberResult;
