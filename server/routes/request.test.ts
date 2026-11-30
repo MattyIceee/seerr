@@ -18,6 +18,7 @@ import OverrideRule from '@server/entity/OverrideRule';
 import Season from '@server/entity/Season';
 import SeasonRequest from '@server/entity/SeasonRequest';
 import { User } from '@server/entity/User';
+import EditionRequest from '@server/entity/books/EditionRequest';
 import { Permission } from '@server/lib/permissions';
 import type { RadarrSettings, SonarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
@@ -223,6 +224,47 @@ async function seedRequest(status = MediaRequestStatus.PENDING) {
   );
 
   return requestRepo.findOneOrFail({
+    where: { id: created.id },
+    relations: { requestedBy: true, modifiedBy: true },
+  });
+}
+
+async function seedBookRequest(status = MediaRequestStatus.PENDING) {
+  const requestedBy = await getRepository(User).findOneOrFail({
+    where: { email: 'demo@seerr.dev' },
+  });
+  const media = await getRepository(Media).save(
+    new Media({
+      mediaType: MediaType.BOOK,
+      hardcoverId: 12345,
+      status: MediaStatus.UNKNOWN,
+    })
+  );
+  const created = await getRepository(MediaRequest).save(
+    new MediaRequest({
+      type: MediaType.BOOK,
+      status,
+      media,
+      requestedBy,
+      is4k: false,
+    })
+  );
+  await getRepository(EditionRequest).save([
+    new EditionRequest({
+      request: created,
+      format: 'audiobook',
+      hardcoverEditionId: 101,
+      status,
+    }),
+    new EditionRequest({
+      request: created,
+      format: 'ebook',
+      hardcoverEditionId: 201,
+      status,
+    }),
+  ]);
+
+  return getRepository(MediaRequest).findOneOrFail({
     where: { id: created.id },
     relations: { requestedBy: true, modifiedBy: true },
   });
@@ -938,6 +980,31 @@ describe('POST /request/:requestId/:status', () => {
     });
   }
 
+  for (const { action, expected } of cases) {
+    it(`synchronizes book edition requests when changing to ${action}d`, async () => {
+      const pending = await seedBookRequest();
+      const admin = await loginAs('admin@seerr.dev', 'test1234');
+
+      const res = await admin.post(`/request/${pending.id}/${action}`);
+
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(res.body.status, expected);
+      assert.deepStrictEqual(
+        res.body.editionRequests.map(
+          (edition: { status: MediaRequestStatus }) => edition.status
+        ),
+        [expected, expected]
+      );
+      const editionRequests = await getRepository(EditionRequest).find({
+        where: { request: { id: pending.id } },
+      });
+      assert.strictEqual(editionRequests.length, 2);
+      assert.ok(
+        editionRequests.every((edition) => edition.status === expected)
+      );
+    });
+  }
+
   it('rejects a status the route does not define', async () => {
     const repo = getRepository(MediaRequest);
     const pending = await seedRequest();
@@ -1026,6 +1093,30 @@ describe('POST /request/:requestId/retry', () => {
     assert.strictEqual(persisted.status, MediaRequestStatus.APPROVED);
     assert.strictEqual(persisted.modifiedBy?.email, 'admin@seerr.dev');
     assert.ok(persisted.updatedAt > failed.updatedAt);
+  });
+
+  it('synchronizes book edition requests when retrying a failed request', async () => {
+    const failed = await seedBookRequest(MediaRequestStatus.FAILED);
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+
+    const res = await admin.post(`/request/${failed.id}/retry`);
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.body.status, MediaRequestStatus.APPROVED);
+    assert.deepStrictEqual(
+      res.body.editionRequests.map(
+        (edition: { status: MediaRequestStatus }) => edition.status
+      ),
+      [MediaRequestStatus.APPROVED, MediaRequestStatus.APPROVED]
+    );
+    const editionRequests = await getRepository(EditionRequest).find({
+      where: { request: { id: failed.id } },
+    });
+    assert.ok(
+      editionRequests.every(
+        (edition) => edition.status === MediaRequestStatus.APPROVED
+      )
+    );
   });
 
   it('refuses to retry a request that has not failed', async () => {

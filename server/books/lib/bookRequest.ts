@@ -84,7 +84,7 @@ const resolveEdition = (
 
   if (editionId == null) {
     throw new BookRequestValidationError(
-      `No ${format} edition available for this book.`
+      `There is no ${format} edition available for this book.`
     );
   }
 
@@ -112,7 +112,11 @@ const resolveEdition = (
 const mapEditionRequests = (
   editionRequests: EditionRequest[]
 ): BookEditionRequest[] =>
-  editionRequests.map(({ request, ...editionRequest }) => editionRequest);
+  editionRequests.map((editionRequest) => {
+    const mapped: Partial<EditionRequest> = { ...editionRequest };
+    delete mapped.request;
+    return mapped as BookEditionRequest;
+  });
 
 const mapRequest = (
   request: MediaRequest,
@@ -293,17 +297,20 @@ export const requestBook = async (
             resolvedEditions
           );
 
+          const newEditionStatus =
+            existingRequest.status === MediaRequestStatus.APPROVED &&
+            newEditions.every((edition) =>
+              autoApprovesFormat(user, edition.format)
+            )
+              ? MediaRequestStatus.APPROVED
+              : MediaRequestStatus.PENDING;
           const newEditionRequests = newEditions.map(
             (edition) =>
               new EditionRequest({
                 request: existingRequest,
                 format: edition.format,
                 hardcoverEditionId: edition.hardcoverEditionId,
-                status:
-                  existingRequest.status === MediaRequestStatus.APPROVED &&
-                  autoApprove
-                    ? MediaRequestStatus.APPROVED
-                    : MediaRequestStatus.PENDING,
+                status: newEditionStatus,
               })
           );
 

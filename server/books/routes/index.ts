@@ -5,7 +5,10 @@ import bookListRoutes from './lists';
 import bookPermissionRoutes from './permissions';
 import bookRequestRoutes from './request';
 
-export const createBookRoutes = (detailsRouter = bookDetailsRoutes) => {
+export const createBookRoutes = (
+  detailsRouter = bookDetailsRoutes,
+  requestRouter = bookRequestRoutes
+) => {
   const bookRoutes = Router();
 
   bookRoutes.use((_req, res, next) => {
@@ -24,7 +27,7 @@ export const createBookRoutes = (detailsRouter = bookDetailsRoutes) => {
     res.status(200).json({ enabled: true });
   });
 
-  bookRoutes.use(bookRequestRoutes);
+  bookRoutes.use(requestRouter);
   bookRoutes.use(detailsRouter);
 
   return bookRoutes;
