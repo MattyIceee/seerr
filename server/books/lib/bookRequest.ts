@@ -192,6 +192,16 @@ export const getBookQuota = async (
   };
 };
 
+// Loaded lazily: the subscriber imports this module, so a static import would be circular.
+const dispatchEditions = async (
+  request: MediaRequest,
+  manager: EntityManager
+): Promise<void> => {
+  const { dispatchApprovedBookEditions } =
+    await import('@server/books/subscriber/BookRequestSubscriber');
+  await dispatchApprovedBookEditions(request, manager);
+};
+
 export const requestBook = async (
   body: BookRequestBody,
   user: User,
@@ -316,6 +326,10 @@ export const requestBook = async (
 
           await entityManager.save(newEditionRequests);
 
+          if (newEditionStatus === MediaRequestStatus.APPROVED) {
+            await dispatchEditions(existingRequest, entityManager);
+          }
+
           return mapRequest(existingRequest, [
             ...existingEditionRequests,
             ...newEditionRequests,
@@ -381,6 +395,10 @@ export const requestBook = async (
         );
 
         await entityManager.save(editionRequests);
+
+        if (request.status === MediaRequestStatus.APPROVED) {
+          await dispatchEditions(request, entityManager);
+        }
 
         return mapRequest(request, editionRequests);
       })

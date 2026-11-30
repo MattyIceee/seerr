@@ -127,7 +127,8 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
     }
   }
 
-  private async dispatch(
+  /** Idempotent: skips editions already sent to nabus and editions that are not approved. */
+  public async dispatch(
     request: MediaRequest,
     manager: EntityManager
   ): Promise<void> {
@@ -318,3 +319,22 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
     return MediaRequest;
   }
 }
+
+/**
+ * Sends a book request's approved editions to nabus. B-12 calls this after it saves the edition rows: the
+ * MediaRequest insert hook fires before those rows exist, and adding editions never saves the parent request.
+ */
+export const dispatchApprovedBookEditions = async (
+  request: MediaRequest,
+  manager: EntityManager
+): Promise<void> => {
+  try {
+    await new BookRequestSubscriber().dispatch(request, manager);
+  } catch (error) {
+    logger.error('Error while dispatching book request editions', {
+      label: 'Book Request',
+      requestId: request.id,
+      errorMessage: errorMessage(error),
+    });
+  }
+};

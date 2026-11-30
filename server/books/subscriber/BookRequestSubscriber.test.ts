@@ -12,7 +12,12 @@ import NabusAPI, {
   type NabusFormat,
   type NabusRequestOptions,
 } from '@server/books/api/nabus';
-import { updateBookRequestStatus } from '@server/books/lib/bookRequest';
+import type { ScriptoriumBook } from '@server/books/api/scriptorium';
+import {
+  requestBook,
+  updateBookRequestStatus,
+} from '@server/books/lib/bookRequest';
+import { PermissionExt } from '@server/books/lib/permissionsExt';
 import { BookRequestSubscriber } from '@server/books/subscriber/BookRequestSubscriber';
 import {
   MediaRequestStatus,
@@ -25,6 +30,7 @@ import { MediaRequest } from '@server/entity/MediaRequest';
 import { User } from '@server/entity/User';
 import Edition from '@server/entity/books/Edition';
 import EditionRequest from '@server/entity/books/EditionRequest';
+import { Permission } from '@server/lib/permissions';
 import type { NabusSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -571,5 +577,134 @@ describe('MediaRequestSubscriber book regression', () => {
 
     assert.equal(addRequestMock.callCount(), 0);
     assert.equal(cancelRequestMock.callCount(), 0);
+  });
+});
+
+describe('requestBook dispatch (B-12 + B-16)', () => {
+  const book = {
+    id: 4321,
+    title: 'Dispatch Book',
+    subtitle: null,
+    authors: [],
+    usersCount: 0,
+    hasAudiobook: true,
+    hasEbook: true,
+    series: [],
+    ratingsCount: 0,
+    tags: [],
+    similarIds: [],
+    editions: {
+      audiobook: [
+        {
+          id: 101,
+          bookId: 4321,
+          format: 'audiobook',
+          narrators: [],
+          usersCount: 0,
+        },
+        {
+          id: 102,
+          bookId: 4321,
+          format: 'audiobook',
+          narrators: [],
+          usersCount: 0,
+        },
+      ],
+      ebook: [
+        {
+          id: 201,
+          bookId: 4321,
+          format: 'ebook',
+          narrators: [],
+          usersCount: 0,
+        },
+      ],
+    },
+    preferredEditions: { audiobook: 101, ebook: 201 },
+    fetchedAt: '2026-01-01T00:00:00.000Z',
+  } as unknown as ScriptoriumBook;
+  const client = () => ({ getBook: async () => book });
+  let sequence = 0;
+  const user = (permissionsExt: number, permissions = Permission.NONE) => {
+    sequence += 1;
+    return getRepository(User).save(
+      new User({
+        email: `dispatch-${sequence}@seerr.dev`,
+        avatar: '',
+        permissions,
+        permissionsExt,
+      })
+    );
+  };
+  const both = PermissionExt.REQUEST_AUDIOBOOK | PermissionExt.REQUEST_EBOOK;
+
+  it('dispatches an auto-approved new request once its editions are saved', async () => {
+    const admin = await user(both, Permission.ADMIN);
+    await requestBook(
+      {
+        hardcoverId: book.id,
+        editions: [{ format: 'audiobook' }, { format: 'ebook' }],
+      },
+      admin,
+      client
+    );
+
+    assert.deepEqual(
+      dispatchedOptions()
+        .map((options) => options.hardcoverEditionId)
+        .sort(),
+      [101, 201]
+    );
+  });
+
+  it('dispatches auto-approved editions added to an approved request, and only those', async () => {
+    const requester = await user(both | PermissionExt.AUTO_APPROVE_AUDIOBOOK);
+    await requestBook(
+      { hardcoverId: book.id, editions: [{ format: 'audiobook' }] },
+      requester,
+      client
+    );
+    assert.deepEqual(
+      dispatchedOptions().map((options) => options.hardcoverEditionId),
+      [101]
+    );
+
+    await requestBook(
+      {
+        hardcoverId: book.id,
+        editions: [{ format: 'audiobook', hardcoverEditionId: 102 }],
+      },
+      requester,
+      client
+    );
+    assert.deepEqual(
+      dispatchedOptions().map((options) => options.hardcoverEditionId),
+      [101, 102]
+    );
+
+    // An ebook edition is not auto-approved for this user: it stays pending and is not sent.
+    await requestBook(
+      { hardcoverId: book.id, editions: [{ format: 'ebook' }] },
+      requester,
+      client
+    );
+    assert.deepEqual(
+      dispatchedOptions().map((options) => options.hardcoverEditionId),
+      [101, 102]
+    );
+    const pending = await getRepository(EditionRequest).findOneOrFail({
+      where: { hardcoverEditionId: 201 },
+    });
+    assert.equal(pending.status, MediaRequestStatus.PENDING);
+  });
+
+  it('does not dispatch a pending new request', async () => {
+    const requester = await user(both);
+    await requestBook(
+      { hardcoverId: book.id, editions: [{ format: 'audiobook' }] },
+      requester,
+      client
+    );
+    assert.equal(addRequestMock.calls.length, 0);
   });
 });
