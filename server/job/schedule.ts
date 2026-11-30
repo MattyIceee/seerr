@@ -242,6 +242,7 @@ export const startJobs = (): void => {
       // Clean TMDB image cache
       ImageProxy.clearCache('tmdb');
       ImageProxy.clearCache('tvdb');
+      ImageProxy.clearCache('hardcover');
 
       // Clean users avatar image cache
       ImageProxy.clearCache('avatar');

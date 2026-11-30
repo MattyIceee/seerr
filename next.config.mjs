@@ -11,6 +11,7 @@ const nextConfig = {
       { hostname: 'gravatar.com' },
       { hostname: 'image.tmdb.org' },
       { hostname: 'artworks.thetvdb.com' },
+      { hostname: 'assets.hardcover.app' },
       { hostname: 'plex.tv' },
     ],
   },

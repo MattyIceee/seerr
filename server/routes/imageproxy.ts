@@ -40,6 +40,23 @@ function initTvdbImageProxy() {
   }
   return _tvdbImageProxy;
 }
+let _hardcoverImageProxy: ImageProxy;
+function initHardcoverImageProxy() {
+  if (!_hardcoverImageProxy) {
+    _hardcoverImageProxy = new ImageProxy(
+      'hardcover',
+      'https://assets.hardcover.app',
+      {
+        rateLimitOptions: {
+          maxRequests: 20,
+          maxRPS: 50,
+        },
+        maxCacheSize: MAX_CACHE_SIZE,
+      }
+    );
+  }
+  return _hardcoverImageProxy;
+}
 
 router.get<{
   type: string;
@@ -70,6 +87,8 @@ router.get<{
       imageData = await initTmdbImageProxy().getImage(imagePath);
     } else if (req.params.type === 'tvdb') {
       imageData = await initTvdbImageProxy().getImage(imagePath);
+    } else if (req.params.type === 'hardcover') {
+      imageData = await initHardcoverImageProxy().getImage(imagePath);
     } else {
       logger.error('Unsupported image type', {
         imagePath,
