@@ -416,6 +416,12 @@ class Media {
       }
     }
 
+    if (this.mediaType === MediaType.BOOK) {
+      this.downloadStatus = downloadTracker.getBookProgress(
+        (this.editions ?? []).map((edition) => edition.hardcoverEditionId)
+      );
+    }
+
     if (this.mediaType === MediaType.TV) {
       if (
         this.externalServiceId !== undefined &&

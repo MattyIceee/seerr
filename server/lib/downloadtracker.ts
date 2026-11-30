@@ -1,5 +1,7 @@
 import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
+import { updateNabusDownloads } from '@server/books/lib/downloads';
+import { booksEnabled } from '@server/books/lib/switch';
 import { MediaType } from '@server/constants/media';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -27,6 +29,7 @@ export interface DownloadingItem {
 class DownloadTracker {
   private radarrServers: Record<number, DownloadingItem[]> = {};
   private sonarrServers: Record<number, DownloadingItem[]> = {};
+  private nabusServers: Record<number, DownloadingItem[]> = {};
 
   public getMovieProgress(
     serverId: number,
@@ -54,14 +57,37 @@ class DownloadTracker {
     );
   }
 
+  public getBookProgress(externalIds: number[]): DownloadingItem[] {
+    if (!booksEnabled() || externalIds.length === 0) {
+      return [];
+    }
+
+    const editionIds = new Set(externalIds);
+
+    return [...new Set(Object.values(this.nabusServers))].flatMap((items) =>
+      items.filter((item) => editionIds.has(item.externalId))
+    );
+  }
+
   public async resetDownloadTracker() {
     this.radarrServers = {};
     this.sonarrServers = {};
+
+    if (booksEnabled()) {
+      this.nabusServers = {};
+    }
   }
 
   public updateDownloads() {
     this.updateRadarrDownloads();
     this.updateSonarrDownloads();
+    this.updateBookDownloads();
+  }
+
+  private async updateBookDownloads() {
+    if (booksEnabled()) {
+      this.nabusServers = await updateNabusDownloads(this.nabusServers);
+    }
   }
 
   private async updateRadarrDownloads() {
