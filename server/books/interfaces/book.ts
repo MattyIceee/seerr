@@ -6,7 +6,7 @@ import type {
   ScriptoriumPagedResponse,
   ScriptoriumSeries,
 } from '@server/books/api/scriptorium';
-import type { MediaStatus } from '@server/constants/media';
+import type { MediaStatus, MediaType } from '@server/constants/media';
 import type Media from '@server/entity/Media';
 import type { MediaRequest } from '@server/entity/MediaRequest';
 import type EditionRequest from '@server/entity/books/EditionRequest';
@@ -24,7 +24,24 @@ export interface BookEditions {
 
 export type BookEditionRequest = Omit<EditionRequest, 'request'>;
 
+export interface BookRequestBody {
+  hardcoverId: number;
+  editions: {
+    format: 'audiobook' | 'ebook';
+    hardcoverEditionId?: number;
+  }[];
+}
+
+export interface BookQuotaResponse {
+  limit?: number;
+  days?: number;
+  used: number;
+  remaining?: number;
+  restricted: boolean;
+}
+
 export interface BookMediaRequest extends MediaRequest {
+  type: MediaType.BOOK;
   editionRequests: BookEditionRequest[];
 }
 

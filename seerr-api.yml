@@ -1823,6 +1823,73 @@ components:
       required:
         - id
         - status
+    BookRequest:
+      allOf:
+        - $ref: '#/components/schemas/MediaRequest'
+        - type: object
+          properties:
+            type:
+              type: string
+              enum: [book]
+              readOnly: true
+            editionRequests:
+              type: array
+              readOnly: true
+              items:
+                $ref: '#/components/schemas/EditionRequest'
+          required:
+            - type
+            - editionRequests
+    EditionRequest:
+      type: object
+      properties:
+        id:
+          type: number
+          readOnly: true
+        format:
+          type: string
+          enum: [audiobook, ebook]
+          readOnly: true
+        hardcoverEditionId:
+          type: number
+          readOnly: true
+        status:
+          type: number
+          description: Status of the edition request. 1 = PENDING, 2 = APPROVED, 3 = DECLINED, 4 = FAILED, 5 = COMPLETED.
+          readOnly: true
+        createdAt:
+          type: string
+          readOnly: true
+        updatedAt:
+          type: string
+          readOnly: true
+      required:
+        - id
+        - format
+        - hardcoverEditionId
+        - status
+    BookQuota:
+      type: object
+      properties:
+        limit:
+          type: number
+          nullable: true
+          description: Book request limit. Omitted when unlimited.
+        days:
+          type: number
+          nullable: true
+          description: Quota window in days. Omitted when unlimited.
+        used:
+          type: number
+        remaining:
+          type: number
+          nullable: true
+          description: Remaining book requests. Omitted when unlimited.
+        restricted:
+          type: boolean
+      required:
+        - used
+        - restricted
     MediaInfo:
       type: object
       properties:
@@ -5158,6 +5225,75 @@ paths:
           description: Book not found or books are disabled
         '503':
           description: Scriptorium is unavailable
+  /book/request:
+    post:
+      summary: Request book editions
+      description: |
+        Requests one or more audiobook or ebook editions. Multiple editions of the same format are allowed.
+        Omit `hardcoverEditionId` to use the book's preferred edition for that format.
+        Adding an edition to an existing pending or approved request does not consume additional quota.
+        Requires the extended request permission for every requested format, or `ADMIN`.
+      tags:
+        - books
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hardcoverId:
+                  type: integer
+                  minimum: 1
+                editions:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    properties:
+                      format:
+                        type: string
+                        enum: [audiobook, ebook]
+                      hardcoverEditionId:
+                        type: integer
+                        minimum: 1
+                    required:
+                      - format
+              required:
+                - hardcoverId
+                - editions
+      responses:
+        '201':
+          description: Book request created or updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookRequest'
+        '400':
+          description: Invalid editions or no preferred edition available
+        '403':
+          description: Missing format permission or book quota exceeded
+        '404':
+          description: Book not found or books are disabled
+        '503':
+          description: Scriptorium is unavailable
+  /book/quota:
+    get:
+      summary: Get the current user's book quota
+      description: Returns the current user's book request limit, quota window, usage, remaining quota, and restriction state.
+      tags:
+        - books
+      responses:
+        '200':
+          description: Book quota returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookQuota'
+        '403':
+          description: Authentication required
+        '404':
+          description: Books are disabled
   /book/status:
     get:
       summary: Books feature status
@@ -7702,7 +7838,7 @@ paths:
     post:
       summary: Retry failed request
       description: |
-        Retries a request by resending requests to Sonarr or Radarr.
+        Retries a request by resending requests to Sonarr or Radarr. For book requests, edition request statuses are updated to approved.
 
         Requires the `MANAGE_REQUESTS` permission or `ADMIN`.
       tags:
@@ -7721,7 +7857,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MediaRequest'
+                anyOf:
+                  - $ref: '#/components/schemas/MediaRequest'
+                  - $ref: '#/components/schemas/BookRequest'
         '409':
           description: Only failed requests can be retried
   /request/{requestId}/{status}:
@@ -7729,6 +7867,7 @@ paths:
       summary: Update a request's status
       description: |
         Updates a request's status to approved or declined. Also returns the request in a JSON object.
+        For book requests, every edition request is updated to the same status.
 
         Requires the `MANAGE_REQUESTS` permission or `ADMIN`.
       tags:
@@ -7754,7 +7893,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MediaRequest'
+                anyOf:
+                  - $ref: '#/components/schemas/MediaRequest'
+                  - $ref: '#/components/schemas/BookRequest'
         '400':
           description: Status must be approve or decline
         '409':
