@@ -1,0 +1,420 @@
+import { getRuntimeParts } from '@app/components/Books/bookInfo';
+import Alert from '@app/components/Common/Alert';
+import Modal from '@app/components/Common/Modal';
+import StatusBadge from '@app/components/StatusBadge';
+import useToasts from '@app/hooks/useToasts';
+import { useUser } from '@app/hooks/useUser';
+import globalMessages from '@app/i18n/globalMessages';
+import defineMessages from '@app/utils/defineMessages';
+import { Transition } from '@headlessui/react';
+import type {
+  BookDetails,
+  BookEdition,
+  BookQuotaResponse,
+} from '@server/books/interfaces/book';
+import { autoApprovesFormat } from '@server/books/lib/permissionsExt';
+import axios from 'axios';
+import { useState } from 'react';
+import { useIntl, type IntlShape } from 'react-intl';
+import useSWR, { mutate } from 'swr';
+import BookQuotaDisplay from './BookQuotaDisplay';
+import {
+  buildRequestBody,
+  getDefaultEdition,
+  getInitialSelection,
+  getRequestableFormats,
+  getSelectedFormats,
+  isEditionTaken,
+  isQuotaBlocking,
+  toggleEdition,
+  toggleFormat,
+  type FormatSelection,
+  type RequestFormat,
+} from './requestSelection';
+
+const messages = defineMessages('components.Books.BookRequestModal', {
+  title: 'Request Book',
+  audiobook: 'Audiobook',
+  ebook: 'Ebook',
+  chooseEditions: 'Choose editions',
+  hideEditions: 'Hide editions',
+  narratedBy: 'Narrated by {narrators}',
+  runtime: '{hours}h {minutes}m',
+  runtimeMinutes: '{minutes}m',
+  pages: '{count} pages',
+  language: 'Language: {language}',
+  publisher: '{publisher}',
+  released: 'Released {date}',
+  year: '{year}',
+  allTaken: 'Every edition is already requested or available.',
+  requestadmin: 'This request will be approved automatically.',
+  noFormats: 'You cannot request any of the formats this book is available in.',
+  requestSuccess:
+    '<strong>{title}</strong> requested successfully as {formats}!',
+  requesterror: 'Something went wrong while submitting the request.',
+  untitledEdition: 'Edition {id}',
+});
+
+const formatLabel = (intl: IntlShape, format: RequestFormat) =>
+  intl.formatMessage(messages[format]);
+
+const describeEdition = (
+  intl: IntlShape,
+  edition: BookEdition,
+  { full }: { full: boolean }
+): string => {
+  const runtime = getRuntimeParts(edition.audioSeconds);
+  const parts: (string | undefined)[] = [
+    edition.narrators.length > 0
+      ? intl.formatMessage(messages.narratedBy, {
+          narrators: edition.narrators.join(', '),
+        })
+      : undefined,
+    runtime
+      ? runtime.hours > 0
+        ? intl.formatMessage(messages.runtime, runtime)
+        : intl.formatMessage(messages.runtimeMinutes, {
+            minutes: runtime.minutes,
+          })
+      : undefined,
+    edition.publisher
+      ? intl.formatMessage(messages.publisher, {
+          publisher: edition.publisher,
+        })
+      : undefined,
+  ];
+
+  if (full) {
+    if (edition.releaseDate) {
+      parts.push(
+        intl.formatMessage(messages.released, {
+          date: intl.formatDate(edition.releaseDate, {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            timeZone: 'UTC',
+          }),
+        })
+      );
+    }
+
+    if (edition.pages) {
+      parts.push(
+        intl.formatMessage(messages.pages, {
+          count: intl.formatNumber(edition.pages),
+        })
+      );
+    }
+
+    if (edition.language) {
+      parts.push(
+        intl.formatMessage(messages.language, { language: edition.language })
+      );
+    }
+  } else if (edition.releaseDate) {
+    const year = new Date(edition.releaseDate).getUTCFullYear();
+
+    if (Number.isFinite(year)) {
+      parts.push(intl.formatMessage(messages.year, { year: String(year) }));
+    }
+  }
+
+  return parts.filter(Boolean).join(', ');
+};
+
+interface FormatSectionProps {
+  book: BookDetails;
+  format: RequestFormat;
+  picked: number[];
+  expanded: boolean;
+  disabled: boolean;
+  onToggleFormat: () => void;
+  onToggleEdition: (editionId: number) => void;
+  onToggleExpanded: () => void;
+}
+
+const FormatSection = ({
+  book,
+  format,
+  picked,
+  expanded,
+  disabled,
+  onToggleFormat,
+  onToggleEdition,
+  onToggleExpanded,
+}: FormatSectionProps) => {
+  const intl = useIntl();
+  const editions = book.editions[format] ?? [];
+  const defaultEdition = getDefaultEdition(book, format);
+  const allTaken = editions.every(isEditionTaken);
+  const checkboxId = `book-request-${format}`;
+
+  return (
+    <div
+      className="mt-4 rounded-md border border-gray-700 p-4"
+      data-testid={`book-request-${format}-section`}
+    >
+      <div className="flex items-start">
+        <div className="flex h-6 items-center">
+          <input
+            id={checkboxId}
+            type="checkbox"
+            checked={picked.length > 0}
+            disabled={disabled || allTaken}
+            onChange={onToggleFormat}
+          />
+        </div>
+        <div className="ml-3 min-w-0 flex-1 text-sm leading-6">
+          <label htmlFor={checkboxId} className="font-medium text-white">
+            {formatLabel(intl, format)}
+          </label>
+          <div className="text-gray-400" data-testid="book-request-summary">
+            {allTaken
+              ? intl.formatMessage(messages.allTaken)
+              : defaultEdition
+                ? describeEdition(intl, defaultEdition, { full: false })
+                : null}
+          </div>
+        </div>
+        {editions.length > 1 && (
+          <button
+            type="button"
+            className="ml-2 flex-shrink-0 text-sm text-indigo-400 hover:text-indigo-300"
+            onClick={onToggleExpanded}
+            aria-expanded={expanded}
+            data-testid={`book-request-${format}-choose`}
+          >
+            {intl.formatMessage(
+              expanded ? messages.hideEditions : messages.chooseEditions
+            )}
+          </button>
+        )}
+      </div>
+      {expanded && (
+        <ul
+          className="mt-3 divide-y divide-gray-700 rounded-md bg-gray-800 ring-1 ring-gray-700"
+          data-testid={`book-request-${format}-editions`}
+        >
+          {editions.map((edition) => {
+            const taken = isEditionTaken(edition);
+            const id = `book-request-edition-${edition.id}`;
+
+            return (
+              <li
+                key={edition.id}
+                className="flex items-start gap-3 p-3 text-sm"
+              >
+                <input
+                  id={id}
+                  type="checkbox"
+                  className="mt-1"
+                  checked={picked.includes(edition.id)}
+                  disabled={disabled || taken}
+                  onChange={() => onToggleEdition(edition.id)}
+                />
+                <label
+                  htmlFor={id}
+                  className={`min-w-0 flex-1 ${
+                    taken ? 'text-gray-500' : 'text-gray-200'
+                  }`}
+                >
+                  <div className="truncate">
+                    {edition.title ??
+                      edition.editionFormat ??
+                      intl.formatMessage(messages.untitledEdition, {
+                        id: edition.id,
+                      })}
+                  </div>
+                  <div className="text-xs text-gray-400">
+                    {describeEdition(intl, edition, { full: true })}
+                  </div>
+                </label>
+                {taken && (
+                  <div className="flex-shrink-0">
+                    <StatusBadge status={edition.status} mediaType="book" />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+};
+
+interface BookRequestModalContentProps {
+  hardcoverId: number;
+  onCancel?: () => void;
+  onComplete?: () => void;
+  onUpdating?: (isUpdating: boolean) => void;
+}
+
+const BookRequestModalContent = ({
+  hardcoverId,
+  onCancel,
+  onComplete,
+  onUpdating,
+}: BookRequestModalContentProps) => {
+  const intl = useIntl();
+  const { addToast } = useToasts();
+  const { user } = useUser();
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [pickedSelection, setPickedSelection] =
+    useState<FormatSelection | null>(null);
+  const [expanded, setExpanded] = useState<Record<RequestFormat, boolean>>({
+    audiobook: false,
+    ebook: false,
+  });
+  const { data: book, error } = useSWR<BookDetails>(
+    `/api/v1/book/${hardcoverId}`,
+    { revalidateOnMount: true }
+  );
+  const { data: quota } = useSWR<BookQuotaResponse>('/api/v1/book/quota', {
+    revalidateOnMount: true,
+  });
+
+  const formats = book && user ? getRequestableFormats(book, user) : [];
+  const selection =
+    pickedSelection ?? (book ? getInitialSelection(book, formats) : null);
+  const selectedFormats = selection ? getSelectedFormats(selection) : [];
+  const quotaBlocked = book ? isQuotaBlocking(quota, book, user?.id) : false;
+  const autoApprove =
+    !!user &&
+    selectedFormats.length > 0 &&
+    selectedFormats.every((format) => autoApprovesFormat(user, format));
+
+  const updating = (value: boolean) => {
+    setIsUpdating(value);
+    onUpdating?.(value);
+  };
+
+  const sendRequest = async () => {
+    if (!book || !selection) {
+      return;
+    }
+
+    updating(true);
+
+    try {
+      await axios.post(
+        '/api/v1/book/request',
+        buildRequestBody(hardcoverId, selection)
+      );
+
+      mutate(`/api/v1/book/${hardcoverId}`);
+      mutate('/api/v1/book/quota');
+      mutate('/api/v1/request?filter=all&take=10&sort=modified&skip=0');
+      mutate('/api/v1/request/count');
+
+      addToast(
+        <span>
+          {intl.formatMessage(messages.requestSuccess, {
+            title: book.title,
+            formats: intl.formatList(
+              selectedFormats.map((format) => formatLabel(intl, format)),
+              { type: 'conjunction' }
+            ),
+            strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+          })}
+        </span>,
+        { appearance: 'success', autoDismiss: true }
+      );
+      onComplete?.();
+    } catch (e) {
+      const serverMessage = axios.isAxiosError(e)
+        ? (e.response?.data as { message?: string } | undefined)?.message
+        : undefined;
+
+      addToast(serverMessage || intl.formatMessage(messages.requesterror), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      updating(false);
+    }
+  };
+
+  return (
+    <Modal
+      loading={(!book && !error) || !quota || !user}
+      backgroundClickable
+      onCancel={onCancel}
+      onOk={sendRequest}
+      okDisabled={isUpdating || selectedFormats.length === 0 || quotaBlocked}
+      title={intl.formatMessage(messages.title)}
+      subTitle={book?.title}
+      okText={
+        isUpdating
+          ? intl.formatMessage(globalMessages.requesting)
+          : intl.formatMessage(globalMessages.request)
+      }
+      okButtonType="primary"
+    >
+      {book && selection && (
+        <>
+          {autoApprove && !quotaBlocked && (
+            <div className="mt-6">
+              <Alert
+                title={intl.formatMessage(messages.requestadmin)}
+                type="info"
+              />
+            </div>
+          )}
+          {formats.length === 0 && (
+            <div className="mt-6">
+              <Alert
+                title={intl.formatMessage(messages.noFormats)}
+                type="warning"
+              />
+            </div>
+          )}
+          {formats.map((format) => (
+            <FormatSection
+              key={format}
+              book={book}
+              format={format}
+              picked={selection[format]}
+              expanded={expanded[format]}
+              disabled={isUpdating}
+              onToggleFormat={() =>
+                setPickedSelection(toggleFormat(selection, book, format))
+              }
+              onToggleEdition={(editionId) =>
+                setPickedSelection(toggleEdition(selection, format, editionId))
+              }
+              onToggleExpanded={() =>
+                setExpanded((current) => ({
+                  ...current,
+                  [format]: !current[format],
+                }))
+              }
+            />
+          ))}
+          {(quota?.limit ?? 0) > 0 && <BookQuotaDisplay quota={quota} />}
+        </>
+      )}
+    </Modal>
+  );
+};
+
+interface BookRequestModalProps extends BookRequestModalContentProps {
+  show: boolean;
+}
+
+const BookRequestModal = ({ show, ...props }: BookRequestModalProps) => (
+  <Transition
+    as="div"
+    enter="transition-opacity duration-300"
+    enterFrom="opacity-0"
+    enterTo="opacity-100"
+    leave="transition-opacity duration-300"
+    leaveFrom="opacity-100"
+    leaveTo="opacity-0"
+    show={show}
+  >
+    <BookRequestModalContent {...props} />
+  </Transition>
+);
+
+export default BookRequestModal;

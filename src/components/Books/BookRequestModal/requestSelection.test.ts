@@ -1,0 +1,246 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import type {
+  BookDetails,
+  BookEdition,
+} from '@server/books/interfaces/book';
+import { MediaRequestStatus, MediaStatus } from '@server/constants/media';
+
+import {
+  buildRequestBody,
+  getDefaultEdition,
+  getInitialSelection,
+  getRequestableFormats,
+  getSelectableEditions,
+  getSelectedFormats,
+  hasActiveRequest,
+  hasSelectableEdition,
+  isEditionTaken,
+  isQuotaBlocking,
+  toggleEdition,
+  toggleFormat,
+  type FormatSelection,
+} from './requestSelection';
+
+const edition = (
+  id: number,
+  format: BookEdition['format'],
+  status?: MediaStatus
+): BookEdition => ({
+  id,
+  bookId: 1,
+  format,
+  narrators: [],
+  usersCount: 0,
+  ...(status !== undefined ? { status } : {}),
+});
+
+const bothFormats = {
+  editions: {
+    audiobook: [edition(1, 'audiobook'), edition(2, 'audiobook')],
+    ebook: [edition(3, 'ebook')],
+  },
+  preferredEditions: { audiobook: 2, ebook: 3 },
+};
+
+const ADMIN = { permissions: 2, permissionsExt: 0 };
+const EBOOK_ONLY = { permissions: 0, permissionsExt: 2 };
+const AUDIOBOOK_ONLY = { permissions: 0, permissionsExt: 1 };
+const NO_BOOKS = { permissions: 0, permissionsExt: 0 };
+
+const empty: FormatSelection = { audiobook: [], ebook: [] };
+
+describe('edition availability', () => {
+  it('treats requested and available editions as taken', () => {
+    for (const status of [
+      MediaStatus.PENDING,
+      MediaStatus.PROCESSING,
+      MediaStatus.PARTIALLY_AVAILABLE,
+      MediaStatus.AVAILABLE,
+    ]) {
+      assert.equal(isEditionTaken({ status }), true);
+    }
+
+    assert.equal(isEditionTaken({}), false);
+    assert.equal(isEditionTaken({ status: MediaStatus.UNKNOWN }), false);
+    assert.equal(isEditionTaken({ status: MediaStatus.DELETED }), false);
+  });
+
+  it('keeps a format selectable while it has other editions', () => {
+    const book = {
+      ...bothFormats,
+      editions: {
+        ...bothFormats.editions,
+        audiobook: [
+          edition(1, 'audiobook'),
+          edition(2, 'audiobook', MediaStatus.AVAILABLE),
+        ],
+      },
+    };
+
+    assert.deepEqual(
+      getSelectableEditions(book, 'audiobook').map((e) => e.id),
+      [1]
+    );
+    // The preferred edition (2) is taken, so the default falls back.
+    assert.equal(getDefaultEdition(book, 'audiobook')?.id, 1);
+  });
+
+  it('has no default edition once every edition is taken', () => {
+    const book = {
+      editions: {
+        audiobook: [edition(1, 'audiobook', MediaStatus.PENDING)],
+        ebook: [],
+      },
+      preferredEditions: { audiobook: 1 },
+    };
+
+    assert.equal(getDefaultEdition(book, 'audiobook'), undefined);
+    assert.equal(hasSelectableEdition(book, ADMIN), false);
+  });
+});
+
+describe('getRequestableFormats', () => {
+  it('offers both formats to a user allowed both', () => {
+    assert.deepEqual(getRequestableFormats(bothFormats, ADMIN), [
+      'audiobook',
+      'ebook',
+    ]);
+  });
+
+  it('offers only ebooks to a user allowed only ebooks', () => {
+    assert.deepEqual(getRequestableFormats(bothFormats, EBOOK_ONLY), [
+      'ebook',
+    ]);
+    assert.deepEqual(getRequestableFormats(bothFormats, AUDIOBOOK_ONLY), [
+      'audiobook',
+    ]);
+    assert.deepEqual(getRequestableFormats(bothFormats, NO_BOOKS), []);
+  });
+
+  it('skips formats the book has no editions for', () => {
+    assert.deepEqual(
+      getRequestableFormats(
+        { editions: { audiobook: [], ebook: [edition(3, 'ebook')] } },
+        ADMIN
+      ),
+      ['ebook']
+    );
+  });
+});
+
+describe('selection', () => {
+  it('starts with the preferred edition of untouched formats checked', () => {
+    assert.deepEqual(
+      getInitialSelection(bothFormats, ['audiobook', 'ebook']),
+      { audiobook: [2], ebook: [3] }
+    );
+  });
+
+  it('starts with already requested formats unchecked', () => {
+    const book = {
+      ...bothFormats,
+      editions: {
+        ...bothFormats.editions,
+        audiobook: [
+          edition(1, 'audiobook'),
+          edition(2, 'audiobook', MediaStatus.PENDING),
+        ],
+      },
+    };
+
+    assert.deepEqual(getInitialSelection(book, ['audiobook', 'ebook']), {
+      audiobook: [],
+      ebook: [3],
+    });
+  });
+
+  it('only selects the formats the user may request', () => {
+    assert.deepEqual(getInitialSelection(bothFormats, ['ebook']), {
+      audiobook: [],
+      ebook: [3],
+    });
+  });
+
+  it('toggles a format on with its default edition and off again', () => {
+    const on = toggleFormat(empty, bothFormats, 'audiobook');
+    assert.deepEqual(on, { audiobook: [2], ebook: [] });
+    assert.deepEqual(toggleFormat(on, bothFormats, 'audiobook'), empty);
+  });
+
+  it('picks several editions of one format', () => {
+    let selection = toggleEdition(empty, 'audiobook', 1);
+    selection = toggleEdition(selection, 'audiobook', 2);
+    assert.deepEqual(selection.audiobook, [1, 2]);
+
+    selection = toggleEdition(selection, 'audiobook', 1);
+    assert.deepEqual(selection.audiobook, [2]);
+    assert.deepEqual(getSelectedFormats(selection), ['audiobook']);
+  });
+});
+
+describe('buildRequestBody', () => {
+  it('sends one entry per picked edition', () => {
+    assert.deepEqual(
+      buildRequestBody(123, { audiobook: [1, 2], ebook: [3] }),
+      {
+        hardcoverId: 123,
+        editions: [
+          { format: 'audiobook', hardcoverEditionId: 1 },
+          { format: 'audiobook', hardcoverEditionId: 2 },
+          { format: 'ebook', hardcoverEditionId: 3 },
+        ],
+      }
+    );
+  });
+
+  it('sends a single format on its own', () => {
+    assert.deepEqual(buildRequestBody(7, { audiobook: [], ebook: [3] }), {
+      hardcoverId: 7,
+      editions: [{ format: 'ebook', hardcoverEditionId: 3 }],
+    });
+  });
+
+  it('sends nothing when no edition is picked', () => {
+    assert.deepEqual(buildRequestBody(7, empty).editions, []);
+  });
+});
+
+describe('quota', () => {
+  const bookWithRequest = (
+    userId: number,
+    status: MediaRequestStatus
+  ): Pick<BookDetails, 'mediaInfo'> => ({
+    mediaInfo: {
+      requests: [{ requestedBy: { id: userId }, status }],
+    } as unknown as BookDetails['mediaInfo'],
+  });
+
+  it('blocks a new request when the quota is exhausted', () => {
+    assert.equal(isQuotaBlocking({ restricted: true }, {}, 5), true);
+  });
+
+  it('does not block when quota remains or is unlimited', () => {
+    assert.equal(isQuotaBlocking({ restricted: false }, {}, 5), false);
+    assert.equal(isQuotaBlocking(undefined, {}, 5), false);
+  });
+
+  it('allows adding editions to an existing request', () => {
+    const book = bookWithRequest(5, MediaRequestStatus.PENDING);
+
+    assert.equal(hasActiveRequest(book, 5), true);
+    assert.equal(isQuotaBlocking({ restricted: true }, book, 5), false);
+  });
+
+  it('ignores declined requests and other users requests', () => {
+    assert.equal(
+      hasActiveRequest(bookWithRequest(5, MediaRequestStatus.DECLINED), 5),
+      false
+    );
+    assert.equal(
+      hasActiveRequest(bookWithRequest(6, MediaRequestStatus.APPROVED), 5),
+      false
+    );
+  });
+});

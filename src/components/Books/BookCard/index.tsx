@@ -1,12 +1,22 @@
+import BookRequestModal from '@app/components/Books/BookRequestModal';
 import type { BookCardItem } from '@app/components/Books/bookList';
+import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import StatusBadgeMini from '@app/components/Common/StatusBadgeMini';
 import Tooltip from '@app/components/Common/Tooltip';
+import { useUser } from '@app/hooks/useUser';
+import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { withProperties } from '@app/utils/typeHelpers';
-import { BookOpenIcon, SpeakerWaveIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowDownTrayIcon,
+  BookOpenIcon,
+  SpeakerWaveIcon,
+} from '@heroicons/react/24/outline';
+import { canRequestFormat } from '@server/books/lib/permissionsExt';
 import { MediaStatus } from '@server/constants/media';
 import Link from 'next/link';
+import { useState } from 'react';
 import { useIntl } from 'react-intl';
 
 import Placeholder from './Placeholder';
@@ -24,7 +34,17 @@ const messages = defineMessages('components.Books.BookCard', {
 
 const BookCard = ({ book, canExpand = false }: BookCardProps) => {
   const intl = useIntl();
+  const { user } = useUser();
+  const [showRequestModal, setShowRequestModal] = useState(false);
   const status = book.mediaInfo?.status;
+  const canQuickRequest =
+    !!user &&
+    ((book.hasAudiobook && canRequestFormat(user, 'audiobook')) ||
+      (book.hasEbook && canRequestFormat(user, 'ebook'))) &&
+    (status === undefined ||
+      status === MediaStatus.UNKNOWN ||
+      status === MediaStatus.DELETED ||
+      status === MediaStatus.PARTIALLY_AVAILABLE);
   const authors = book.authors.map((author) => author.name).join(', ');
 
   return (
@@ -55,6 +75,24 @@ const BookCard = ({ book, canExpand = false }: BookCardProps) => {
             )}
           </div>
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-gray-900 to-transparent" />
+          {canQuickRequest && (
+            <div className="absolute inset-x-0 bottom-0 flex justify-center p-2 opacity-0 transition duration-300 focus-within:opacity-100 group-hover:opacity-100">
+              <Button
+                buttonType="primary"
+                buttonSize="sm"
+                className="w-full"
+                data-testid="book-card-request"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setShowRequestModal(true);
+                }}
+              >
+                <ArrowDownTrayIcon />
+                <span>{intl.formatMessage(globalMessages.request)}</span>
+              </Button>
+            </div>
+          )}
         </div>
         <div className="mt-2">
           {book.releaseYear != null && (
@@ -102,6 +140,14 @@ const BookCard = ({ book, canExpand = false }: BookCardProps) => {
           )}
         </div>
       </Link>
+      {canQuickRequest && (
+        <BookRequestModal
+          hardcoverId={book.id}
+          show={showRequestModal}
+          onComplete={() => setShowRequestModal(false)}
+          onCancel={() => setShowRequestModal(false)}
+        />
+      )}
     </div>
   );
 };

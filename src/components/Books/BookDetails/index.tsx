@@ -1,4 +1,6 @@
 import BookCard from '@app/components/Books/BookCard';
+import BookRequestModal from '@app/components/Books/BookRequestModal';
+import { hasSelectableEdition } from '@app/components/Books/BookRequestModal/requestSelection';
 import {
   formatRating,
   formatSeriesPosition,
@@ -27,7 +29,7 @@ import type {
 import axios from 'axios';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 import EditionList from './EditionList';
@@ -36,7 +38,8 @@ const messages = defineMessages('components.Books.BookDetails', {
   overview: 'Overview',
   overviewunavailable: 'Overview unavailable.',
   request: 'Request',
-  requestUnavailable: 'Requesting books is not available yet.',
+  nothingToRequest:
+    'Every audiobook and ebook edition is already requested or available.',
   noRequestableEditions: 'No audiobook or ebook editions are available.',
   seriesPosition: '{series} #{position}',
   rating: '{rating} / 5 ({count, number} ratings)',
@@ -56,9 +59,14 @@ const BookDetails = () => {
   const settings = useSettings();
   const { user } = useUser();
   const booksEnabled = settings.currentSettings.booksEnabled;
+  const [requestModal, setRequestModal] = useState(false);
   const bookId = router.query.bookId;
 
-  const { data, error } = useSWR<BookDetailsType>(
+  const {
+    data,
+    error,
+    mutate: revalidate,
+  } = useSWR<BookDetailsType>(
     booksEnabled && bookId ? `/api/v1/book/${bookId}` : null
   );
   const { data: similar, error: similarError } =
@@ -96,6 +104,7 @@ const BookDetails = () => {
   const canRequest =
     !!user &&
     (canRequestFormat(user, 'audiobook') || canRequestFormat(user, 'ebook'));
+  const hasFreeEdition = !!user && hasSelectableEdition(data, user);
   const genres = data.tags.filter((tag) => tag.type.toLowerCase() === 'genre');
   const otherTags = data.tags.filter(
     (tag) => tag.type.toLowerCase() !== 'genre'
@@ -155,6 +164,15 @@ const BookDetails = () => {
         </div>
       )}
       <PageTitle title={data.title} />
+      <BookRequestModal
+        hardcoverId={data.id}
+        show={requestModal}
+        onComplete={() => {
+          revalidate();
+          setRequestModal(false);
+        }}
+        onCancel={() => setRequestModal(false)}
+      />
       <div className="media-header">
         <div className="media-poster">
           <CachedImage
@@ -209,16 +227,21 @@ const BookDetails = () => {
         <div className="media-actions">
           {canRequest && (
             <Tooltip
-              content={intl.formatMessage(
-                hasRequestableFormat(data)
-                  ? messages.requestUnavailable
-                  : messages.noRequestableEditions
-              )}
+              content={
+                hasFreeEdition
+                  ? undefined
+                  : intl.formatMessage(
+                      hasRequestableFormat(data)
+                        ? messages.nothingToRequest
+                        : messages.noRequestableEditions
+                    )
+              }
             >
               <span>
                 <Button
                   buttonType="primary"
-                  disabled
+                  disabled={!hasFreeEdition}
+                  onClick={() => setRequestModal(true)}
                   data-testid="book-request-button"
                 >
                   <ArrowDownTrayIcon />
