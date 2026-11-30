@@ -6,11 +6,11 @@ import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { uniqWith } from 'lodash';
 
-export const updateNabusDownloads = async (): Promise<
-  Record<number, DownloadingItem[]>
-> => {
+export const updateNabusDownloads = async (
+  currentDownloads: Record<number, DownloadingItem[]> = {}
+): Promise<Record<number, DownloadingItem[]>> => {
   if (!booksEnabled()) {
-    return {};
+    return currentDownloads;
   }
 
   const settings = getSettings();
@@ -22,10 +22,12 @@ export const updateNabusDownloads = async (): Promise<
     );
   });
 
-  const downloads = await Promise.all(
+  const downloads = { ...currentDownloads };
+
+  await Promise.all(
     filteredServers.map(async (server) => {
       if (!server.syncEnabled) {
-        return [];
+        return;
       }
 
       const nabus = new NabusAPI({
@@ -69,20 +71,19 @@ export const updateNabusDownloads = async (): Promise<
           );
         }
 
-        return [
-          [server.id, items] as const,
-          ...matchingServers
-            .filter((ms) => ms.syncEnabled)
-            .map((ms) => [ms.id, items] as const),
-        ];
+        downloads[server.id] = items;
+        matchingServers.forEach((ms) => {
+          if (ms.syncEnabled) {
+            downloads[ms.id] = items;
+          }
+        });
       } catch {
         logger.error(`Unable to get queue from nabus server: ${server.name}`, {
           label: 'Download Tracker',
         });
-        return [];
       }
     })
   );
 
-  return Object.fromEntries(downloads.flat());
+  return downloads;
 };

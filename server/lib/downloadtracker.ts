@@ -86,7 +86,7 @@ class DownloadTracker {
 
   private async updateBookDownloads() {
     if (booksEnabled()) {
-      this.nabusServers = await updateNabusDownloads();
+      this.nabusServers = await updateNabusDownloads(this.nabusServers);
     }
   }
 
