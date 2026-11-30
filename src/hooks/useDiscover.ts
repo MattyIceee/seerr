@@ -95,7 +95,7 @@ const useDiscover = <
     }
   );
 
-  const resultIds: Set<number> = new Set<number>();
+  const resultIds: Set<string | number> = new Set<string | number>();
 
   const isLoadingInitialData = !data && !error;
   const isLoadingMore =
@@ -113,8 +113,14 @@ const useDiscover = <
     const results: T[] = [];
 
     for (const result of v.results) {
-      if (!resultIds.has(result.id)) {
-        resultIds.add(result.id);
+      const resultKey =
+        result.mediaType === 'book' ||
+        ('source' in result && result.source === 'hardcover')
+          ? `${result.mediaType}-${result.id}`
+          : result.id;
+
+      if (!resultIds.has(resultKey)) {
+        resultIds.add(resultKey);
         results.push(result);
       }
     }

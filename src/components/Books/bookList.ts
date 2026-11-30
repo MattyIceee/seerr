@@ -4,12 +4,14 @@ import type {
 } from '@server/books/api/scriptorium';
 import type { MediaStatus } from '@server/constants/media';
 
-export interface BookListResult extends ScriptoriumBookSummary {
+export interface BookCardItem extends ScriptoriumBookSummary {
   mediaType: 'book';
   mediaInfo?: {
     status: MediaStatus;
   };
 }
+
+export type BookListResult = BookCardItem;
 
 export const getBookListTitle = (
   list: Pick<ScriptoriumListSummary, 'name' | 'attribution'>

@@ -77,6 +77,15 @@ describe('GET /imageproxy/:type/*path', () => {
     assert.strictEqual(getImageMock.mock.callCount(), 0);
   });
 
+  it('serves Hardcover images', async () => {
+    const res = await request(app).get(
+      '/imageproxy/hardcover/edition/30399197/cover.jpeg'
+    );
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(getImageMock.mock.callCount(), 1);
+  });
+
   it('rejects dot segments', async () => {
     for (const path of [
       '/imageproxy/tmdb/t/p/w500/./x.jpg',
