@@ -184,6 +184,29 @@ describe('downloadTracker book progress', () => {
     assert.deepEqual(downloadTracker.getBookProgress([101]), []);
   });
 
+  it('retains cached progress on failure and clears it after an empty poll', async () => {
+    getQueueMock.mockImplementation(async () => [createQueueItem()]);
+    downloadTracker.updateDownloads();
+    await setImmediate();
+    const cachedProgress = downloadTracker.getBookProgress([101]);
+
+    getQueueMock.resetCalls();
+    getQueueMock.mockImplementation(async () => {
+      throw new Error('Queue unavailable');
+    });
+    downloadTracker.updateDownloads();
+    await setImmediate();
+
+    assert.equal(getQueueMock.callCount(), 1);
+    assert.deepEqual(downloadTracker.getBookProgress([101]), cachedProgress);
+
+    getQueueMock.mockImplementation(async () => []);
+    downloadTracker.updateDownloads();
+    await setImmediate();
+
+    assert.deepEqual(downloadTracker.getBookProgress([101]), []);
+  });
+
   it('makes no nabus calls and exposes no book progress when books are off', async () => {
     getQueueMock.mockImplementation(async () => [createQueueItem()]);
     downloadTracker.updateDownloads();
