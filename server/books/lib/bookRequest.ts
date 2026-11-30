@@ -387,6 +387,10 @@ export const requestBook = async (
     )
   );
 
+/**
+ * Atomically applies a book request status to every edition request.
+ * The generic request status and retry endpoints call this helper.
+ */
 export const updateBookRequestStatus = async (
   request: MediaRequest
 ): Promise<BookMediaRequest> =>
