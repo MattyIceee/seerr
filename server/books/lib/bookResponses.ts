@@ -53,7 +53,7 @@ export const mapBookDetails = (
     ebook: [],
   };
 
-  for (const format of ['audiobook', 'ebook', 'physical', 'unknown'] as const) {
+  for (const format of ['audiobook', 'ebook', 'physical'] as const) {
     const mappedEditions = (book.editions[format] ?? []).map((edition) =>
       mapEdition(edition, media)
     );
@@ -84,7 +84,7 @@ export const mapBookSeries = (
 
       return {
         ...mapBookSummary(book, findMedia(media, book.id)),
-        ...(position !== undefined ? { position } : {}),
+        ...(typeof position === 'number' ? { position } : {}),
       };
     })
     .sort(

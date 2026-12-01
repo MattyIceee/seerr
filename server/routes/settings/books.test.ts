@@ -86,7 +86,7 @@ beforeEach(() => {
   settings.books = structuredClone(storedBooks);
   saveMock.resetCalls();
   whoamiMock.resetCalls();
-  whoamiMock.mockImplementation(async () => ({ name: 'seerr' }));
+  whoamiMock.mockImplementation(async () => ({ client: 'seerr' }));
   setForceDisabled(undefined);
 });
 
@@ -249,7 +249,7 @@ describe('POST /api/v1/settings/books/test-scriptorium', () => {
       .send({});
 
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body, { ok: true, client: { name: 'seerr' } });
+    assert.deepEqual(res.body, { ok: true, client: { client: 'seerr' } });
     assert.equal(whoamiMock.callCount(), 1);
     assert.equal(saveMock.callCount(), 0);
   });
@@ -265,7 +265,7 @@ describe('POST /api/v1/settings/books/test-scriptorium', () => {
       });
 
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body, { ok: true, client: { name: 'seerr' } });
+    assert.deepEqual(res.body, { ok: true, client: { client: 'seerr' } });
     assert.equal(settings.books.scriptorium.apiKey, 'scriptorium-test-key');
     assert.equal(saveMock.callCount(), 0);
   });

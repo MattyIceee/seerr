@@ -56,7 +56,6 @@ const makeEdition = (
   bookId: 123,
   format,
   title: null,
-  subtitle: null,
   asin: null,
   isbn13: null,
   isbn10: null,
@@ -97,7 +96,6 @@ const AUTHOR: ScriptoriumAuthor = {
   deathYear: null,
   booksCount: 2,
   coverUrl: null,
-  identifiers: {},
 };
 
 const SERIES: ScriptoriumSeries = {

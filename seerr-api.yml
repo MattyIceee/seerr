@@ -5106,7 +5106,10 @@ paths:
                     type: boolean
                   client:
                     type: object
-                    additionalProperties: true
+                    properties:
+                      client:
+                        type: string
+                        description: The name scriptorium knows the API key by
                   error:
                     type: string
                 required:

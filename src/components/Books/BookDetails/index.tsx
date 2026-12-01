@@ -223,10 +223,12 @@ const BookDetails = () => {
                   href={`/book/series/${series.id}`}
                   data-testid="book-series-link"
                 >
-                  {intl.formatMessage(messages.seriesPosition, {
-                    series: series.name,
-                    position: formatSeriesPosition(series.position),
-                  })}
+                  {series.position !== undefined && series.position !== null
+                    ? intl.formatMessage(messages.seriesPosition, {
+                        series: series.name,
+                        position: formatSeriesPosition(series.position),
+                      })
+                    : series.name}
                 </Link>
               </Fragment>
             ))}

@@ -10,7 +10,7 @@ export interface ScriptoriumAuthorSummary {
 export interface ScriptoriumSeriesSummary {
   id: number;
   name: string;
-  position: number;
+  position?: number | null;
 }
 
 export interface ScriptoriumTag {
@@ -22,7 +22,7 @@ export interface ScriptoriumTag {
 export interface ScriptoriumBookSummary {
   id: number;
   title: string;
-  subtitle: string | null;
+  subtitle?: string | null;
   authors: ScriptoriumAuthorSummary[];
   releaseYear?: number | null;
   coverUrl?: string | null;
@@ -38,7 +38,6 @@ export interface ScriptoriumEdition {
   bookId: number;
   format: 'audiobook' | 'ebook' | 'physical' | 'unknown';
   title?: string | null;
-  subtitle?: string | null;
   asin?: string | null;
   isbn13?: string | null;
   isbn10?: string | null;
@@ -64,7 +63,6 @@ export interface ScriptoriumBook extends ScriptoriumBookSummary {
     audiobook: ScriptoriumEdition[];
     ebook: ScriptoriumEdition[];
     physical?: ScriptoriumEdition[];
-    unknown?: ScriptoriumEdition[];
   };
   preferredEditions: {
     audiobook?: number | null;
@@ -103,7 +101,6 @@ export interface ScriptoriumAuthor extends ScriptoriumAuthorSummary {
   deathYear?: number | null;
   booksCount: number;
   coverUrl?: string | null;
-  identifiers: Record<string, unknown>;
 }
 
 export interface ScriptoriumSeries {
@@ -131,27 +128,21 @@ export interface ScriptoriumListEntry {
   book?: ScriptoriumBookSummary | null;
 }
 
-export type ScriptoriumLookup =
-  | {
-      scheme: 'isbn' | 'isbn13' | 'isbn10' | 'asin';
-      value: string;
-      found: true;
-      edition: ScriptoriumEdition;
-      book: ScriptoriumBookSummary;
-      source: 'hardcover' | 'audible' | 'nabus';
-    }
-  | {
-      scheme: 'isbn' | 'isbn13' | 'isbn10' | 'asin';
-      value: string;
-      found: false;
-      edition?: null;
-      book?: null;
-      source?: string;
-    };
+export type ScriptoriumIdentifierScheme = 'isbn' | 'asin';
+
+/** One object whether or not the identifier matched; check `found`. */
+export interface ScriptoriumLookup {
+  scheme: ScriptoriumIdentifierScheme;
+  value: string;
+  found: boolean;
+  edition?: ScriptoriumEdition | null;
+  book?: ScriptoriumBookSummary | null;
+  source?: string | null;
+}
 
 export interface ScriptoriumWhoami {
-  name?: string;
-  [key: string]: unknown;
+  /** The name scriptorium knows this API key by. */
+  client: string;
 }
 
 export interface ScriptoriumClientConfig {
@@ -319,15 +310,11 @@ class ScriptoriumAPI extends ExternalAPI {
     );
 
   public lookup = async (identifier: {
-    scheme: 'isbn' | 'isbn13' | 'isbn10' | 'asin';
+    scheme: ScriptoriumIdentifierScheme;
     value: string;
-  }): Promise<ScriptoriumLookup | null> =>
-    this.getResource<ScriptoriumLookup>('/v1/lookup', {
-      params: {
-        [identifier.scheme === 'isbn13' || identifier.scheme === 'isbn10'
-          ? 'isbn'
-          : identifier.scheme]: identifier.value,
-      },
+  }): Promise<ScriptoriumLookup> =>
+    this.request<ScriptoriumLookup>('/v1/lookup', {
+      params: { [identifier.scheme]: identifier.value },
     });
 
   public getLists = async (): Promise<ScriptoriumListSummary[]> =>
