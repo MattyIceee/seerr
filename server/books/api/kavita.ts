@@ -212,6 +212,20 @@ class KavitaAPI extends ExternalAPI {
       params: { seriesId },
     });
   }
+
+  public async getSeries(seriesId: number): Promise<KavitaSeries | null> {
+    try {
+      return await this.request<KavitaSeries>({
+        method: 'GET',
+        url: `/api/Series/${seriesId}`,
+      });
+    } catch (error) {
+      if (error instanceof KavitaError && error.status === 404) {
+        return null;
+      }
+      throw error;
+    }
+  }
 }
 
 export default KavitaAPI;

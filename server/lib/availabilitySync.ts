@@ -21,6 +21,7 @@ import type { RadarrSettings, SonarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { getHostname } from '@server/utils/getHostname';
+import bookAvailabilitySync from '@server/books/lib/bookAvailabilitySync';
 
 class AvailabilitySync {
   public running = false;
@@ -465,6 +466,15 @@ class AvailabilitySync {
         label: 'AvailabilitySync',
       });
     } finally {
+      try {
+        await bookAvailabilitySync.run();
+      } catch (e) {
+        logger.error('Book availability sync failed', {
+          label: 'AvailabilitySync',
+          errorMessage: e.message,
+        });
+      }
+
       logger.info(`Availability sync complete.`, {
         label: 'AvailabilitySync',
       });

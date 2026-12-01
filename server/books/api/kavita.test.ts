@@ -269,4 +269,21 @@ describe('KavitaAPI requests', () => {
     );
     assert.equal(call?.url, '/api/Series/volumes?seriesId=5');
   });
+
+  it('fetches a series by id and returns null on 404', async () => {
+    responder = respondWithToken('jwt-series', (req, res) => {
+      if (req.url === '/api/Series/5') {
+        return jsonResponse(res, 200, { id: 5, name: 'Book', libraryId: 2 });
+      }
+      return jsonResponse(res, 404, { message: 'Not found' });
+    });
+
+    const client = buildClient();
+    assert.deepEqual(await client.getSeries(5), {
+      id: 5,
+      name: 'Book',
+      libraryId: 2,
+    });
+    assert.equal(await client.getSeries(404), null);
+  });
 });
