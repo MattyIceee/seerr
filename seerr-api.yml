@@ -7665,7 +7665,7 @@ paths:
           name: mediaType
           schema:
             type: string
-            enum: [movie, tv, all]
+            enum: [movie, tv, book, all]
             nullable: true
             default: all
       responses:

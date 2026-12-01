@@ -736,7 +736,12 @@ export class MediaRequest {
     const tmdb = new TheMovieDb();
 
     try {
-      const mediaType = entity.type === MediaType.MOVIE ? 'Movie' : 'Series';
+      const mediaType =
+        entity.type === MediaType.MOVIE
+          ? 'Movie'
+          : entity.type === MediaType.BOOK
+            ? 'Book'
+            : 'Series';
       let event: string | undefined;
       let notifyAdmin = true;
       let notifySystem = true;
@@ -819,6 +824,24 @@ export class MediaRequest {
                 .join(', '),
             },
           ],
+        });
+      } else if (entity.type === MediaType.BOOK) {
+        // Loaded lazily: the book modules import this entity.
+        const { getBookNotificationInfo } =
+          await import('@server/books/lib/notificationInfo');
+        const info = await getBookNotificationInfo(media, entity.id);
+
+        notificationManager.sendNotification(type, {
+          media,
+          request: entity,
+          notifyAdmin,
+          notifySystem,
+          notifyUser: notifyAdmin ? undefined : entity.requestedBy,
+          event,
+          subject: info.subject,
+          message: info.message,
+          image: info.image,
+          extra: info.extra,
         });
       }
     } catch (e) {

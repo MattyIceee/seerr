@@ -1,6 +1,8 @@
 import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
 import { updateBookRequestStatus } from '@server/books/lib/bookRequest';
+import { attachBookEditionRequests } from '@server/books/lib/requestEditions';
+import { refreshBookStatus } from '@server/books/lib/status';
 import {
   MediaRequestStatus,
   MediaStatus,
@@ -183,6 +185,11 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
             type: MediaType.TV,
           });
           break;
+        case 'book':
+          query = query.andWhere('request.type = :type', {
+            type: MediaType.BOOK,
+          });
+          break;
       }
 
       const [requests, requestCount] = await query
@@ -295,7 +302,7 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
           results: requestCount,
           page: Math.ceil(skip / pageSize) + 1,
         },
-        results: mappedRequests,
+        results: await attachBookEditionRequests(mappedRequests),
         serviceErrors: {
           radarr: radarrServers
             .filter((s) => !s.profiles)
@@ -468,7 +475,9 @@ requestRoutes.get('/:requestId', async (req, res, next) => {
       });
     }
 
-    return res.status(200).json(request);
+    const [withEditions] = await attachBookEditionRequests([request]);
+
+    return res.status(200).json(withEditions);
   } catch (e) {
     logger.debug('Failed to retrieve request.', {
       label: 'API',
@@ -757,7 +766,14 @@ requestRoutes.delete('/:requestId', async (req, res, next) => {
         });
       }
 
+      const bookMediaId =
+        request.type === MediaType.BOOK ? request.media?.id : undefined;
+
       await requestRepository.remove(request);
+
+      if (bookMediaId != null) {
+        await refreshBookStatus(bookMediaId);
+      }
 
       return res.status(204).send();
     });

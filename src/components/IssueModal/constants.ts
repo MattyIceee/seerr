@@ -7,12 +7,15 @@ const messages = defineMessages('components.IssueModal', {
   issueVideo: 'Video',
   issueSubtitles: 'Subtitle',
   issueOther: 'Other',
+  issueWrongEdition: 'Wrong edition',
+  issueMetadata: 'Metadata',
+  issueChapters: 'Chapters',
+  issueFileQuality: 'File quality',
 });
 
 interface IssueOption {
   name: MessageDescriptor;
   issueType: IssueType;
-  mediaType?: 'movie' | 'tv';
 }
 
 export const issueOptions: IssueOption[] = [
@@ -27,6 +30,22 @@ export const issueOptions: IssueOption[] = [
   {
     name: messages.issueSubtitles,
     issueType: IssueType.SUBTITLES,
+  },
+  {
+    name: messages.issueWrongEdition,
+    issueType: IssueType.WRONG_EDITION,
+  },
+  {
+    name: messages.issueMetadata,
+    issueType: IssueType.METADATA,
+  },
+  {
+    name: messages.issueChapters,
+    issueType: IssueType.CHAPTERS,
+  },
+  {
+    name: messages.issueFileQuality,
+    issueType: IssueType.FILE_QUALITY,
   },
   {
     name: messages.issueOther,

@@ -18,6 +18,7 @@ import OverrideRule from '@server/entity/OverrideRule';
 import Season from '@server/entity/Season';
 import SeasonRequest from '@server/entity/SeasonRequest';
 import { User } from '@server/entity/User';
+import Edition from '@server/entity/books/Edition';
 import EditionRequest from '@server/entity/books/EditionRequest';
 import { Permission } from '@server/lib/permissions';
 import type { RadarrSettings, SonarrSettings } from '@server/lib/settings';
@@ -2101,5 +2102,82 @@ describe('DELETE /request/:requestId, orphaned season status reset', () => {
     const updated = await mediaRepo.findOneOrFail({ where: { id: media.id } });
     assert.strictEqual(updated.seasons[0].status, MediaStatus.UNKNOWN);
     assert.strictEqual(updated.seasons[0].status4k, MediaStatus.PROCESSING);
+  });
+});
+
+describe('book requests in lists', () => {
+  it('filters the list by the book media type and attaches edition requests', async () => {
+    await seedRequest();
+    const bookRequest = await seedBookRequest();
+    await getRepository(Media).update(bookRequest.media.id, {
+      status: MediaStatus.PENDING,
+    });
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+
+    const all = await admin.get('/request?filter=all&mediaType=all');
+    assert.strictEqual(all.status, 200);
+    assert.strictEqual(all.body.results.length, 2);
+    const movie = all.body.results.find(
+      (result: { type: string }) => result.type === MediaType.MOVIE
+    );
+    assert.ok(!('editionRequests' in movie));
+
+    const books = await admin.get('/request?filter=all&mediaType=book');
+    assert.strictEqual(books.status, 200);
+    assert.strictEqual(books.body.results.length, 1);
+    assert.strictEqual(books.body.results[0].id, bookRequest.id);
+    assert.deepStrictEqual(
+      books.body.results[0].editionRequests.map(
+        (edition: { format: string; hardcoverEditionId: number }) => [
+          edition.format,
+          edition.hardcoverEditionId,
+        ]
+      ),
+      [
+        ['audiobook', 101],
+        ['ebook', 201],
+      ]
+    );
+
+    const movies = await admin.get('/request?filter=all&mediaType=movie');
+    assert.strictEqual(movies.body.results.length, 1);
+  });
+
+  it('reports the availability of each requested edition', async () => {
+    const bookRequest = await seedBookRequest(MediaRequestStatus.APPROVED);
+    await getRepository(Edition).save(
+      new Edition({
+        media: Promise.resolve(bookRequest.media),
+        hardcoverEditionId: 101,
+        format: 'audiobook',
+        status: MediaStatus.AVAILABLE,
+      })
+    );
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+
+    const res = await admin.get(`/request/${bookRequest.id}`);
+
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(
+      res.body.editionRequests.map(
+        (edition: { editionStatus?: MediaStatus }) => edition.editionStatus
+      ),
+      [MediaStatus.AVAILABLE, undefined]
+    );
+  });
+
+  it('rolls the book status up when a request is declined and deleted', async () => {
+    const pending = await seedBookRequest();
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+    const status = async () =>
+      (await getRepository(Media).findOneByOrFail({ id: pending.media.id }))
+        .status;
+
+    await admin.post(`/request/${pending.id}/approve`);
+    assert.strictEqual(await status(), MediaStatus.PROCESSING);
+
+    const res = await admin.delete(`/request/${pending.id}`);
+    assert.strictEqual(res.status, 204);
+    assert.strictEqual(await status(), MediaStatus.UNKNOWN);
   });
 });
