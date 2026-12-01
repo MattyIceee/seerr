@@ -78,6 +78,67 @@
         }
       }
     },
+    "/v1/admin/lists/{slug}/refresh": {
+      "post": {
+        "tags": [
+          "lists"
+        ],
+        "operationId": "refresh_list_now",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "List slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Refresh report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshReport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the admin API key may refresh lists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refresh is already running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/audio/resolve": {
       "get": {
         "tags": [
@@ -696,6 +757,119 @@
           },
           "404": {
             "description": "Edition not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/lists": {
+      "get": {
+        "tags": [
+          "lists"
+        ],
+        "operationId": "list_lists",
+        "responses": {
+          "200": {
+            "description": "Enabled lists ordered by slug; never-refreshed lists have a null refreshedAt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/lists/{slug}": {
+      "get": {
+        "tags": [
+          "lists"
+        ],
+        "operationId": "get_list",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "List slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hydrated list entries by rank; unresolved entries are skipped",
+            "headers": {
+              "X-Cache": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Cache result"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or disabled list",
             "content": {
               "application/json": {
                 "schema": {
@@ -1770,6 +1944,103 @@
           "isbn"
         ]
       },
+      "ListEntry": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BookSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "rank"
+            ],
+            "properties": {
+              "rank": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
+      },
+      "ListPage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ListSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "page",
+              "totalPages",
+              "totalResults",
+              "results"
+            ],
+            "properties": {
+              "page": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "results": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ListEntry"
+                }
+              },
+              "totalPages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalResults": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
+      "ListSummary": {
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "kind",
+          "formatScope",
+          "source"
+        ],
+        "properties": {
+          "attribution": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "formatScope": {
+            "type": "string",
+            "description": "`any`, `audiobook` or `ebook`."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`trending`, `bestseller`, `upcoming` or `curated`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "refreshedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
       "Lookup": {
         "type": "object",
         "required": [
@@ -1933,6 +2204,56 @@
           },
           "ready": {
             "type": "boolean"
+          }
+        }
+      },
+      "RefreshOutcome": {
+        "type": "string",
+        "enum": [
+          "success",
+          "disabled",
+          "failed",
+          "missing_source"
+        ]
+      },
+      "RefreshReport": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "added",
+          "removed",
+          "unresolved",
+          "upstreamCalls"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RefreshOutcome"
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unresolved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "upstreamCalls": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },

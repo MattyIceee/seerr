@@ -3,9 +3,8 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import type {
   ScriptoriumBookSummary,
-  ScriptoriumListEntry,
+  ScriptoriumListPage,
   ScriptoriumListSummary,
-  ScriptoriumPagedResponse,
 } from '@server/books/api/scriptorium';
 import { MediaStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
@@ -59,7 +58,7 @@ const originalForceDisabled = process.env.BOOKS_FORCE_DISABLED;
 
 let actingUser: User | undefined;
 let listsResult: ScriptoriumListSummary[];
-let listResult: ScriptoriumPagedResponse<ScriptoriumListEntry> | null;
+let listResult: ScriptoriumListPage | null;
 let listError: Error | undefined;
 let getListsCalls: number;
 let getListCalls: { slug: string; page: number }[];
@@ -72,7 +71,7 @@ const client = {
   getList: async (
     slug: string,
     page = 1
-  ): Promise<ScriptoriumPagedResponse<ScriptoriumListEntry> | null> => {
+  ): Promise<ScriptoriumListPage | null> => {
     getListCalls.push({ slug, page });
     if (listError) {
       throw listError;
@@ -132,12 +131,13 @@ beforeEach(async () => {
   });
   listsResult = structuredClone(LISTS);
   listResult = {
+    ...LISTS[1],
     page: 2,
     totalPages: 3,
     totalResults: 2,
     results: [
-      { rank: 1, book: BOOK },
-      { rank: 2, book: null },
+      { rank: 1, ...BOOK },
+      { rank: 4, ...BOOK, id: 456, title: 'Other Book' },
     ],
   };
   listError = undefined;
@@ -195,7 +195,12 @@ describe('GET /api/v1/book/lists/:slug', () => {
     assert.equal(res.body.page, 2);
     assert.equal(res.body.totalPages, 3);
     assert.equal(res.body.totalResults, 2);
-    assert.equal(res.body.results.length, 1);
+    assert.equal(res.body.attribution, 'Data provided by The New York Times');
+    assert.equal(res.body.slug, 'nyt-audio-fiction');
+    assert.equal(res.body.results.length, 2);
+    assert.equal(res.body.results[0].rank, 1);
+    assert.equal(res.body.results[1].rank, 4);
+    assert.equal(res.body.results[1].mediaInfo, undefined);
     assert.equal(res.body.results[0].id, BOOK.id);
     assert.equal(res.body.results[0].mediaType, 'book');
     assert.equal(res.body.results[0].mediaInfo.id, media.id);
@@ -203,12 +208,12 @@ describe('GET /api/v1/book/lists/:slug', () => {
     assert.equal(res.body.results[0].mediaInfo.status, MediaStatus.AVAILABLE);
   });
 
-  it('defaults to page one and omits unresolved entries', async () => {
+  it('defaults to page one', async () => {
     const res = await request(app).get('/api/v1/book/lists/hardcover-trending');
 
     assert.equal(res.status, 200);
     assert.deepEqual(getListCalls, [{ slug: 'hardcover-trending', page: 1 }]);
-    assert.equal(res.body.results.length, 1);
+    assert.equal(res.body.results.length, 2);
     assert.equal(res.body.results[0].mediaInfo, undefined);
   });
 

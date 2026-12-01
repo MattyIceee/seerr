@@ -69,10 +69,6 @@ const ENDPOINT_RESPONSES: Record<string, string> = {
  * list can only shrink as the client or contract is fixed.
  */
 const KNOWN_DRIFT: Record<string, string> = {
-  '/v1/lists: ':
-    'the client reads curated lists; the committed contract has no lists endpoints yet',
-  '/v1/lists/{}: ':
-    'the client reads curated lists; the committed contract has no lists endpoints yet',
 };
 
 const normalize = (endpoint: string): string =>

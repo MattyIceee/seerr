@@ -123,10 +123,12 @@ export interface ScriptoriumListSummary {
   attribution?: string | null;
 }
 
-export interface ScriptoriumListEntry {
-  rank: number;
-  book?: ScriptoriumBookSummary | null;
-}
+/** A list entry is a book summary with its rank beside it (not nested). */
+export type ScriptoriumListEntry = ScriptoriumBookSummary & { rank: number };
+
+export interface ScriptoriumListPage
+  extends ScriptoriumListSummary,
+    ScriptoriumPagedResponse<ScriptoriumListEntry> {}
 
 export type ScriptoriumIdentifierScheme = 'isbn' | 'asin';
 
@@ -323,8 +325,8 @@ class ScriptoriumAPI extends ExternalAPI {
   public getList = async (
     slug: string,
     page = 1
-  ): Promise<ScriptoriumPagedResponse<ScriptoriumListEntry> | null> =>
-    this.getResource<ScriptoriumPagedResponse<ScriptoriumListEntry>>(
+  ): Promise<ScriptoriumListPage | null> =>
+    this.getResource<ScriptoriumListPage>(
       `/v1/lists/${encodeURIComponent(slug)}`,
       { params: { page } }
     );

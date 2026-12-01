@@ -2801,6 +2801,29 @@ components:
     BookListResponse:
       type: object
       properties:
+        slug:
+          type: string
+          example: hardcover-trending
+        name:
+          type: string
+          example: Trending on Hardcover
+        kind:
+          type: string
+          enum: [trending, bestseller, upcoming, curated]
+        formatScope:
+          type: string
+          enum: [any, audiobook, ebook]
+        source:
+          type: string
+          example: hardcover
+        refreshedAt:
+          type: string
+          nullable: true
+        attribution:
+          type: string
+          nullable: true
+          description: Attribution text that must be shown with the list when set.
+          example: Data provided by The New York Times
         page:
           type: number
           example: 1
@@ -2812,9 +2835,23 @@ components:
           example: 40
         results:
           type: array
+          description: Books in list order. Entries scriptorium could not resolve are omitted, so ranks can have gaps.
           items:
-            $ref: '#/components/schemas/BookResult'
+            allOf:
+              - $ref: '#/components/schemas/BookResult'
+              - type: object
+                properties:
+                  rank:
+                    type: integer
+                    example: 1
+                required:
+                  - rank
       required:
+        - slug
+        - name
+        - kind
+        - formatScope
+        - source
         - page
         - totalPages
         - totalResults

@@ -1,6 +1,6 @@
 import ScriptoriumAPI, {
   type ScriptoriumBookSummary,
-  type ScriptoriumListEntry,
+  type ScriptoriumListPage,
   type ScriptoriumPagedResponse,
 } from '@server/books/api/scriptorium';
 import { MediaRequestStatus, MediaType } from '@server/constants/media';
@@ -13,6 +13,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 
 interface BookListResult extends ScriptoriumBookSummary {
+  rank: number;
   mediaType: 'book';
   mediaInfo?: Media;
 }
@@ -70,21 +71,17 @@ const getBookMedia = async (
 };
 
 const mapBookList = (
-  data: ScriptoriumPagedResponse<ScriptoriumListEntry>,
+  data: ScriptoriumListPage,
   media: Map<number, Media>
-): ScriptoriumPagedResponse<BookListResult> => ({
+): Omit<ScriptoriumListPage, 'results'> &
+  ScriptoriumPagedResponse<BookListResult> => ({
   ...data,
-  results: data.results.flatMap((entry) =>
-    entry.book
-      ? [
-          {
-            ...entry.book,
-            mediaType: 'book' as const,
-            mediaInfo: media.get(entry.book.id),
-          },
-        ]
-      : []
-  ),
+  results: data.results.map(({ rank, ...book }) => ({
+    ...book,
+    rank,
+    mediaType: 'book' as const,
+    mediaInfo: media.get(book.id),
+  })),
 });
 
 export const createBookListRoutes = (
@@ -123,10 +120,7 @@ export const createBookListRoutes = (
         return next({ status: 404, message: 'Book list not found.' });
       }
 
-      const books = data.results.flatMap((entry) =>
-        entry.book ? [entry.book] : []
-      );
-      const media = await getBookMedia(req.user, books);
+      const media = await getBookMedia(req.user, data.results);
 
       return res.status(200).json(mapBookList(data, media));
     } catch (error) {
