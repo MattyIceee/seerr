@@ -69,24 +69,6 @@ const ENDPOINT_RESPONSES: Record<string, string> = {
  * list can only shrink as the client or contract is fixed.
  */
 const KNOWN_DRIFT: Record<string, string> = {
-  'ScriptoriumSeriesSummary.position':
-    'the contract leaves a series position optional and nullable; the client declares it as a required number',
-  'ScriptoriumBookSummary.subtitle':
-    'the contract leaves subtitle optional; the client declares it required',
-  'ScriptoriumAuthor.identifiers':
-    'the client declares an identifiers map the contract does not have',
-  'ScriptoriumWhoami.name':
-    'the client declares name; the contract returns client',
-  'ScriptoriumEdition.subtitle':
-    'the client declares an edition subtitle the contract does not have',
-  'ScriptoriumBook.subtitle':
-    'the contract leaves subtitle optional; the client declares it required',
-  'ScriptoriumSearchResult(book).subtitle':
-    'the contract leaves subtitle optional; the client declares it required',
-  'ScriptoriumBook.editions.unknown':
-    'the client declares an unknown edition group the contract does not have',
-  'ScriptoriumLookup(':
-    'the client models a lookup as a found or not-found union with isbn10 and isbn13 schemes and required edition, book and source; the contract has one object with scheme isbn or asin and optional, nullable edition, book and source',
   '/v1/lists: ':
     'the client reads curated lists; the committed contract has no lists endpoints yet',
   '/v1/lists/{}: ':

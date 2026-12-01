@@ -58,11 +58,11 @@ const buildClient = () => new ScriptoriumAPI({ url: baseUrl, apiKey: API_KEY });
 
 describe('ScriptoriumAPI', () => {
   it('sends the API key in the X-Api-Key header', async () => {
-    responder = (_req, res) => jsonResponse(res, 200, { name: 'seerr' });
+    responder = (_req, res) => jsonResponse(res, 200, { client: 'seerr' });
 
     const result = await buildClient().whoami();
 
-    assert.deepEqual(result, { name: 'seerr' });
+    assert.deepEqual(result, { client: 'seerr' });
     assert.equal(requests.length, 1);
     assert.equal(requests[0].url, '/v1/whoami');
     assert.equal(requests[0].apiKey, API_KEY);
@@ -127,11 +127,25 @@ describe('ScriptoriumAPI', () => {
     assert.equal(await buildClient().getAuthor(999), null);
     assert.equal(await buildClient().getSeries(999), null);
     assert.equal(await buildClient().getList('missing'), null);
-    assert.equal(
+    assert.equal(attempts, 5);
+  });
+
+  it('returns a not-found lookup as an object with found false', async () => {
+    const body = {
+      scheme: 'asin',
+      value: 'missing',
+      found: false,
+      edition: null,
+      book: null,
+      source: null,
+    };
+    responder = (_req, res) => jsonResponse(res, 200, body);
+
+    assert.deepEqual(
       await buildClient().lookup({ scheme: 'asin', value: 'missing' }),
-      null
+      body
     );
-    assert.equal(attempts, 6);
+    assert.equal(requests.at(-1)?.url, '/v1/lookup?asin=missing');
   });
 
   it('does not retry non-retryable errors', async () => {

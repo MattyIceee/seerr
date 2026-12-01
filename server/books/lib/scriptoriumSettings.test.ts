@@ -27,7 +27,7 @@ let whoamiMock: MockFunctionContext<() => Promise<ScriptoriumWhoami>>;
 
 beforeEach(() => {
   whoamiMock = mock.method(ScriptoriumAPI.prototype, 'whoami').mock;
-  whoamiMock.mockImplementation(async () => ({ name: 'seerr' }));
+  whoamiMock.mockImplementation(async () => ({ client: 'seerr' }));
 });
 
 afterEach(() => mock.restoreAll());
@@ -65,7 +65,7 @@ describe('scriptorium settings helpers', () => {
   it('returns the client identity on a successful test', async () => {
     assert.deepEqual(await testScriptorium(stored), {
       ok: true,
-      client: { name: 'seerr' },
+      client: { client: 'seerr' },
     });
     assert.equal(whoamiMock.callCount(), 1);
   });

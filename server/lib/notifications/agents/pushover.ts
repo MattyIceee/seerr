@@ -16,6 +16,7 @@ import {
 } from '..';
 import type { NotificationAgent, NotificationPayload } from './agent';
 import { BaseAgent } from './agent';
+import { getMediaPath } from './mediaPath';
 
 interface PushoverImagePayload {
   attachment_base64: string;
@@ -163,7 +164,7 @@ class PushoverAgent
       ? payload.issue
         ? `${applicationUrl}/issues/${payload.issue.id}`
         : payload.media
-          ? `${applicationUrl}/${payload.media.mediaType}/${payload.media.tmdbId}`
+          ? `${applicationUrl}${getMediaPath(payload.media)}`
           : undefined
       : undefined;
     const url_title = url

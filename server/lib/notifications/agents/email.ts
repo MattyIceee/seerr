@@ -15,6 +15,7 @@ import validator from 'validator';
 import { Notification, shouldSendAdminNotification } from '..';
 import type { NotificationAgent, NotificationPayload } from './agent';
 import { BaseAgent } from './agent';
+import { getMediaPath } from './mediaPath';
 
 const PUBLIC_LOGO_URL =
   'https://raw.githubusercontent.com/seerr-team/seerr/refs/heads/develop/public/logo_full.svg';
@@ -202,9 +203,10 @@ class EmailAgent
           imageUrl: embedPoster ? payload.image : undefined,
           timestamp: new Date().toTimeString(),
           requestedBy: payload.request.requestedBy.displayName,
-          actionUrl: applicationUrl
-            ? `${applicationUrl}/${payload.media?.mediaType}/${payload.media?.tmdbId}`
-            : undefined,
+          actionUrl:
+            applicationUrl && payload.media
+              ? `${applicationUrl}${getMediaPath(payload.media)}`
+              : undefined,
           applicationUrl,
           applicationTitle,
           logoUrl,

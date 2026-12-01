@@ -23,7 +23,7 @@ import { saveBooksSettings } from './booksSettingsClient';
 type BooksSettingsResponse = BooksSettings & { forceDisabled: boolean };
 type BooksSettingsFormValues = BooksSettings & { bulkGrant: boolean };
 type ScriptoriumTestResult =
-  | { ok: true; client?: { name?: string } }
+  | { ok: true; client?: { client?: string } }
   | { ok: false; error?: string };
 
 const messages = defineMessages('components.Books.Settings', {
@@ -330,9 +330,9 @@ const SettingsBooks = () => {
                       <Alert
                         type="info"
                         title={
-                          testResult.client?.name
+                          testResult.client?.client
                             ? intl.formatMessage(messages.testSuccessNamed, {
-                                clientName: testResult.client.name,
+                                clientName: testResult.client.client,
                               })
                             : intl.formatMessage(messages.testSuccess)
                         }

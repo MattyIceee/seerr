@@ -8,6 +8,7 @@ import axios from 'axios';
 import { Notification, hasNotificationType } from '..';
 import type { NotificationAgent, NotificationPayload } from './agent';
 import { BaseAgent } from './agent';
+import { getMediaPath } from './mediaPath';
 
 interface EmbedField {
   type: 'plain_text' | 'mrkdwn';
@@ -188,7 +189,7 @@ class SlackAgent
       ? payload.issue
         ? `${applicationUrl}/issues/${payload.issue.id}`
         : payload.media
-          ? `${applicationUrl}/${payload.media.mediaType}/${payload.media.tmdbId}`
+          ? `${applicationUrl}${getMediaPath(payload.media)}`
           : undefined
       : undefined;
 
