@@ -15,6 +15,7 @@ const current: BooksSettings = {
   nabus: [],
   kavita: { url: '', apiKey: '', libraryIds: [] },
   plexAudiobookLibraryIds: [],
+  jellyfinAudiobookLibraryIds: [],
   defaultQuota: { quotaLimit: 5, quotaDays: 30 },
   defaultPermissionsExt: 3,
   bulkGrantDone: false,

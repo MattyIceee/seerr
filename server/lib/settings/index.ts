@@ -126,6 +126,7 @@ export interface BooksSettings {
   nabus: NabusSettings[];
   kavita: { url: string; apiKey: string; libraryIds: number[] };
   plexAudiobookLibraryIds: string[];
+  jellyfinAudiobookLibraryIds: string[];
   defaultQuota: { quotaLimit?: number; quotaDays?: number };
   defaultPermissionsExt: number;
   bulkGrantDone: boolean;
@@ -403,6 +404,8 @@ export type JobId =
   | 'download-sync-reset'
   | 'jellyfin-recently-added-scan'
   | 'jellyfin-full-scan'
+  | 'jellyfin-audiobooks-recently-added'
+  | 'jellyfin-audiobooks-full-scan'
   | 'image-cache-cleanup'
   | 'availability-sync'
   | 'process-blocklisted-tags';
@@ -503,6 +506,7 @@ class Settings {
         nabus: [],
         kavita: { url: '', apiKey: '', libraryIds: [] },
         plexAudiobookLibraryIds: [],
+        jellyfinAudiobookLibraryIds: [],
         defaultQuota: {},
         defaultPermissionsExt: 0,
         bulkGrantDone: false,
@@ -662,6 +666,12 @@ class Settings {
           schedule: '0 */5 * * * *',
         },
         'jellyfin-full-scan': {
+          schedule: '0 0 3 * * *',
+        },
+        'jellyfin-audiobooks-recently-added': {
+          schedule: '0 */5 * * * *',
+        },
+        'jellyfin-audiobooks-full-scan': {
           schedule: '0 0 3 * * *',
         },
         'image-cache-cleanup': {

@@ -73,7 +73,7 @@ interface JellyfinMediaFolder {
 }
 
 export interface JellyfinLibrary {
-  type: 'show' | 'movie';
+  type: 'show' | 'movie' | 'artist';
   key: string;
   title: string;
   agent: string;
@@ -83,7 +83,14 @@ export interface JellyfinLibraryItem {
   Name: string;
   Id: string;
   HasSubtitles: boolean;
-  Type: 'Movie' | 'Episode' | 'Season' | 'Series';
+  Type:
+    | 'Movie'
+    | 'Episode'
+    | 'Season'
+    | 'Series'
+    | 'MusicAlbum'
+    | 'MusicArtist'
+    | 'Audio';
   LocationType: 'FileSystem' | 'Offline' | 'Remote' | 'Virtual';
   SeriesName?: string;
   SeriesId?: string;
@@ -128,6 +135,7 @@ export interface JellyfinLibraryItemExtended extends JellyfinLibraryItem {
   Height?: number;
   IsHD?: boolean;
   DateCreated?: string;
+  Path?: string;
 }
 
 type EpisodeReturn<T> = T extends { includeMediaInfo: true }
@@ -388,11 +396,13 @@ class JellyfinAPI extends ExternalAPI {
     }
   }
 
-  public async getLibraries(): Promise<JellyfinLibrary[]> {
+  public async getLibraries(opts?: {
+    includeMusic?: boolean;
+  }): Promise<JellyfinLibrary[]> {
     try {
       const mediaFolderResponse = await this.get<any>(`/Library/MediaFolders`);
 
-      return this.mapLibraries(mediaFolderResponse.Items);
+      return this.mapLibraries(mediaFolderResponse.Items, opts);
     } catch {
       // fallback to user views to get libraries
       // this only and maybe/depending on factors affects LDAP users
@@ -401,7 +411,7 @@ class JellyfinAPI extends ExternalAPI {
           `/Users/${this.userId ?? 'Me'}/Views`
         );
 
-        return this.mapLibraries(mediaFolderResponse.Items);
+        return this.mapLibraries(mediaFolderResponse.Items, opts);
       } catch (e) {
         logger.error(
           `Something went wrong while getting libraries from the Jellyfin server: ${e.message}`,
@@ -420,9 +430,12 @@ class JellyfinAPI extends ExternalAPI {
     }
   }
 
-  private mapLibraries(mediaFolders: JellyfinMediaFolder[]): JellyfinLibrary[] {
+  private mapLibraries(
+    mediaFolders: JellyfinMediaFolder[],
+    opts: { includeMusic?: boolean } = {}
+  ): JellyfinLibrary[] {
     const excludedTypes = [
-      'music',
+      ...(opts.includeMusic ? [] : ['music']),
       'books',
       'musicvideos',
       'homevideos',
@@ -440,7 +453,12 @@ class JellyfinAPI extends ExternalAPI {
         return <JellyfinLibrary>{
           key: Item.Id,
           title: Item.Name,
-          type: Item.CollectionType === 'movies' ? 'movie' : 'show',
+          type:
+            Item.CollectionType === 'movies'
+              ? 'movie'
+              : Item.CollectionType === 'music'
+                ? 'artist'
+                : 'show',
           agent: 'jellyfin',
         };
       });
@@ -488,6 +506,59 @@ class JellyfinAPI extends ExternalAPI {
       logger.error(
         `Something went wrong while getting library content from the Jellyfin server: ${e.message}`,
         { label: 'Jellyfin API', error: e.response?.status }
+      );
+
+      if (!e.response) {
+        throw new ApiError(502, ApiErrorCode.ConnectionError);
+      }
+
+      throw new ApiError(e.response.status, ApiErrorCode.InvalidAuthToken);
+    }
+  }
+
+  public async getMusicAlbums(
+    parentId: string
+  ): Promise<JellyfinLibraryItem[]> {
+    try {
+      const libraryItemsResponse = await this.get<JellyfinItemsReponse>(
+        `/Items?SortBy=SortName&SortOrder=Ascending&IncludeItemTypes=MusicAlbum&Recursive=true&StartIndex=0&ParentId=${parentId}&collapseBoxSetItems=false`
+      );
+
+      return libraryItemsResponse.Items.filter(
+        (item) => item.LocationType !== 'Virtual'
+      );
+    } catch (e) {
+      logger.error(
+        `Something went wrong while getting music albums from the Jellyfin server: ${e.message}`,
+        { label: 'Jellyfin API', error: e?.response?.status }
+      );
+
+      if (!e.response) {
+        throw new ApiError(502, ApiErrorCode.ConnectionError);
+      }
+
+      throw new ApiError(e.response.status, ApiErrorCode.InvalidAuthToken);
+    }
+  }
+
+  public async getAlbumTracks(albumId: string): Promise<JellyfinLibraryItem[]> {
+    try {
+      const itemResponse = await this.get<JellyfinItemsReponse>(`/Items`, {
+        params: {
+          ParentId: albumId,
+          IncludeItemTypes: 'Audio',
+          Recursive: true,
+          SortBy: 'IndexNumber',
+        },
+      });
+
+      return itemResponse.Items.filter(
+        (item) => item.LocationType !== 'Virtual'
+      );
+    } catch (e) {
+      logger.error(
+        `Something went wrong while getting album tracks from the Jellyfin server: ${e.message}`,
+        { label: 'Jellyfin API', error: e?.response?.status }
       );
 
       if (!e.response) {

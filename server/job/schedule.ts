@@ -14,6 +14,10 @@ import {
   plexAudiobooksRecentScanner,
 } from '@server/books/scanners/plexAudiobooks';
 import {
+  jellyfinAudiobooksFullScanner,
+  jellyfinAudiobooksRecentScanner,
+} from '@server/books/scanners/jellyfinAudiobooks';
+import {
   kavitaFullScanner,
   kavitaRecentScanner,
 } from '@server/books/scanners/kavita';
@@ -244,6 +248,52 @@ export const startJobs = (): void => {
       running: () => jellyfinFullScanner.status().running,
       cancelFn: () => jellyfinFullScanner.cancel(),
     });
+
+    if (getSettings().books.enabled) {
+      scheduledJobs.push({
+        id: 'jellyfin-audiobooks-recently-added',
+        name: 'Jellyfin Audiobooks Recently Added Scan',
+        type: 'process',
+        interval: 'minutes',
+        cronSchedule: jobs['jellyfin-audiobooks-recently-added'].schedule,
+        job: schedule.scheduleJob(
+          jobs['jellyfin-audiobooks-recently-added'].schedule,
+          () => {
+            logger.info(
+              'Starting scheduled job: Jellyfin Audiobooks Recently Added Scan',
+              {
+                label: 'Jobs',
+              }
+            );
+            jellyfinAudiobooksRecentScanner.run();
+          }
+        ),
+        running: () => jellyfinAudiobooksRecentScanner.status().running,
+        cancelFn: () => jellyfinAudiobooksRecentScanner.cancel(),
+      });
+
+      scheduledJobs.push({
+        id: 'jellyfin-audiobooks-full-scan',
+        name: 'Jellyfin Audiobooks Full Library Scan',
+        type: 'process',
+        interval: 'hours',
+        cronSchedule: jobs['jellyfin-audiobooks-full-scan'].schedule,
+        job: schedule.scheduleJob(
+          jobs['jellyfin-audiobooks-full-scan'].schedule,
+          () => {
+            logger.info(
+              'Starting scheduled job: Jellyfin Audiobooks Full Library Scan',
+              {
+                label: 'Jobs',
+              }
+            );
+            jellyfinAudiobooksFullScanner.run();
+          }
+        ),
+        running: () => jellyfinAudiobooksFullScanner.status().running,
+        cancelFn: () => jellyfinAudiobooksFullScanner.cancel(),
+      });
+    }
   }
 
   // Run full radarr scan every 24 hours

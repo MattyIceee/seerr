@@ -488,8 +488,9 @@ class JellyfinScanner
 
       this.jfClient.setUserId(admin.jellyfinUserId ?? '');
 
+      // Music libraries are for the books audiobook scanner only, never the movie/TV scan.
       this.libraries = settings.jellyfin.libraries.filter(
-        (library) => library.enabled
+        (library) => library.enabled && library.type !== 'artist'
       );
 
       await animeList.sync();

@@ -43,6 +43,7 @@ const storedBooks: BooksSettings = {
   ],
   kavita: { url: '', apiKey: 'kavita-test-key', libraryIds: [1] },
   plexAudiobookLibraryIds: ['1'],
+  jellyfinAudiobookLibraryIds: ['jf-1'],
   defaultQuota: { quotaLimit: 5, quotaDays: 30 },
   defaultPermissionsExt: 3,
   bulkGrantDone: false,

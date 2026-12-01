@@ -53,6 +53,7 @@ const booksSettingsSchema = z.object({
   nabus: z.array(nabusSettingsSchema),
   kavita: kavitaSettingsSchema,
   plexAudiobookLibraryIds: z.array(z.string()),
+  jellyfinAudiobookLibraryIds: z.array(z.string()),
   defaultQuota: z.object({
     quotaLimit: z.number().optional(),
     quotaDays: z.number().optional(),

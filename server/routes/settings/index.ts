@@ -413,7 +413,7 @@ settingsRoutes.post('/jellyfin/library/sync', async (_req, res, next) => {
   let libraries: JellyfinLibrary[];
 
   try {
-    libraries = await jellyfinClient.getLibraries();
+    libraries = await jellyfinClient.getLibraries({ includeMusic: true });
 
     if (libraries.length === 0) {
       // Check if no libraries are found due to the fallback to user views
@@ -452,6 +452,12 @@ settingsRoutes.post('/jellyfin/library/sync', async (_req, res, next) => {
   });
 
   settings.jellyfin.libraries = newLibraries;
+  settings.books.jellyfinAudiobookLibraryIds =
+    settings.books.jellyfinAudiobookLibraryIds.filter((id) =>
+      newLibraries.some(
+        (library) => library.id === id && library.type === 'artist'
+      )
+    );
   await settings.save();
 
   return res.status(200).json(settings.jellyfin.libraries);

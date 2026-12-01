@@ -80,6 +80,12 @@ const messages = defineMessages('components.Books.Settings', {
   plexAudiobookLibrariesEmpty:
     'No Plex music libraries were found. Sync Plex libraries in Plex settings first.',
   plexAudiobookLibrariesLoadFailed: 'Unable to load Plex libraries.',
+  jellyfinAudiobookLibraries: 'Jellyfin audiobook libraries',
+  jellyfinAudiobookLibrariesDescription:
+    'Select the Jellyfin music libraries that contain audiobooks. Seerr will scan these libraries for album folders containing [hc-<editionId>].',
+  jellyfinAudiobookLibrariesEmpty:
+    'No Jellyfin music libraries were found. Sync Jellyfin libraries in Jellyfin settings first.',
+  jellyfinAudiobookLibrariesLoadFailed: 'Unable to load Jellyfin libraries.',
   defaultBookQuota: 'Default book quota',
   defaultBookQuotaDescription:
     'Set the default request limit and time period for new users.',
@@ -120,9 +126,17 @@ const SettingsBooks = () => {
   const { data: plexLibraries, error: plexLibrariesError } = useSWR<Library[]>(
     data?.enabled ? '/api/v1/settings/plex/library' : null
   );
+  const { data: jellyfinLibraries, error: jellyfinLibrariesError } = useSWR<
+    Library[]
+  >(data?.enabled ? '/api/v1/settings/jellyfin/library' : null);
   const plexMusicLibraries = useMemo(
     () => plexLibraries?.filter((library) => library.type === 'artist') ?? [],
     [plexLibraries]
+  );
+  const jellyfinMusicLibraries = useMemo(
+    () =>
+      jellyfinLibraries?.filter((library) => library.type === 'artist') ?? [],
+    [jellyfinLibraries]
   );
 
   const testConnection = async (scriptorium: BooksSettings['scriptorium']) => {
@@ -238,6 +252,7 @@ const SettingsBooks = () => {
           nabus: data.nabus,
           kavita: data.kavita,
           plexAudiobookLibraryIds: data.plexAudiobookLibraryIds,
+          jellyfinAudiobookLibraryIds: data.jellyfinAudiobookLibraryIds,
           defaultQuota: data.defaultQuota,
           defaultPermissionsExt: data.defaultPermissionsExt,
           bulkGrantDone: data.bulkGrantDone,
@@ -630,6 +645,56 @@ const SettingsBooks = () => {
                             const selected = values.plexAudiobookLibraryIds;
                             setFieldValue(
                               'plexAudiobookLibraryIds',
+                              selected.includes(library.id)
+                                ? selected.filter((id) => id !== library.id)
+                                : [...selected, library.id]
+                            );
+                          }}
+                        />
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="form-group">
+                  <h3 className="heading">
+                    {intl.formatMessage(messages.jellyfinAudiobookLibraries)}
+                  </h3>
+                  <p className="description">
+                    {intl.formatMessage(
+                      messages.jellyfinAudiobookLibrariesDescription
+                    )}
+                  </p>
+                  {jellyfinLibrariesError ? (
+                    <Alert
+                      type="error"
+                      title={intl.formatMessage(
+                        messages.jellyfinAudiobookLibrariesLoadFailed
+                      )}
+                    />
+                  ) : !jellyfinLibraries ? (
+                    <LoadingSpinner />
+                  ) : jellyfinMusicLibraries.length === 0 ? (
+                    <Alert
+                      type="info"
+                      title={intl.formatMessage(
+                        messages.jellyfinAudiobookLibrariesEmpty
+                      )}
+                    />
+                  ) : (
+                    <ul className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
+                      {jellyfinMusicLibraries.map((library) => (
+                        <LibraryItem
+                          key={`jellyfin-audiobook-library-${library.id}`}
+                          name={library.name}
+                          isEnabled={values.jellyfinAudiobookLibraryIds.includes(
+                            library.id
+                          )}
+                          onToggle={() => {
+                            const selected =
+                              values.jellyfinAudiobookLibraryIds;
+                            setFieldValue(
+                              'jellyfinAudiobookLibraryIds',
                               selected.includes(library.id)
                                 ? selected.filter((id) => id !== library.id)
                                 : [...selected, library.id]

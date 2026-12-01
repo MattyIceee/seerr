@@ -51,6 +51,7 @@ describe('books settings defaults', () => {
       nabus: [],
       kavita: { url: '', apiKey: '', libraryIds: [] },
       plexAudiobookLibraryIds: [],
+      jellyfinAudiobookLibraryIds: [],
       defaultQuota: {},
       defaultPermissionsExt: 0,
       bulkGrantDone: false,

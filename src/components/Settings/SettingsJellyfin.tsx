@@ -156,7 +156,7 @@ const SettingsJellyfin: React.FC<SettingsJellyfinProps> = ({
 
   const activeLibraries =
     data?.libraries
-      .filter((library) => library.enabled)
+      .filter((library) => library.enabled && library.type !== 'artist')
       .map((library) => library.id) ?? [];
 
   const syncLibraries = async () => {
@@ -288,14 +288,16 @@ const SettingsJellyfin: React.FC<SettingsJellyfinProps> = ({
             : intl.formatMessage(messages.syncJellyfin)}
         </Button>
         <ul className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
-          {data?.libraries.map((library) => (
-            <LibraryItem
-              name={library.name}
-              isEnabled={library.enabled}
-              key={`setting-library-${library.id}`}
-              onToggle={() => toggleLibrary(library.id)}
-            />
-          ))}
+          {data?.libraries
+            .filter((library) => library.type !== 'artist')
+            .map((library) => (
+              <LibraryItem
+                name={library.name}
+                isEnabled={library.enabled}
+                key={`setting-library-${library.id}`}
+                onToggle={() => toggleLibrary(library.id)}
+              />
+            ))}
         </ul>
       </div>
       <div className="mb-6 mt-10">
