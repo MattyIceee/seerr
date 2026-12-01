@@ -66,6 +66,15 @@ jobs:
           CI: true
         run: pnpm test
 
+      - name: Contract tests (scriptorium, nabus, route coverage)
+        env:
+          CI: true
+        run: >-
+          pnpm test
+          server/books/contracts/scriptorium.contract.test.ts
+          server/books/contracts/nabus.contract.test.ts
+          server/books/contracts/routes.contract.test.ts
+
   migrations:
     name: Postgres and SQLite migrations
     runs-on: ubuntu-latest
