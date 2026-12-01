@@ -9,6 +9,7 @@ import axios from 'axios';
 import { Notification, hasNotificationType } from '..';
 import type { NotificationAgent, NotificationPayload } from './agent';
 import { BaseAgent } from './agent';
+import { getMediaPath } from './mediaPath';
 
 class NtfyAgent
   extends BaseAgent<NotificationAgentNtfy>
@@ -96,7 +97,7 @@ class NtfyAgent
 
     let click;
     if (applicationUrl && payload.media) {
-      click = `${applicationUrl}/${payload.media.mediaType}/${payload.media.tmdbId}`;
+      click = `${applicationUrl}${getMediaPath(payload.media)}`;
     }
 
     const ntfyPayload: Record<string, unknown> = {
