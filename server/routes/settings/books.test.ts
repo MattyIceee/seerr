@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 
 import ScriptoriumAPI from '@server/books/api/scriptorium';
+import * as schedule from '@server/job/schedule';
 import type { User } from '@server/entity/User';
 import { Permission } from '@server/lib/permissions';
 import type { BooksSettings } from '@server/lib/settings';
@@ -17,6 +18,8 @@ const originalForceDisabled = process.env.BOOKS_FORCE_DISABLED;
 const saveMock = mock.method(settings, 'save').mock;
 saveMock.mockImplementation(async () => undefined);
 const whoamiMock = mock.method(ScriptoriumAPI.prototype, 'whoami').mock;
+const startJobsMock = mock.method(schedule, 'startJobs').mock;
+startJobsMock.mockImplementation(() => undefined);
 
 const storedBooks: BooksSettings = {
   enabled: false,
@@ -87,6 +90,8 @@ beforeEach(() => {
   saveMock.resetCalls();
   whoamiMock.resetCalls();
   whoamiMock.mockImplementation(async () => ({ client: 'seerr' }));
+  startJobsMock.resetCalls();
+  startJobsMock.mockImplementation(() => undefined);
   setForceDisabled(undefined);
 });
 

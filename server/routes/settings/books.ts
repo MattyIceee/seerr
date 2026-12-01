@@ -5,6 +5,7 @@ import {
 } from '@server/books/lib/scriptoriumSettings';
 import { booksForceDisabled } from '@server/books/lib/switch';
 import nabusSettingsRoutes from '@server/books/routes/nabusSettings';
+import { startJobs } from '@server/job/schedule';
 import { Permission } from '@server/lib/permissions';
 import type { BooksSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
@@ -173,9 +174,14 @@ booksSettingsRoutes.post(
       }
     }
 
+    const wasEnabled = currentBooks.enabled;
     settings.books = updatedBooks;
     settings.books.defaultQuota = updatedBooks.defaultQuota;
     await settings.save();
+
+    if (wasEnabled !== updatedBooks.enabled) {
+      startJobs();
+    }
 
     return res.status(200).json(booksSettingsResponse(settings.books));
   }

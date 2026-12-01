@@ -1,0 +1,388 @@
+import ScriptoriumAPI from '@server/books/api/scriptorium';
+import type { PlexLibraryItem } from '@server/api/plexapi';
+import PlexAPI from '@server/api/plexapi';
+import { booksEnabled } from '@server/books/lib/switch';
+import { refreshBookStatus } from '@server/books/lib/status';
+import { MediaStatus, MediaType } from '@server/constants/media';
+import { getRepository } from '@server/datasource';
+import Media from '@server/entity/Media';
+import { User } from '@server/entity/User';
+import Edition from '@server/entity/books/Edition';
+import type { Library } from '@server/lib/settings';
+import { getSettings } from '@server/lib/settings';
+import logger from '@server/logger';
+import { randomUUID } from 'crypto';
+
+const BUNDLE_SIZE = 50;
+const UPDATE_RATE = 4000;
+
+export type PlexAudiobookScanStatus = {
+  running: boolean;
+  progress: number;
+  total: number;
+  currentLibrary: Library;
+  libraries: Library[];
+  matched: number;
+  unrecognized: number;
+};
+
+export const parsePlexAudiobookEditionId = (
+  filePath: string
+): number | undefined => {
+  const normalized = filePath.replace(/\\/g, '/');
+  const segments = normalized.split('/').filter(Boolean);
+  const albumFolder = segments.at(-2);
+
+  if (!albumFolder) {
+    return undefined;
+  }
+
+  const match = albumFolder.match(/\[hc-(\d+)\]/i);
+  if (!match) {
+    return undefined;
+  }
+
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : undefined;
+};
+
+export const getAlbumFilePath = (
+  album: PlexLibraryItem,
+  tracks: PlexLibraryItem[]
+): string | undefined => {
+  const directPath = album.Media?.[0]?.Part?.[0]?.file;
+  if (directPath) {
+    return directPath;
+  }
+
+  for (const track of tracks) {
+    const file = track.Media?.[0]?.Part?.[0]?.file;
+    if (file) {
+      return file;
+    }
+  }
+
+  return undefined;
+};
+
+class PlexAudiobooksScanner {
+  private running = false;
+  private sessionId: string | undefined;
+  private progress = 0;
+  private total = 0;
+  private matched = 0;
+  private unrecognized = 0;
+  private libraries: Library[] = [];
+  private currentLibrary: Library = {
+    id: '',
+    name: '',
+    enabled: false,
+    type: 'artist',
+  };
+
+  constructor(
+    private readonly isRecentOnly = false,
+    private readonly scannerName = isRecentOnly
+      ? 'Plex Audiobooks Recently Added Scan'
+      : 'Plex Audiobooks Full Library Scan'
+  ) {}
+
+  public status(): PlexAudiobookScanStatus {
+    return {
+      running: this.running,
+      progress: this.progress,
+      total: this.total,
+      currentLibrary: this.currentLibrary,
+      libraries: this.libraries,
+      matched: this.matched,
+      unrecognized: this.unrecognized,
+    };
+  }
+
+  public cancel(): void {
+    this.running = false;
+  }
+
+  public async run(): Promise<void> {
+    if (this.running) {
+      logger.info(`${this.scannerName} is already running`, {
+        label: 'Plex Audiobooks Scanner',
+      });
+      return;
+    }
+
+    if (!booksEnabled()) {
+      logger.debug(`${this.scannerName} skipped because books are disabled`, {
+        label: 'Plex Audiobooks Scanner',
+      });
+      return;
+    }
+
+    const settings = getSettings();
+    const selectedIds = new Set(settings.books.plexAudiobookLibraryIds);
+    this.libraries = settings.plex.libraries.filter(
+      (library) => library.type === 'artist' && selectedIds.has(library.id)
+    );
+
+    if (this.libraries.length === 0) {
+      logger.debug('No Plex audiobook libraries selected', {
+        label: 'Plex Audiobooks Scanner',
+      });
+      return;
+    }
+
+    const admin = await getRepository(User).findOne({
+      select: { id: true, plexToken: true },
+      where: { id: 1 },
+    });
+
+    if (!admin?.plexToken) {
+      logger.warn('No admin Plex token configured. Skipping audiobook scan.', {
+        label: 'Plex Audiobooks Scanner',
+      });
+      return;
+    }
+
+    this.running = true;
+    this.sessionId = randomUUID();
+    this.progress = 0;
+    this.total = 0;
+    this.matched = 0;
+    this.unrecognized = 0;
+    const sessionId = this.sessionId;
+    const plexClient = new PlexAPI({ plexToken: admin.plexToken });
+    const scriptorium = new ScriptoriumAPI(settings.books.scriptorium);
+
+    try {
+      for (const library of this.libraries) {
+        if (!this.shouldContinue(sessionId)) {
+          break;
+        }
+
+        this.currentLibrary = library;
+        if (this.isRecentOnly) {
+          await this.scanRecentlyAdded(
+            library,
+            plexClient,
+            scriptorium,
+            sessionId
+          );
+        } else {
+          await this.scanFull(library, plexClient, scriptorium, sessionId);
+        }
+
+        const newLibraries = getSettings().plex.libraries.map((lib) =>
+          lib.id === library.id ? { ...lib, lastScan: Date.now() } : lib
+        );
+        getSettings().plex.libraries = newLibraries;
+        await getSettings().save();
+      }
+      logger.info(`${this.scannerName} complete`, {
+        label: 'Plex Audiobooks Scanner',
+        matched: this.matched,
+        unrecognized: this.unrecognized,
+      });
+    } catch (e) {
+      logger.error(`${this.scannerName} failed`, {
+        label: 'Plex Audiobooks Scanner',
+        errorMessage: e.message,
+      });
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private shouldContinue(sessionId: string): boolean {
+    return this.running && this.sessionId === sessionId && booksEnabled();
+  }
+
+  private async scanRecentlyAdded(
+    library: Library,
+    plexClient: PlexAPI,
+    scriptorium: ScriptoriumAPI,
+    sessionId: string
+  ): Promise<void> {
+    const response = await plexClient.getRecentlyAdded(
+      library.id,
+      {
+        addedAt: library.lastScan
+          ? library.lastScan - 1000 * 60 * 10
+          : Date.now() - 1000 * 60 * 60,
+      },
+      'artist'
+    );
+
+    const albums = response.filter((item) => item.type === 'album');
+    this.total = albums.length;
+    this.progress = 0;
+
+    for (const album of albums) {
+      if (!this.shouldContinue(sessionId)) {
+        return;
+      }
+      await this.processAlbum(album, plexClient, scriptorium);
+      this.progress += 1;
+      await this.sleep();
+    }
+  }
+
+  private async scanFull(
+    library: Library,
+    plexClient: PlexAPI,
+    scriptorium: ScriptoriumAPI,
+    sessionId: string
+  ): Promise<void> {
+    let offset = 0;
+    this.progress = 0;
+    this.total = 0;
+
+    while (this.shouldContinue(sessionId)) {
+      const response = await plexClient.getLibraryContents(library.id, {
+        offset,
+        size: BUNDLE_SIZE,
+      });
+      this.total = response.totalSize;
+      const albums = response.items.filter((item) => item.type === 'album');
+
+      if (response.items.length === 0) {
+        return;
+      }
+
+      for (const album of albums) {
+        if (!this.shouldContinue(sessionId)) {
+          return;
+        }
+        await this.processAlbum(album, plexClient, scriptorium);
+        this.progress = Math.min(this.total, this.progress + 1);
+        await this.sleep();
+      }
+
+      offset += response.items.length;
+      if (response.items.length < BUNDLE_SIZE) {
+        return;
+      }
+    }
+  }
+
+  private async processAlbum(
+    album: PlexLibraryItem,
+    plexClient: PlexAPI,
+    scriptorium: ScriptoriumAPI
+  ): Promise<void> {
+    try {
+      const tracks = await plexClient.getChildrenMetadata(album.ratingKey);
+      const filePath = getAlbumFilePath(album, tracks);
+      if (!filePath) {
+        this.unrecognized += 1;
+        logger.debug('Skipping Plex audiobook album without track file path', {
+          label: 'Plex Audiobooks Scanner',
+          album: album.title,
+          ratingKey: album.ratingKey,
+        });
+        return;
+      }
+
+      const editionId = parsePlexAudiobookEditionId(filePath);
+      if (!editionId) {
+        this.unrecognized += 1;
+        return;
+      }
+
+      await this.markEditionAvailable(album, editionId, scriptorium);
+    } catch (e) {
+      logger.error('Failed to process Plex audiobook album', {
+        label: 'Plex Audiobooks Scanner',
+        album: album.title,
+        ratingKey: album.ratingKey,
+        errorMessage: e.message,
+      });
+    }
+  }
+
+  private async markEditionAvailable(
+    album: PlexLibraryItem,
+    hardcoverEditionId: number,
+    scriptorium: ScriptoriumAPI
+  ): Promise<void> {
+    const mediaRepository = getRepository(Media);
+    const editionRepository = getRepository(Edition);
+
+    let edition = await editionRepository.findOne({
+      where: { hardcoverEditionId },
+      relations: { media: true },
+    });
+
+    let media = edition ? await edition.media : null;
+
+    if (!media) {
+      const scriptoriumEdition =
+        await scriptorium.getEdition(hardcoverEditionId);
+      if (
+        !scriptoriumEdition ||
+        scriptoriumEdition.format !== 'audiobook' ||
+        !scriptoriumEdition.bookId
+      ) {
+        this.unrecognized += 1;
+        logger.debug('Skipping unrecognized Plex audiobook edition token', {
+          label: 'Plex Audiobooks Scanner',
+          hardcoverEditionId,
+          album: album.title,
+        });
+        return;
+      }
+
+      media = await mediaRepository.findOne({
+        where: {
+          hardcoverId: scriptoriumEdition.bookId,
+          mediaType: MediaType.BOOK,
+        },
+      });
+
+      if (!media) {
+        media = new Media({
+          hardcoverId: scriptoriumEdition.bookId,
+          mediaType: MediaType.BOOK,
+          status: MediaStatus.UNKNOWN,
+        });
+        await mediaRepository.save(media);
+      }
+    }
+
+    if (!edition) {
+      edition = new Edition({
+        media: Promise.resolve(media),
+        hardcoverEditionId,
+        format: 'audiobook',
+        status: MediaStatus.AVAILABLE,
+        ratingKey: album.ratingKey,
+      });
+      await editionRepository.save(edition);
+      this.matched += 1;
+    } else {
+      let changed = false;
+      if (edition.status !== MediaStatus.AVAILABLE) {
+        edition.status = MediaStatus.AVAILABLE;
+        changed = true;
+      }
+      if (edition.ratingKey !== album.ratingKey) {
+        edition.ratingKey = album.ratingKey;
+        changed = true;
+      }
+      if (changed) {
+        await editionRepository.save(edition);
+      }
+      this.matched += 1;
+    }
+
+    await refreshBookStatus(media.id);
+  }
+
+  private async sleep(): Promise<void> {
+    await new Promise<void>((resolve) => setTimeout(resolve, UPDATE_RATE));
+  }
+}
+
+export const plexAudiobooksFullScanner = new PlexAudiobooksScanner(false);
+export const plexAudiobooksRecentScanner = new PlexAudiobooksScanner(true);
+
+export default PlexAudiobooksScanner;

@@ -19,7 +19,7 @@ export interface Library {
   id: string;
   name: string;
   enabled: boolean;
-  type: 'show' | 'movie';
+  type: 'show' | 'movie' | 'artist';
   lastScan?: number;
 }
 
@@ -391,6 +391,8 @@ interface JobSettings {
 export type JobId =
   | 'plex-recently-added-scan'
   | 'plex-full-scan'
+  | 'plex-audiobooks-recently-added'
+  | 'plex-audiobooks-full-scan'
   | 'plex-watchlist-sync'
   | 'plex-refresh-token'
   | 'radarr-scan'
@@ -619,6 +621,12 @@ class Settings {
           schedule: '0 */5 * * * *',
         },
         'plex-full-scan': {
+          schedule: '0 0 3 * * *',
+        },
+        'plex-audiobooks-recently-added': {
+          schedule: '0 */5 * * * *',
+        },
+        'plex-audiobooks-full-scan': {
           schedule: '0 0 3 * * *',
         },
         'plex-watchlist-sync': {

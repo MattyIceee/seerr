@@ -82,7 +82,7 @@ class PlexScanner
       this.plexClient = new PlexAPI({ plexToken: admin.plexToken });
 
       this.libraries = settings.plex.libraries.filter(
-        (library) => library.enabled
+        (library) => library.enabled && library.type !== 'artist'
       );
 
       const hasHama = await this.hasHamaAgent();

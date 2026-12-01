@@ -9,6 +9,10 @@ import {
   jellyfinRecentScanner,
 } from '@server/lib/scanners/jellyfin';
 import { plexFullScanner, plexRecentScanner } from '@server/lib/scanners/plex';
+import {
+  plexAudiobooksFullScanner,
+  plexAudiobooksRecentScanner,
+} from '@server/books/scanners/plexAudiobooks';
 import { radarrScanner } from '@server/lib/scanners/radarr';
 import { sonarrScanner } from '@server/lib/scanners/sonarr';
 import type { JobId } from '@server/lib/settings';
@@ -75,6 +79,52 @@ export const startJobs = (): void => {
       running: () => plexFullScanner.status().running,
       cancelFn: () => plexFullScanner.cancel(),
     });
+
+    if (getSettings().books.enabled) {
+      scheduledJobs.push({
+        id: 'plex-audiobooks-recently-added',
+        name: 'Plex Audiobooks Recently Added Scan',
+        type: 'process',
+        interval: 'minutes',
+        cronSchedule: jobs['plex-audiobooks-recently-added'].schedule,
+        job: schedule.scheduleJob(
+          jobs['plex-audiobooks-recently-added'].schedule,
+          () => {
+            logger.info(
+              'Starting scheduled job: Plex Audiobooks Recently Added Scan',
+              {
+                label: 'Jobs',
+              }
+            );
+            plexAudiobooksRecentScanner.run();
+          }
+        ),
+        running: () => plexAudiobooksRecentScanner.status().running,
+        cancelFn: () => plexAudiobooksRecentScanner.cancel(),
+      });
+
+      scheduledJobs.push({
+        id: 'plex-audiobooks-full-scan',
+        name: 'Plex Audiobooks Full Library Scan',
+        type: 'process',
+        interval: 'hours',
+        cronSchedule: jobs['plex-audiobooks-full-scan'].schedule,
+        job: schedule.scheduleJob(
+          jobs['plex-audiobooks-full-scan'].schedule,
+          () => {
+            logger.info(
+              'Starting scheduled job: Plex Audiobooks Full Library Scan',
+              {
+                label: 'Jobs',
+              }
+            );
+            plexAudiobooksFullScanner.run();
+          }
+        ),
+        running: () => plexAudiobooksFullScanner.status().running,
+        cancelFn: () => plexAudiobooksFullScanner.cancel(),
+      });
+    }
 
     scheduledJobs.push({
       id: 'plex-refresh-token',

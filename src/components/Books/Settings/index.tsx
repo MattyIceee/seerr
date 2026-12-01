@@ -3,15 +3,16 @@ import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
+import LibraryItem from '@app/components/Settings/LibraryItem';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { isValidURL } from '@app/utils/urlValidationHelper';
 import { ArrowDownOnSquareIcon } from '@heroicons/react/24/outline';
-import type { BooksSettings } from '@server/lib/settings';
+import type { BooksSettings, Library } from '@server/lib/settings';
 import axios from 'axios';
 import { Field, Form, Formik } from 'formik';
-import { useState, type ChangeEvent } from 'react';
+import { useMemo, useState, type ChangeEvent } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
 import * as yup from 'yup';
@@ -58,7 +59,10 @@ const messages = defineMessages('components.Books.Settings', {
     'Kavita configuration will be available in a future update.',
   plexAudiobookLibraries: 'Plex audiobook libraries',
   plexAudiobookLibrariesDescription:
-    'Plex audiobook library selection will be available in a future update.',
+    'Select the Plex music libraries that contain audiobooks. Seerr will scan these libraries for album folders containing [hc-<editionId>].',
+  plexAudiobookLibrariesEmpty:
+    'No Plex music libraries were found. Sync Plex libraries in Plex settings first.',
+  plexAudiobookLibrariesLoadFailed: 'Unable to load Plex libraries.',
   defaultBookQuota: 'Default book quota',
   defaultBookQuotaDescription:
     'Set the default request limit and time period for new users.',
@@ -94,6 +98,13 @@ const SettingsBooks = () => {
     error,
     mutate: revalidate,
   } = useSWR<BooksSettingsResponse>('/api/v1/settings/books');
+  const { data: plexLibraries, error: plexLibrariesError } = useSWR<Library[]>(
+    data?.enabled ? '/api/v1/settings/plex/library' : null
+  );
+  const plexMusicLibraries = useMemo(
+    () => plexLibraries?.filter((library) => library.type === 'artist') ?? [],
+    [plexLibraries]
+  );
 
   const testConnection = async (scriptorium: BooksSettings['scriptorium']) => {
     setIsTesting(true);
@@ -410,6 +421,44 @@ const SettingsBooks = () => {
                       messages.plexAudiobookLibrariesDescription
                     )}
                   </p>
+                  {plexLibrariesError ? (
+                    <Alert
+                      type="error"
+                      title={intl.formatMessage(
+                        messages.plexAudiobookLibrariesLoadFailed
+                      )}
+                    />
+                  ) : !plexLibraries ? (
+                    <LoadingSpinner />
+                  ) : plexMusicLibraries.length === 0 ? (
+                    <Alert
+                      type="info"
+                      title={intl.formatMessage(
+                        messages.plexAudiobookLibrariesEmpty
+                      )}
+                    />
+                  ) : (
+                    <ul className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
+                      {plexMusicLibraries.map((library) => (
+                        <LibraryItem
+                          key={`plex-audiobook-library-${library.id}`}
+                          name={library.name}
+                          isEnabled={values.plexAudiobookLibraryIds.includes(
+                            library.id
+                          )}
+                          onToggle={() => {
+                            const selected = values.plexAudiobookLibraryIds;
+                            setFieldValue(
+                              'plexAudiobookLibraryIds',
+                              selected.includes(library.id)
+                                ? selected.filter((id) => id !== library.id)
+                                : [...selected, library.id]
+                            );
+                          }}
+                        />
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 <div className="form-group">

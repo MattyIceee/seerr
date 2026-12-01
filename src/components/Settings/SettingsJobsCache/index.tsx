@@ -79,6 +79,8 @@ const messages: { [messageName: string]: MessageDescriptor } = defineMessages(
     unknownJob: 'Unknown Job',
     'plex-recently-added-scan': 'Plex Recently Added Scan',
     'plex-full-scan': 'Plex Full Library Scan',
+    'plex-audiobooks-recently-added': 'Plex Audiobooks Recently Added Scan',
+    'plex-audiobooks-full-scan': 'Plex Audiobooks Full Library Scan',
     'plex-watchlist-sync': 'Plex Watchlist Sync',
     'plex-refresh-token': 'Plex Refresh Token',
     'jellyfin-full-scan': 'Jellyfin Full Library Scan',

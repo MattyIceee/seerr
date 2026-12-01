@@ -25,7 +25,7 @@ export interface PlexLibraryItem {
   Guid?: {
     id: string;
   }[];
-  type: 'movie' | 'show' | 'season' | 'episode';
+  type: 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track';
   Media: Media[];
 }
 
@@ -37,7 +37,7 @@ interface PlexLibraryResponse {
 }
 
 export interface PlexLibrary {
-  type: 'show' | 'movie';
+  type: 'show' | 'movie' | 'artist';
   key: string;
   title: string;
   agent: string;
@@ -71,6 +71,10 @@ export interface PlexMetadata {
   Media: Media[];
 }
 
+export interface PlexPart {
+  file: string;
+}
+
 interface Media {
   id: number;
   duration: number;
@@ -85,6 +89,7 @@ interface Media {
   container: string;
   videoFrameRate: string;
   videoProfile: string;
+  Part?: PlexPart[];
 }
 
 interface PlexMetadataResponse {
@@ -142,12 +147,21 @@ class PlexAPI extends ExternalAPI {
       const libraries = await this.getLibraries();
 
       const newLibraries: Library[] = libraries
-        // Remove libraries that are not movie or show
+        // Remove libraries that are not movie, show, or artist (music).
         .filter(
-          (library) => library.type === 'movie' || library.type === 'show'
+          (library) =>
+            library.type === 'movie' ||
+            library.type === 'show' ||
+            library.type === 'artist'
         )
-        // Remove libraries that do not have a metadata agent set (usually personal video libraries)
-        .filter((library) => library.agent !== 'com.plexapp.agents.none')
+        // Remove movie/TV libraries that do not have a metadata agent set
+        // (usually personal video libraries). Music libraries use a
+        // different agent model and are preserved.
+        .filter(
+          (library) =>
+            library.type === 'artist' ||
+            library.agent !== 'com.plexapp.agents.none'
+        )
         .map((library) => {
           const existing = settings.plex.libraries.find(
             (l) => l.id === library.key
@@ -156,13 +170,22 @@ class PlexAPI extends ExternalAPI {
           return {
             id: library.key,
             name: library.title,
-            enabled: existing?.enabled ?? false,
+            enabled:
+              library.type === 'artist'
+                ? (existing?.enabled ?? false)
+                : (existing?.enabled ?? false),
             type: library.type,
             lastScan: existing?.lastScan,
           };
         });
 
       settings.plex.libraries = newLibraries;
+      settings.books.plexAudiobookLibraryIds =
+        settings.books.plexAudiobookLibraryIds.filter((id) =>
+          newLibraries.some(
+            (library) => library.id === id && library.type === 'artist'
+          )
+        );
     } catch (e) {
       logger.error('Failed to fetch Plex libraries', {
         label: 'Plex API',
@@ -225,13 +248,17 @@ class PlexAPI extends ExternalAPI {
     options: { addedAt: number } = {
       addedAt: Date.now() - 1000 * 60 * 60,
     },
-    mediaType: 'movie' | 'show'
+    mediaType: 'movie' | 'show' | 'artist'
   ): Promise<PlexLibraryItem[]> {
+    const type = {
+      movie: '1',
+      show: '4',
+      artist: '9',
+    }[mediaType];
     const response = await this.get<PlexLibraryResponse>(
-      `/library/sections/${id}/all?type=${mediaType === 'show' ? '4' : '1'}${
-        // Shows are queried as episodes, whose guids the scanner never reads.
-        mediaType === 'movie' ? '&includeGuids=1' : ''
-      }&sort=addedAt%3Adesc&addedAt>>=${Math.floor(options.addedAt / 1000)}`,
+      `/library/sections/${id}/all?type=${type}&sort=addedAt%3Adesc&addedAt>>=${Math.floor(
+        options.addedAt / 1000
+      )}`,
       {
         headers: {
           'X-Plex-Container-Start': '0',
