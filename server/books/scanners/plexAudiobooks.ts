@@ -12,6 +12,7 @@ import type { Library } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { randomUUID } from 'crypto';
+import { IsNull } from 'typeorm';
 
 const BUNDLE_SIZE = 50;
 const UPDATE_RATE = 4000;
@@ -26,9 +27,13 @@ export type PlexAudiobookScanStatus = {
   unrecognized: number;
 };
 
-export const parsePlexAudiobookEditionId = (
+export type PlexAudiobookToken =
+  | { kind: 'edition'; editionId: number }
+  | { kind: 'book'; bookId: number };
+
+export const parsePlexAudiobookToken = (
   filePath: string
-): number | undefined => {
+): PlexAudiobookToken | undefined => {
   const normalized = filePath.replace(/\\/g, '/');
   const segments = normalized.split('/').filter(Boolean);
   const albumFolder = segments.at(-2);
@@ -37,13 +42,30 @@ export const parsePlexAudiobookEditionId = (
     return undefined;
   }
 
-  const match = albumFolder.match(/\[hc-(\d+)\]/i);
-  if (!match) {
-    return undefined;
+  const editionMatch = albumFolder.match(/\[hc-(\d+)\]/i);
+  if (editionMatch) {
+    const id = Number(editionMatch[1]);
+    return Number.isInteger(id) && id > 0
+      ? { kind: 'edition', editionId: id }
+      : undefined;
   }
 
-  const id = Number(match[1]);
-  return Number.isInteger(id) && id > 0 ? id : undefined;
+  const bookMatch = albumFolder.match(/\[hcb-(\d+)\]/i);
+  if (bookMatch) {
+    const id = Number(bookMatch[1]);
+    return Number.isInteger(id) && id > 0
+      ? { kind: 'book', bookId: id }
+      : undefined;
+  }
+
+  return undefined;
+};
+
+export const parsePlexAudiobookEditionId = (
+  filePath: string
+): number | undefined => {
+  const token = parsePlexAudiobookToken(filePath);
+  return token?.kind === 'edition' ? token.editionId : undefined;
 };
 
 export const getAlbumFilePath = (
@@ -282,13 +304,17 @@ class PlexAudiobooksScanner {
         return;
       }
 
-      const editionId = parsePlexAudiobookEditionId(filePath);
-      if (!editionId) {
+      const token = parsePlexAudiobookToken(filePath);
+      if (!token) {
         this.unrecognized += 1;
         return;
       }
 
-      await this.markEditionAvailable(album, editionId, scriptorium);
+      if (token.kind === 'edition') {
+        await this.markEditionAvailable(album, token.editionId, scriptorium);
+      } else {
+        await this.markBookAvailable(album, token.bookId, scriptorium);
+      }
     } catch (e) {
       logger.error('Failed to process Plex audiobook album', {
         label: 'Plex Audiobooks Scanner',
@@ -352,6 +378,79 @@ class PlexAudiobooksScanner {
       edition = new Edition({
         media: Promise.resolve(media),
         hardcoverEditionId,
+        format: 'audiobook',
+        status: MediaStatus.AVAILABLE,
+        ratingKey: album.ratingKey,
+      });
+      await editionRepository.save(edition);
+      this.matched += 1;
+    } else {
+      let changed = false;
+      if (edition.status !== MediaStatus.AVAILABLE) {
+        edition.status = MediaStatus.AVAILABLE;
+        changed = true;
+      }
+      if (edition.ratingKey !== album.ratingKey) {
+        edition.ratingKey = album.ratingKey;
+        changed = true;
+      }
+      if (changed) {
+        await editionRepository.save(edition);
+      }
+      this.matched += 1;
+    }
+
+    await refreshBookStatus(media.id);
+  }
+
+  private async markBookAvailable(
+    album: PlexLibraryItem,
+    hardcoverBookId: number,
+    scriptorium: ScriptoriumAPI
+  ): Promise<void> {
+    const book = await scriptorium.getBook(hardcoverBookId);
+    if (!book) {
+      this.unrecognized += 1;
+      logger.debug('Skipping unrecognized Plex audiobook book token', {
+        label: 'Plex Audiobooks Scanner',
+        hardcoverBookId,
+        album: album.title,
+      });
+      return;
+    }
+
+    const mediaRepository = getRepository(Media);
+    const editionRepository = getRepository(Edition);
+
+    let media = await mediaRepository.findOne({
+      where: {
+        hardcoverId: hardcoverBookId,
+        mediaType: MediaType.BOOK,
+      },
+    });
+
+    if (!media) {
+      media = new Media({
+        hardcoverId: hardcoverBookId,
+        mediaType: MediaType.BOOK,
+        status: MediaStatus.UNKNOWN,
+      });
+      await mediaRepository.save(media);
+    }
+
+    let edition = await editionRepository.findOne({
+      where: {
+        media: { id: media.id },
+        format: 'audiobook',
+        hardcoverEditionId: IsNull(),
+      },
+      relations: { media: true },
+    });
+
+    if (!edition) {
+      edition = new Edition({
+        media: Promise.resolve(media),
+        hardcoverEditionId: null,
         format: 'audiobook',
         status: MediaStatus.AVAILABLE,
         ratingKey: album.ratingKey,

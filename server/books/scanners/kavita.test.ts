@@ -16,8 +16,10 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import KavitaScanner, {
   findSeriesIsbn,
   getKavitaEditionId,
+  getKavitaFolderToken,
   normalizeIsbn,
   parseKavitaEditionId,
+  parseKavitaFolderToken,
   type KavitaScanClients,
 } from './kavita';
 
@@ -49,6 +51,7 @@ interface Fixture {
     ReturnType<KavitaScanClients['scriptorium']['lookup']>
   >;
   editions: Record<number, ScriptoriumEdition>;
+  books?: Record<number, { id: number }>;
 }
 
 let fixture: Fixture;
@@ -85,6 +88,7 @@ const buildClients = (): KavitaScanClients => ({
       calls.editionLookups.push(id);
       return fixture.editions[id] ?? null;
     },
+    getBook: async (id: number) => fixture.books?.[id] ?? null,
   } as unknown as KavitaScanClients['scriptorium'],
 });
 
@@ -176,6 +180,34 @@ describe('getKavitaEditionId', () => {
   });
 });
 
+describe('parseKavitaFolderToken', () => {
+  it('parses hcb token from series folder', () => {
+    assert.deepEqual(parseKavitaFolderToken('/book/Author/Title [hcb-77]'), {
+      kind: 'book',
+      bookId: 77,
+    });
+  });
+
+  it('prefers hc token and ignores hcb for edition parser', () => {
+    assert.equal(
+      parseKavitaEditionId('/book/Author/Title [hcb-77]'),
+      undefined
+    );
+  });
+});
+
+describe('getKavitaFolderToken', () => {
+  it('falls back to lowestFolderPath', () => {
+    assert.deepEqual(
+      getKavitaFolderToken({
+        folderPath: '/book/Author/Series',
+        lowestFolderPath: '/book/Author/Series/2024 - Title [hcb-88]',
+      }),
+      { kind: 'book', bookId: 88 }
+    );
+  });
+});
+
 describe('ISBN helpers', () => {
   it('normalizes separators and rejects malformed values', () => {
     assert.equal(normalizeIsbn('978-0-306-40615-7'), '9780306406157');
@@ -203,6 +235,49 @@ describe('ISBN helpers', () => {
 });
 
 describe('KavitaScanner', () => {
+  it('matches a [hcb-] token and marks the book ebook availability', async () => {
+    fixture.librarySeries[2] = [series(60, { folderPath: '/b/A/T [hcb-777]' })];
+    fixture.books = { 777: { id: 777 } };
+
+    const kavitaScanner = scanner(false);
+    await kavitaScanner.run();
+
+    const media = await getRepository(Media).findOneOrFail({
+      where: { hardcoverId: 777, mediaType: MediaType.BOOK },
+    });
+    const editions = await getRepository(Edition).find({
+      where: { media: { id: media.id } },
+    });
+
+    assert.equal(editions.length, 1);
+    assert.equal(editions[0].hardcoverEditionId, null);
+    assert.equal(editions[0].format, 'ebook');
+    assert.equal(editions[0].status, MediaStatus.AVAILABLE);
+    assert.equal(editions[0].kavitaSeriesId, 60);
+    assert.equal(media.status, MediaStatus.AVAILABLE);
+    assert.deepEqual(calls.volumeLookups, []);
+    assert.equal(kavitaScanner.status().matched, 1);
+  });
+
+  it('re-scans an hcb series idempotently', async () => {
+    fixture.librarySeries[2] = [series(61, { folderPath: '/b/A/T [hcb-778]' })];
+    fixture.books = { 778: { id: 778 } };
+
+    const kavitaScanner = scanner(false);
+    await kavitaScanner.run();
+    await kavitaScanner.run();
+
+    const media = await getRepository(Media).findOneOrFail({
+      where: { hardcoverId: 778, mediaType: MediaType.BOOK },
+    });
+    const editions = await getRepository(Edition).find({
+      where: { media: { id: media.id } },
+    });
+    assert.equal(editions.length, 1);
+    assert.equal(editions[0].hardcoverEditionId, null);
+    assert.equal(editions[0].status, MediaStatus.AVAILABLE);
+  });
+
   it('matches a [hc-] token and marks the ebook edition available', async () => {
     fixture.librarySeries[2] = [series(10, { folderPath: '/b/A/T [hc-555]' })];
 

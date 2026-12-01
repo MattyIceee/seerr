@@ -129,6 +129,40 @@ describe('bookAvailabilitySync', () => {
     assert.equal(updatedMedia.status, MediaStatus.UNKNOWN);
   });
 
+  it('marks a book-level edition removed from Plex as DELETED', async () => {
+    await saveAdmin();
+    const media = await getRepository(Media).save(
+      new Media({
+        mediaType: MediaType.BOOK,
+        hardcoverId: 910,
+        status: MediaStatus.AVAILABLE,
+      })
+    );
+    await getRepository(Edition).save(
+      new Edition({
+        media: Promise.resolve(media),
+        hardcoverEditionId: null,
+        format: 'audiobook',
+        status: MediaStatus.AVAILABLE,
+        ratingKey: 'plex-hcb-rk',
+      })
+    );
+    getMetadataImpl = async () => {
+      throw new Error('404 Not Found');
+    };
+
+    await bookAvailabilitySync.run();
+
+    const updatedMedia = await getRepository(Media).findOneOrFail({
+      where: { id: media.id },
+    });
+    const editions = await getRepository(Edition).find({
+      where: { media: { id: media.id } },
+    });
+    assert.equal(editions[0].status, MediaStatus.DELETED);
+    assert.equal(updatedMedia.status, MediaStatus.UNKNOWN);
+  });
+
   it('marks an edition removed from Kavita as DELETED', async () => {
     settings.main.mediaServerType = MediaServerType.JELLYFIN;
     const { media } = await saveBookEdition({

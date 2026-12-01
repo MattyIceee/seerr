@@ -19,6 +19,7 @@ import Edition from '@server/entity/books/Edition';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { randomUUID } from 'crypto';
+import { IsNull } from 'typeorm';
 
 const LABEL = 'Kavita Scanner';
 /** Look-back for the first incremental run after a restart. */
@@ -41,7 +42,7 @@ export interface KavitaScanClients {
     KavitaAPI,
     'getLibraries' | 'getRecentlyAddedSeries' | 'getLibrarySeries' | 'getVolumes'
   >;
-  scriptorium: Pick<ScriptoriumAPI, 'lookup' | 'getEdition'>;
+  scriptorium: Pick<ScriptoriumAPI, 'lookup' | 'getEdition' | 'getBook'>;
 }
 
 const defaultClients = (): KavitaScanClients => {
@@ -55,28 +56,61 @@ const defaultClients = (): KavitaScanClients => {
 const leafFolderName = (folderPath: string): string | undefined =>
   folderPath.replace(/\\/g, '/').split('/').filter(Boolean).at(-1);
 
+export type KavitaFolderToken =
+  | { kind: 'edition'; editionId: number }
+  | { kind: 'book'; bookId: number };
+
 /**
- * Reads the edition id from the `[hc-<editionId>]` token of a series folder.
- * Only the series' own folder is checked: nabus names the edition folder that
- * way, and a token in a parent folder belongs to something else.
+ * Reads a book-availability token from a series folder. `[hc-<editionId>]`
+ * identifies a specific edition; `[hcb-<bookId>]` identifies the book when no
+ * edition is linked. Only the series' own folder is checked.
  */
-export const parseKavitaEditionId = (folderPath: string): number | undefined => {
+export const parseKavitaFolderToken = (
+  folderPath: string
+): KavitaFolderToken | undefined => {
   const leaf = leafFolderName(folderPath);
-  const match = leaf?.match(/\[hc-(\d+)\]/i);
-  if (!match) {
+  if (!leaf) {
     return undefined;
   }
 
-  const id = Number(match[1]);
-  return Number.isInteger(id) && id > 0 ? id : undefined;
+  const editionMatch = leaf.match(/\[hc-(\d+)\]/i);
+  if (editionMatch) {
+    const id = Number(editionMatch[1]);
+    return Number.isInteger(id) && id > 0
+      ? { kind: 'edition', editionId: id }
+      : undefined;
+  }
+
+  const bookMatch = leaf.match(/\[hcb-(\d+)\]/i);
+  if (bookMatch) {
+    const id = Number(bookMatch[1]);
+    return Number.isInteger(id) && id > 0
+      ? { kind: 'book', bookId: id }
+      : undefined;
+  }
+
+  return undefined;
 };
 
-/** The edition id from `folderPath`, then `lowestFolderPath`. */
+export const parseKavitaEditionId = (folderPath: string): number | undefined => {
+  const token = parseKavitaFolderToken(folderPath);
+  return token?.kind === 'edition' ? token.editionId : undefined;
+};
+
+/** The edition token from `folderPath`, then `lowestFolderPath`. */
 export const getKavitaEditionId = (
   series: Pick<KavitaSeries, 'folderPath' | 'lowestFolderPath'>
 ): number | undefined =>
   (series.folderPath && parseKavitaEditionId(series.folderPath)) ||
   (series.lowestFolderPath && parseKavitaEditionId(series.lowestFolderPath)) ||
+  undefined;
+
+/** The availability token from `folderPath`, then `lowestFolderPath`. */
+export const getKavitaFolderToken = (
+  series: Pick<KavitaSeries, 'folderPath' | 'lowestFolderPath'>
+): KavitaFolderToken | undefined =>
+  (series.folderPath && parseKavitaFolderToken(series.folderPath)) ||
+  (series.lowestFolderPath && parseKavitaFolderToken(series.lowestFolderPath)) ||
   undefined;
 
 /** Strips separators and accepts a well-formed ISBN-10 or ISBN-13. */
@@ -298,7 +332,13 @@ class KavitaScanner {
     scriptorium: KavitaScanClients['scriptorium']
   ): Promise<void> {
     try {
-      let editionId = getKavitaEditionId(series);
+      const folderToken = getKavitaFolderToken(series);
+      if (folderToken?.kind === 'book') {
+        await this.markBookAvailable(series, folderToken.bookId, scriptorium);
+        return;
+      }
+
+      let editionId = folderToken?.editionId;
       let knownEdition: ScriptoriumEdition | undefined;
 
       if (!editionId) {
@@ -399,6 +439,73 @@ class KavitaScanner {
       edition = new Edition({
         media: Promise.resolve(media),
         hardcoverEditionId,
+        format: 'ebook',
+        status: MediaStatus.AVAILABLE,
+        kavitaSeriesId: series.id,
+      });
+      await editionRepository.save(edition);
+    } else {
+      let changed = false;
+      if (edition.status !== MediaStatus.AVAILABLE) {
+        edition.status = MediaStatus.AVAILABLE;
+        changed = true;
+      }
+      if (edition.kavitaSeriesId !== series.id) {
+        edition.kavitaSeriesId = series.id;
+        changed = true;
+      }
+      if (changed) {
+        await editionRepository.save(edition);
+      }
+    }
+
+    this.matched += 1;
+    await refreshBookStatus(media.id);
+  }
+
+  private async markBookAvailable(
+    series: KavitaSeries,
+    hardcoverBookId: number,
+    scriptorium: KavitaScanClients['scriptorium']
+  ): Promise<void> {
+    const book = await scriptorium.getBook(hardcoverBookId);
+    if (!book) {
+      this.markUnrecognized(series);
+      return;
+    }
+
+    const mediaRepository = getRepository(Media);
+    const editionRepository = getRepository(Edition);
+
+    let media = await mediaRepository.findOne({
+      where: {
+        hardcoverId: hardcoverBookId,
+        mediaType: MediaType.BOOK,
+      },
+    });
+
+    if (!media) {
+      media = new Media({
+        hardcoverId: hardcoverBookId,
+        mediaType: MediaType.BOOK,
+        status: MediaStatus.UNKNOWN,
+      });
+      await mediaRepository.save(media);
+    }
+
+    let edition = await editionRepository.findOne({
+      where: {
+        media: { id: media.id },
+        format: 'ebook',
+        hardcoverEditionId: IsNull(),
+      },
+      relations: { media: true },
+    });
+
+    if (!edition) {
+      edition = new Edition({
+        media: Promise.resolve(media),
+        hardcoverEditionId: null,
         format: 'ebook',
         status: MediaStatus.AVAILABLE,
         kavitaSeriesId: series.id,

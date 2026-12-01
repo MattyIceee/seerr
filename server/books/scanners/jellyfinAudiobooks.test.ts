@@ -37,6 +37,10 @@ let getEditionImpl: (
   id: number
 ) => Promise<Awaited<ReturnType<ScriptoriumAPI['getEdition']>>> = async () =>
   null;
+let getBookImpl: (
+  id: number
+) => Promise<Awaited<ReturnType<ScriptoriumAPI['getBook']>>> = async () =>
+  null as Awaited<ReturnType<ScriptoriumAPI['getBook']>>;
 
 Object.defineProperty(JellyfinAPI.prototype, 'getMusicAlbums', {
   get() {
@@ -78,6 +82,14 @@ Object.defineProperty(ScriptoriumAPI.prototype, 'getEdition', {
   configurable: true,
 });
 
+Object.defineProperty(ScriptoriumAPI.prototype, 'getBook', {
+  get() {
+    return async (id: number) => getBookImpl(id);
+  },
+  set() {},
+  configurable: true,
+});
+
 const setForceDisabled = (value: string | undefined) => {
   if (value === undefined) {
     delete process.env.BOOKS_FORCE_DISABLED;
@@ -103,6 +115,7 @@ beforeEach(async () => {
   getItemDataImpl = async () => undefined;
   getAlbumTracksImpl = async () => [];
   getEditionImpl = async () => null;
+  getBookImpl = async () => null;
   setForceDisabled(undefined);
   mock.restoreAll();
   Object.defineProperty(JellyfinAPI.prototype, 'getMusicAlbums', {
@@ -136,6 +149,13 @@ beforeEach(async () => {
   Object.defineProperty(ScriptoriumAPI.prototype, 'getEdition', {
     get() {
       return async (id: number) => getEditionImpl(id);
+    },
+    set() {},
+    configurable: true,
+  });
+  Object.defineProperty(ScriptoriumAPI.prototype, 'getBook', {
+    get() {
+      return async (id: number) => getBookImpl(id);
     },
     set() {},
     configurable: true,
@@ -240,6 +260,53 @@ describe('JellyfinAudiobooksScanner', () => {
     assert.equal(edition.status, MediaStatus.AVAILABLE);
     assert.equal(scanner.status().matched, 1);
     assert.equal(scanner.status().unrecognized, 0);
+  });
+
+  it('marks a book-level hcb token as audiobook available', async () => {
+    getMusicAlbumsImpl = async () => [
+      {
+        Id: 'album-hcb',
+        Name: 'Book',
+        Type: 'MusicAlbum',
+        LocationType: 'FileSystem',
+      } as JellyfinLibraryItem,
+    ];
+    getItemDataImpl = async () =>
+      ({
+        Id: 'album-hcb',
+        Name: 'Book',
+        Type: 'MusicAlbum',
+        LocationType: 'FileSystem',
+        MediaSources: [{ Path: '/audio/Author/2024 - Book [hcb-900]/01.m4b' }],
+      }) as unknown as JellyfinLibraryItemExtended;
+    getBookImpl = async (id: number) =>
+      (id === 900
+        ? {
+            id: 900,
+            title: 'Book',
+            authors: [],
+            usersCount: 0,
+            hasAudiobook: true,
+            hasEbook: false,
+            series: [],
+          }
+        : null) as Awaited<ReturnType<ScriptoriumAPI['getBook']>>;
+
+    const scanner = new JellyfinAudiobooksScanner(false, 'test');
+    await scanner.run();
+
+    const media = await getRepository(Media).findOneOrFail({
+      where: { hardcoverId: 900, mediaType: MediaType.BOOK },
+    });
+    const editions = await getRepository(Edition).find({
+      where: { media: { id: media.id } },
+    });
+
+    assert.equal(editions.length, 1);
+    assert.equal(editions[0].hardcoverEditionId, null);
+    assert.equal(editions[0].format, 'audiobook');
+    assert.equal(editions[0].status, MediaStatus.AVAILABLE);
+    assert.equal(media.status, MediaStatus.AVAILABLE);
   });
 
   it('skips unrecognized albums without hc token', async () => {

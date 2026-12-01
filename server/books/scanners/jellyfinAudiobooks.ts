@@ -3,7 +3,7 @@ import JellyfinAPI from '@server/api/jellyfin';
 import type { JellyfinLibraryItem } from '@server/api/jellyfin';
 import { booksEnabled } from '@server/books/lib/switch';
 import { refreshBookStatus } from '@server/books/lib/status';
-import { parsePlexAudiobookEditionId } from '@server/books/scanners/plexAudiobooks';
+import { parsePlexAudiobookToken } from '@server/books/scanners/plexAudiobooks';
 import { MediaStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
@@ -14,6 +14,7 @@ import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { getHostname } from '@server/utils/getHostname';
 import { randomUUID } from 'crypto';
+import { IsNull } from 'typeorm';
 
 const UPDATE_RATE = 4000;
 
@@ -238,13 +239,17 @@ class JellyfinAudiobooksScanner {
         return;
       }
 
-      const editionId = parsePlexAudiobookEditionId(filePath);
-      if (!editionId) {
+      const token = parsePlexAudiobookToken(filePath);
+      if (!token) {
         this.unrecognized += 1;
         return;
       }
 
-      await this.markEditionAvailable(album, editionId, scriptorium);
+      if (token.kind === 'edition') {
+        await this.markEditionAvailable(album, token.editionId, scriptorium);
+      } else {
+        await this.markBookAvailable(album, token.bookId, scriptorium);
+      }
     } catch (e) {
       logger.error('Failed to process Jellyfin audiobook album', {
         label: 'Jellyfin Audiobooks Scanner',
@@ -308,6 +313,74 @@ class JellyfinAudiobooksScanner {
       edition = new Edition({
         media: Promise.resolve(media),
         hardcoverEditionId,
+        format: 'audiobook',
+        status: MediaStatus.AVAILABLE,
+      });
+      await editionRepository.save(edition);
+      this.matched += 1;
+    } else {
+      let changed = false;
+      if (edition.status !== MediaStatus.AVAILABLE) {
+        edition.status = MediaStatus.AVAILABLE;
+        changed = true;
+      }
+      if (changed) {
+        await editionRepository.save(edition);
+      }
+      this.matched += 1;
+    }
+
+    await refreshBookStatus(media.id);
+  }
+
+  private async markBookAvailable(
+    album: JellyfinLibraryItem,
+    hardcoverBookId: number,
+    scriptorium: ScriptoriumAPI
+  ): Promise<void> {
+    const book = await scriptorium.getBook(hardcoverBookId);
+    if (!book) {
+      this.unrecognized += 1;
+      logger.debug('Skipping unrecognized Jellyfin audiobook book token', {
+        label: 'Jellyfin Audiobooks Scanner',
+        hardcoverBookId,
+        album: album.Name,
+      });
+      return;
+    }
+
+    const mediaRepository = getRepository(Media);
+    const editionRepository = getRepository(Edition);
+
+    let media = await mediaRepository.findOne({
+      where: {
+        hardcoverId: hardcoverBookId,
+        mediaType: MediaType.BOOK,
+      },
+    });
+
+    if (!media) {
+      media = new Media({
+        hardcoverId: hardcoverBookId,
+        mediaType: MediaType.BOOK,
+        status: MediaStatus.UNKNOWN,
+      });
+      await mediaRepository.save(media);
+    }
+
+    let edition = await editionRepository.findOne({
+      where: {
+        media: { id: media.id },
+        format: 'audiobook',
+        hardcoverEditionId: IsNull(),
+      },
+      relations: { media: true },
+    });
+
+    if (!edition) {
+      edition = new Edition({
+        media: Promise.resolve(media),
+        hardcoverEditionId: null,
         format: 'audiobook',
         status: MediaStatus.AVAILABLE,
       });

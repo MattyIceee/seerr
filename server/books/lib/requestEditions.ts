@@ -41,6 +41,9 @@ export const attachBookEditionRequests = async <
     });
 
     for (const edition of editions) {
+      if (edition.hardcoverEditionId == null) {
+        continue;
+      }
       editionStatuses.set(
         `${mediaId}:${edition.hardcoverEditionId}`,
         edition.status

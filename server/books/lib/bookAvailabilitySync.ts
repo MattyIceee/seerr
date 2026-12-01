@@ -130,7 +130,7 @@ class BookAvailabilitySync {
     await getRepository(Edition).save(edition);
 
     logger.info(
-      `Book edition [hc-${edition.hardcoverEditionId}] was not found in configured sources. Status changed to deleted.`,
+      `Book edition ${edition.hardcoverEditionId != null ? `[hc-${edition.hardcoverEditionId}]` : `[hcb-${media?.hardcoverId ?? 'unknown'} ${edition.format}]`} was not found in configured sources. Status changed to deleted.`,
       { label: 'Book Availability Sync' }
     );
 

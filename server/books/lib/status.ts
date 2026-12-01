@@ -13,7 +13,7 @@ import type { EntityManager } from 'typeorm';
 
 export interface RollupEdition {
   format: BookFormat;
-  hardcoverEditionId: number;
+  hardcoverEditionId: number | null;
   status: MediaStatus;
 }
 
@@ -100,7 +100,11 @@ export async function refreshBookStatus(
     (editionRequest) => editionRequest.status !== MediaRequestStatus.DECLINED
   );
   const status = rollupBookStatus(
-    editions,
+    editions.map((edition) => ({
+      format: edition.format,
+      hardcoverEditionId: edition.hardcoverEditionId ?? null,
+      status: edition.status,
+    })),
     active.map((editionRequest) => editionRequest.format),
     active.map((editionRequest) => editionRequest.status)
   );

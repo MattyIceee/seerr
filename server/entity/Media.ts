@@ -418,7 +418,11 @@ class Media {
 
     if (this.mediaType === MediaType.BOOK) {
       this.downloadStatus = downloadTracker.getBookProgress(
-        (this.editions ?? []).map((edition) => edition.hardcoverEditionId)
+        (this.editions ?? [])
+          .map((edition) => edition.hardcoverEditionId)
+          .filter(
+            (id): id is number => typeof id === 'number' && Number.isInteger(id)
+          )
       );
     }
 

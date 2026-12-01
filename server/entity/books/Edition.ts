@@ -7,18 +7,21 @@ import {
   Index,
   ManyToOne,
   PrimaryGeneratedColumn,
-  Unique,
   UpdateDateColumn,
 } from 'typeorm';
 
 @Entity()
-@Unique(['media', 'hardcoverEditionId'])
+@Index(['media', 'hardcoverEditionId'], { unique: true })
+@Index('IDX_edition_media_book_level_format', ['media', 'format'], {
+  unique: true,
+  where: '"hardcoverEditionId" IS NULL',
+})
 class Edition {
   @PrimaryGeneratedColumn()
   public id: number;
 
-  @Column()
-  public hardcoverEditionId: number;
+  @Column({ nullable: true, type: 'int' })
+  public hardcoverEditionId?: number | null;
 
   @Column({ type: 'varchar' })
   public format: 'audiobook' | 'ebook';

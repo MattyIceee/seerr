@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import PlexAudiobooksScanner, {
   getAlbumFilePath,
   parsePlexAudiobookEditionId,
+  parsePlexAudiobookToken,
 } from './plexAudiobooks';
 
 setupTestDb();
@@ -34,7 +35,14 @@ let getRecentlyAddedImpl: (
   mediaType: string
 ) => Promise<PlexLibraryItem[]> = async () => [];
 let getChildrenMetadataImpl: (key: string) => Promise<PlexMetadata[]> = async () => [];
-let getEditionImpl: (id: number) => Promise<Awaited<ReturnType<ScriptoriumAPI['getEdition']>>> = async () => null;
+let getEditionImpl: (
+  id: number
+) => Promise<Awaited<ReturnType<ScriptoriumAPI['getEdition']>>> = async () =>
+  null;
+let getBookImpl: (
+  id: number
+) => Promise<Awaited<ReturnType<ScriptoriumAPI['getBook']>>> = async () =>
+  null as Awaited<ReturnType<ScriptoriumAPI['getBook']>>;
 
 Object.defineProperty(PlexAPI.prototype, 'getLibraryContents', {
   get() {
@@ -73,6 +81,14 @@ Object.defineProperty(ScriptoriumAPI.prototype, 'getEdition', {
   configurable: true,
 });
 
+Object.defineProperty(ScriptoriumAPI.prototype, 'getBook', {
+  get() {
+    return async (id: number) => getBookImpl(id);
+  },
+  set() {},
+  configurable: true,
+});
+
 const setForceDisabled = (value: string | undefined) => {
   if (value === undefined) {
     delete process.env.BOOKS_FORCE_DISABLED;
@@ -93,6 +109,7 @@ beforeEach(() => {
   getRecentlyAddedImpl = async () => [];
   getChildrenMetadataImpl = async () => [];
   getEditionImpl = async () => null;
+  getBookImpl = async () => null;
   setForceDisabled(undefined);
   mock.restoreAll();
   // Reapply prototype stubs after restoreAll
@@ -129,6 +146,13 @@ beforeEach(() => {
     set() {},
     configurable: true,
   });
+  Object.defineProperty(ScriptoriumAPI.prototype, 'getBook', {
+    get() {
+      return async (id: number) => getBookImpl(id);
+    },
+    set() {},
+    configurable: true,
+  });
 });
 
 afterEach(() => {
@@ -160,6 +184,26 @@ describe('parsePlexAudiobookEditionId', () => {
     assert.equal(
       parsePlexAudiobookEditionId('/audiobooks/Author/2024 - Title/track.m4b'),
       undefined
+    );
+  });
+
+  it('returns undefined for hcb book-level token', () => {
+    assert.equal(
+      parsePlexAudiobookEditionId(
+        '/audiobooks/Author/2024 - Title [hcb-123]/01-track.m4b'
+      ),
+      undefined
+    );
+  });
+});
+
+describe('parsePlexAudiobookToken', () => {
+  it('parses hcb book-level token', () => {
+    assert.deepEqual(
+      parsePlexAudiobookToken(
+        '/audiobooks/Author/2024 - Title [hcb-789]/01-track.m4b'
+      ),
+      { kind: 'book', bookId: 789 }
     );
   });
 });
@@ -239,6 +283,123 @@ describe('PlexAudiobooksScanner', () => {
     assert.equal(edition.ratingKey, 'album-1');
     assert.equal(scanner.status().matched, 1);
     assert.equal(scanner.status().unrecognized, 0);
+  });
+
+  it('marks a book-level hcb token as audiobook available', async () => {
+    getLibraryContentsImpl = async () => ({
+      totalSize: 1,
+      items: [
+        {
+          ratingKey: 'album-hcb',
+          title: 'Book',
+          guid: '',
+          addedAt: 1,
+          updatedAt: 1,
+          type: 'album',
+          Media: [],
+        } as unknown as PlexLibraryItem,
+      ],
+    });
+    getChildrenMetadataImpl = async () => [
+      {
+        ratingKey: 'track-hcb',
+        title: 'Track',
+        guid: '',
+        addedAt: 1,
+        updatedAt: 1,
+        type: 'track',
+        Media: [
+          { Part: [{ file: '/audio/Author/2024 - Book [hcb-900]/01.m4b' }] },
+        ],
+      } as unknown as PlexMetadata,
+    ];
+    getBookImpl = async (id: number) =>
+      (id === 900
+        ? {
+            id: 900,
+            title: 'Book',
+            authors: [],
+            usersCount: 0,
+            hasAudiobook: true,
+            hasEbook: false,
+            series: [],
+          }
+        : null) as Awaited<ReturnType<ScriptoriumAPI['getBook']>>;
+
+    const scanner = new PlexAudiobooksScanner(false, 'test');
+    await scanner.run();
+
+    const media = await getRepository(Media).findOneOrFail({
+      where: { hardcoverId: 900, mediaType: MediaType.BOOK },
+    });
+    const editions = await getRepository(Edition).find({
+      where: { media: { id: media.id } },
+    });
+
+    assert.equal(editions.length, 1);
+    assert.equal(editions[0].hardcoverEditionId, null);
+    assert.equal(editions[0].format, 'audiobook');
+    assert.equal(editions[0].status, MediaStatus.AVAILABLE);
+    assert.equal(editions[0].ratingKey, 'album-hcb');
+    assert.equal(media.status, MediaStatus.AVAILABLE);
+    assert.equal(scanner.status().matched, 1);
+    assert.equal(scanner.status().unrecognized, 0);
+  });
+
+  it('re-scans an hcb album idempotently', async () => {
+    getLibraryContentsImpl = async () => ({
+      totalSize: 1,
+      items: [
+        {
+          ratingKey: 'album-hcb-2',
+          title: 'Book',
+          guid: '',
+          addedAt: 1,
+          updatedAt: 1,
+          type: 'album',
+          Media: [],
+        } as unknown as PlexLibraryItem,
+      ],
+    });
+    getChildrenMetadataImpl = async () => [
+      {
+        ratingKey: 'track-hcb-2',
+        title: 'Track',
+        guid: '',
+        addedAt: 1,
+        updatedAt: 1,
+        type: 'track',
+        Media: [
+          { Part: [{ file: '/audio/Author/2024 - Book [hcb-901]/01.m4b' }] },
+        ],
+      } as unknown as PlexMetadata,
+    ];
+    getBookImpl = async (id: number) =>
+      (id === 901
+        ? {
+            id: 901,
+            title: 'Book',
+            authors: [],
+            usersCount: 0,
+            hasAudiobook: true,
+            hasEbook: false,
+            series: [],
+          }
+        : null) as Awaited<ReturnType<ScriptoriumAPI['getBook']>>;
+
+    const scanner = new PlexAudiobooksScanner(false, 'test');
+    await scanner.run();
+    await scanner.run();
+
+    const media = await getRepository(Media).findOneOrFail({
+      where: { hardcoverId: 901, mediaType: MediaType.BOOK },
+    });
+    const editions = await getRepository(Edition).find({
+      where: { media: { id: media.id } },
+    });
+    assert.equal(editions.length, 1);
+    assert.equal(editions[0].hardcoverEditionId, null);
+    assert.equal(editions[0].status, MediaStatus.AVAILABLE);
   });
 
   it('skips unrecognized albums without hc token', async () => {
