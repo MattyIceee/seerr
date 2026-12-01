@@ -5118,6 +5118,63 @@ paths:
           description: Invalid scriptorium connection fields
         '403':
           description: Missing MANAGE_SETTINGS permission
+  /settings/books/test-kavita:
+    post:
+      summary: Test the Kavita connection
+      description: |
+        Tests submitted Kavita fields, falling back to stored values for omitted fields. An API key sent as
+        `********` uses the stored key. On success, returns the key's expiry (null when it never expires) and the
+        Kavita libraries of type Book, which are the only libraries offered for ebook scanning. Requires the
+        `MANAGE_SETTINGS` permission.
+      tags:
+        - settings
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                kavita:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    url:
+                      type: string
+                    apiKey:
+                      type: string
+      responses:
+        '200':
+          description: Connection test result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  expiresAt:
+                    type: string
+                    nullable: true
+                    description: When the API key expires (ISO 8601), or null
+                  libraries:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        name:
+                          type: string
+                  error:
+                    type: string
+                required:
+                  - ok
+        '400':
+          description: Invalid Kavita connection fields
+        '403':
+          description: Missing MANAGE_SETTINGS permission
   /book/author/{id}:
     get:
       summary: Get book author details

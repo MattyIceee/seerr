@@ -13,6 +13,11 @@ import {
   plexAudiobooksFullScanner,
   plexAudiobooksRecentScanner,
 } from '@server/books/scanners/plexAudiobooks';
+import {
+  kavitaFullScanner,
+  kavitaRecentScanner,
+} from '@server/books/scanners/kavita';
+import { kavitaConfigured } from '@server/books/lib/kavitaSettings';
 import { radarrScanner } from '@server/lib/scanners/radarr';
 import { sonarrScanner } from '@server/lib/scanners/sonarr';
 import type { JobId } from '@server/lib/settings';
@@ -123,6 +128,46 @@ export const startJobs = (): void => {
         ),
         running: () => plexAudiobooksFullScanner.status().running,
         cancelFn: () => plexAudiobooksFullScanner.cancel(),
+      });
+    }
+
+    if (
+      getSettings().books.enabled &&
+      kavitaConfigured(getSettings().books.kavita)
+    ) {
+      scheduledJobs.push({
+        id: 'kavita-recently-added',
+        name: 'Kavita Recently Added Scan',
+        type: 'process',
+        interval: 'minutes',
+        cronSchedule: jobs['kavita-recently-added'].schedule,
+        job: schedule.scheduleJob(
+          jobs['kavita-recently-added'].schedule,
+          () => {
+            logger.info('Starting scheduled job: Kavita Recently Added Scan', {
+              label: 'Jobs',
+            });
+            kavitaRecentScanner.run();
+          }
+        ),
+        running: () => kavitaRecentScanner.status().running,
+        cancelFn: () => kavitaRecentScanner.cancel(),
+      });
+
+      scheduledJobs.push({
+        id: 'kavita-full-scan',
+        name: 'Kavita Full Library Scan',
+        type: 'process',
+        interval: 'hours',
+        cronSchedule: jobs['kavita-full-scan'].schedule,
+        job: schedule.scheduleJob(jobs['kavita-full-scan'].schedule, () => {
+          logger.info('Starting scheduled job: Kavita Full Library Scan', {
+            label: 'Jobs',
+          });
+          kavitaFullScanner.run();
+        }),
+        running: () => kavitaFullScanner.status().running,
+        cancelFn: () => kavitaFullScanner.cancel(),
       });
     }
 

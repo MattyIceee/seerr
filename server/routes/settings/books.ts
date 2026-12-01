@@ -3,6 +3,11 @@ import {
   resolveScriptoriumConfig,
   testScriptorium,
 } from '@server/books/lib/scriptoriumSettings';
+import {
+  kavitaConfigured,
+  resolveKavitaConfig,
+  testKavita,
+} from '@server/books/lib/kavitaSettings';
 import { booksForceDisabled } from '@server/books/lib/switch';
 import nabusSettingsRoutes from '@server/books/routes/nabusSettings';
 import { startJobs } from '@server/job/schedule';
@@ -36,15 +41,17 @@ const scriptoriumSettingsSchema = z.object({
   apiKey: z.string(),
 });
 
+const kavitaSettingsSchema = z.object({
+  url: z.string(),
+  apiKey: z.string(),
+  libraryIds: z.array(z.number()),
+});
+
 const booksSettingsSchema = z.object({
   enabled: z.boolean(),
   scriptorium: scriptoriumSettingsSchema,
   nabus: z.array(nabusSettingsSchema),
-  kavita: z.object({
-    url: z.string(),
-    apiKey: z.string(),
-    libraryIds: z.array(z.number()),
-  }),
+  kavita: kavitaSettingsSchema,
   plexAudiobookLibraryIds: z.array(z.string()),
   defaultQuota: z.object({
     quotaLimit: z.number().optional(),
@@ -122,6 +129,37 @@ booksSettingsRoutes.post(
 );
 
 booksSettingsRoutes.post(
+  '/test-kavita',
+  isAuthenticated(Permission.MANAGE_SETTINGS),
+  async (req, res) => {
+    const result = z
+      .object({
+        kavita: kavitaSettingsSchema
+          .pick({ url: true, apiKey: true })
+          .partial()
+          .optional(),
+      })
+      .safeParse(req.body ?? {});
+
+    if (!result.success) {
+      return res.status(400).json({
+        ok: false,
+        error: 'A valid Kavita URL and API key are required.',
+      });
+    }
+
+    const settings = getSettings();
+    return res
+      .status(200)
+      .json(
+        await testKavita(
+          resolveKavitaConfig(result.data.kavita, settings.books.kavita)
+        )
+      );
+  }
+);
+
+booksSettingsRoutes.post(
   '/',
   isAuthenticated(Permission.MANAGE_SETTINGS),
   async (req, res, next) => {
@@ -175,11 +213,16 @@ booksSettingsRoutes.post(
     }
 
     const wasEnabled = currentBooks.enabled;
+    const kavitaWasConfigured = kavitaConfigured(currentBooks.kavita);
     settings.books = updatedBooks;
     settings.books.defaultQuota = updatedBooks.defaultQuota;
     await settings.save();
 
-    if (wasEnabled !== updatedBooks.enabled) {
+    // Kavita jobs are registered only when books are on and Kavita is configured.
+    if (
+      wasEnabled !== updatedBooks.enabled ||
+      kavitaWasConfigured !== kavitaConfigured(updatedBooks.kavita)
+    ) {
       startJobs();
     }
 

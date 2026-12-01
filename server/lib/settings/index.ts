@@ -393,6 +393,8 @@ export type JobId =
   | 'plex-full-scan'
   | 'plex-audiobooks-recently-added'
   | 'plex-audiobooks-full-scan'
+  | 'kavita-recently-added'
+  | 'kavita-full-scan'
   | 'plex-watchlist-sync'
   | 'plex-refresh-token'
   | 'radarr-scan'
@@ -628,6 +630,12 @@ class Settings {
         },
         'plex-audiobooks-full-scan': {
           schedule: '0 0 3 * * *',
+        },
+        'kavita-recently-added': {
+          schedule: '0 */5 * * * *',
+        },
+        'kavita-full-scan': {
+          schedule: '0 30 3 * * *',
         },
         'plex-watchlist-sync': {
           schedule: '0 */3 * * * *',

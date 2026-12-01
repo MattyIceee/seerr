@@ -26,6 +26,13 @@ type BooksSettingsFormValues = BooksSettings & { bulkGrant: boolean };
 type ScriptoriumTestResult =
   | { ok: true; client?: { client?: string } }
   | { ok: false; error?: string };
+type KavitaTestResult =
+  | {
+      ok: true;
+      expiresAt: string | null;
+      libraries: { id: number; name: string }[];
+    }
+  | { ok: false; error?: string };
 
 const messages = defineMessages('components.Books.Settings', {
   booksSettings: 'Books',
@@ -56,7 +63,17 @@ const messages = defineMessages('components.Books.Settings', {
     'Configure nabus servers and per-format profiles and root folders for book fulfilment.',
   kavita: 'Kavita',
   kavitaDescription:
-    'Kavita configuration will be available in a future update.',
+    'Configure the Kavita server that serves your ebook libraries. Seerr scans the selected Book libraries for ebooks.',
+  kavitaTestSuccess: 'Connection test succeeded.',
+  kavitaKeyExpires: 'The API key expires on {date}.',
+  kavitaKeyNeverExpires: 'The API key does not expire.',
+  kavitaLibraries: 'Kavita book libraries',
+  kavitaLibrariesDescription:
+    'Select the Kavita libraries of type Book. Seerr scans these for ebooks.',
+  kavitaLibrariesUntested:
+    'Test the connection to load the Kavita book libraries.',
+  kavitaLibrariesEmpty:
+    'No Kavita book libraries were found on this server.',
   plexAudiobookLibraries: 'Plex audiobook libraries',
   plexAudiobookLibrariesDescription:
     'Select the Plex music libraries that contain audiobooks. Seerr will scan these libraries for album folders containing [hc-<editionId>].',
@@ -93,6 +110,8 @@ const SettingsBooks = () => {
   const { addToast } = useToasts();
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<ScriptoriumTestResult>();
+  const [isTestingKavita, setIsTestingKavita] = useState(false);
+  const [kavitaTestResult, setKavitaTestResult] = useState<KavitaTestResult>();
   const {
     data,
     error,
@@ -123,6 +142,23 @@ const SettingsBooks = () => {
     }
   };
 
+  const testKavitaConnection = async (kavita: BooksSettings['kavita']) => {
+    setIsTestingKavita(true);
+    setKavitaTestResult(undefined);
+
+    try {
+      const response = await axios.post<KavitaTestResult>(
+        '/api/v1/settings/books/test-kavita',
+        { kavita: { url: kavita.url, apiKey: kavita.apiKey } }
+      );
+      setKavitaTestResult(response.data);
+    } catch (requestError) {
+      setKavitaTestResult({ ok: false, error: responseError(requestError) });
+    } finally {
+      setIsTestingKavita(false);
+    }
+  };
+
   if (!data && !error) {
     return <LoadingSpinner />;
   }
@@ -145,6 +181,15 @@ const SettingsBooks = () => {
             (value) => !value || isValidURL(value)
           ),
         apiKey: yup.string(),
+      }),
+      kavita: yup.object({
+        url: yup
+          .string()
+          .test(
+            'valid-url',
+            intl.formatMessage(messages.validationUrl),
+            (value) => !value || isValidURL(value)
+          ),
       }),
       bulkGrant: yup.boolean().required(),
     })
@@ -410,6 +455,141 @@ const SettingsBooks = () => {
                   <p className="description">
                     {intl.formatMessage(messages.kavitaDescription)}
                   </p>
+                  <div className="form-row">
+                    <label htmlFor="kavitaUrl" className="text-label">
+                      {intl.formatMessage(messages.url)}
+                    </label>
+                    <div className="form-input-area">
+                      <Field
+                        type="text"
+                        inputMode="url"
+                        id="kavitaUrl"
+                        name="kavita.url"
+                        autoComplete="off"
+                        onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                          setKavitaTestResult(undefined);
+                          setFieldValue('kavita.url', event.target.value);
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="form-row">
+                    <label htmlFor="kavitaApiKey" className="text-label">
+                      {intl.formatMessage(messages.apiKey)}
+                    </label>
+                    <div className="form-input-area">
+                      <div className="flex items-center gap-2">
+                        <div className="form-input-field flex-1">
+                          <SensitiveInput
+                            as="field"
+                            type="password"
+                            id="kavitaApiKey"
+                            name="kavita.apiKey"
+                            onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                              setKavitaTestResult(undefined);
+                              setFieldValue(
+                                'kavita.apiKey',
+                                event.target.value
+                              );
+                            }}
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          onClick={() => testKavitaConnection(values.kavita)}
+                          disabled={isTestingKavita || isSubmitting}
+                        >
+                          {isTestingKavita
+                            ? intl.formatMessage(globalMessages.testing)
+                            : intl.formatMessage(globalMessages.test)}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                  {kavitaTestResult && (
+                    <div className="form-row">
+                      <div className="form-input-area">
+                        {kavitaTestResult.ok ? (
+                          <Alert
+                            type="info"
+                            title={intl.formatMessage(messages.kavitaTestSuccess)}
+                          >
+                            {kavitaTestResult.expiresAt
+                              ? intl.formatMessage(messages.kavitaKeyExpires, {
+                                  date: intl.formatDate(
+                                    kavitaTestResult.expiresAt,
+                                    {
+                                      year: 'numeric',
+                                      month: 'long',
+                                      day: 'numeric',
+                                    }
+                                  ),
+                                })
+                              : intl.formatMessage(
+                                  messages.kavitaKeyNeverExpires
+                                )}
+                          </Alert>
+                        ) : (
+                          <Alert
+                            type="error"
+                            title={intl.formatMessage(messages.testFailure)}
+                          >
+                            {kavitaTestResult.error}
+                          </Alert>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  <div className="form-row">
+                    <span className="text-label">
+                      {intl.formatMessage(messages.kavitaLibraries)}
+                    </span>
+                    <div className="form-input-area">
+                      <p className="description">
+                        {intl.formatMessage(messages.kavitaLibrariesDescription)}
+                      </p>
+                      {!kavitaTestResult ? (
+                        <Alert
+                          type="info"
+                          title={intl.formatMessage(
+                            messages.kavitaLibrariesUntested
+                          )}
+                        />
+                      ) : kavitaTestResult.ok ? (
+                        kavitaTestResult.libraries.length === 0 ? (
+                          <Alert
+                            type="info"
+                            title={intl.formatMessage(
+                              messages.kavitaLibrariesEmpty
+                            )}
+                          />
+                        ) : (
+                          <ul className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
+                            {kavitaTestResult.libraries.map((library) => (
+                              <LibraryItem
+                                key={`kavita-library-${library.id}`}
+                                name={library.name}
+                                isEnabled={values.kavita.libraryIds.includes(
+                                  library.id
+                                )}
+                                onToggle={() => {
+                                  const selected = values.kavita.libraryIds;
+                                  setFieldValue(
+                                    'kavita.libraryIds',
+                                    selected.includes(library.id)
+                                      ? selected.filter(
+                                          (id) => id !== library.id
+                                        )
+                                      : [...selected, library.id]
+                                  );
+                                }}
+                              />
+                            ))}
+                          </ul>
+                        )
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
 
                 <div className="form-group">

@@ -146,7 +146,7 @@
   "components.Books.Settings.forceDisabledDescription": "BOOKS_FORCE_DISABLED is set, so books remain disabled even when the switch is on.",
   "components.Books.Settings.forceDisabledTitle": "Books are force-disabled",
   "components.Books.Settings.kavita": "Kavita",
-  "components.Books.Settings.kavitaDescription": "Kavita configuration will be available in a future update.",
+  "components.Books.Settings.kavitaDescription": "Configure the Kavita server that serves your ebook libraries. Seerr scans the selected Book libraries for ebooks.",
   "components.Books.Settings.loadFailed": "Unable to load books settings.",
   "components.Books.Settings.nabus": "nabus",
   "components.Books.Settings.nabusDescription": "Configure nabus servers and per-format profiles and root folders for book fulfilment.",
@@ -1876,5 +1876,12 @@
   "pages.pagenotfound": "Page Not Found",
   "pages.returnHome": "Return Home",
   "pages.serviceunavailable": "Service Unavailable",
-  "pages.somethingwentwrong": "Something Went Wrong"
+  "pages.somethingwentwrong": "Something Went Wrong",
+  "components.Books.Settings.kavitaTestSuccess": "Connection test succeeded.",
+  "components.Books.Settings.kavitaKeyExpires": "The API key expires on {date}.",
+  "components.Books.Settings.kavitaKeyNeverExpires": "The API key does not expire.",
+  "components.Books.Settings.kavitaLibraries": "Kavita book libraries",
+  "components.Books.Settings.kavitaLibrariesDescription": "Select the Kavita libraries of type Book. Seerr scans these for ebooks.",
+  "components.Books.Settings.kavitaLibrariesUntested": "Test the connection to load the Kavita book libraries.",
+  "components.Books.Settings.kavitaLibrariesEmpty": "No Kavita book libraries were found on this server."
 }

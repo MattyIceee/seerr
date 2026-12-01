@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 
+import KavitaAPI, { KavitaError } from '@server/books/api/kavita';
 import ScriptoriumAPI from '@server/books/api/scriptorium';
 import * as schedule from '@server/job/schedule';
 import type { User } from '@server/entity/User';
@@ -384,5 +385,124 @@ describe('enabling books', () => {
     assert.equal(res.status, 200);
     assert.equal(res.body.enabled, false);
     assert.equal(whoamiMock.callCount(), 0);
+  });
+});
+
+describe('POST /api/v1/settings/books/test-kavita', () => {
+  const stubs: { mock: { restore(): void } }[] = [];
+
+  const stubKavita = (
+    libraries: { id: number; name: string; type: number }[],
+    expiresAt: string | null = null
+  ) => {
+    stubs.push(
+      mock.method(KavitaAPI.prototype, 'getAuthKeyExpiry', async () => ({
+        expiresAt,
+      }))
+    );
+    stubs.push(
+      mock.method(KavitaAPI.prototype, 'getLibraries', async () => libraries)
+    );
+  };
+
+  afterEach(() => {
+    stubs.splice(0).forEach((stub) => stub.mock.restore());
+  });
+
+  it('tests the stored connection and lists only Book libraries', async () => {
+    settings.books = structuredClone(storedBooks);
+    settings.books.kavita.url = 'http://kavita.test';
+    stubKavita(
+      [
+        { id: 1, name: 'Manga', type: 0 },
+        { id: 2, name: 'Ebooks', type: 2 },
+      ],
+      '2026-12-31T00:00:00Z'
+    );
+
+    const res = await request(app)
+      .post('/settings/books/test-kavita')
+      .send({});
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, {
+      ok: true,
+      expiresAt: '2026-12-31T00:00:00Z',
+      libraries: [{ id: 2, name: 'Ebooks' }],
+    });
+    assert.equal(saveMock.callCount(), 0);
+  });
+
+  it('tests submitted connection fields', async () => {
+    stubKavita([{ id: 2, name: 'Ebooks', type: 2 }]);
+
+    const res = await request(app)
+      .post('/settings/books/test-kavita')
+      .send({ kavita: { url: 'http://submitted.test', apiKey: 'new-key' } });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.expiresAt, null);
+  });
+
+  it('returns a failure result when Kavita rejects the key', async () => {
+    stubs.push(
+      mock.method(KavitaAPI.prototype, 'getAuthKeyExpiry', async () => {
+        throw new KavitaError(401, 'Kavita rejected the API key.');
+      })
+    );
+
+    const res = await request(app)
+      .post('/settings/books/test-kavita')
+      .send({ kavita: { url: 'http://kavita.test', apiKey: 'bad' } });
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, {
+      ok: false,
+      error: 'Kavita rejected the API key.',
+    });
+  });
+
+  it('rejects invalid connection fields', async () => {
+    const res = await request(app)
+      .post('/settings/books/test-kavita')
+      .send({ kavita: { url: 5 } });
+
+    assert.equal(res.status, 400);
+    assert.equal(res.body.ok, false);
+  });
+
+  it('requires MANAGE_SETTINGS', async () => {
+    const res = await request(createApp(false))
+      .post('/settings/books/test-kavita')
+      .send({});
+
+    assert.equal(res.status, 403);
+  });
+
+  it('restarts jobs when Kavita becomes configured', async () => {
+    settings.books = structuredClone(storedBooks);
+
+    const res = await request(app)
+      .post('/settings/books')
+      .send({
+        ...storedBooks,
+        kavita: { ...storedBooks.kavita, url: 'http://kavita.test' },
+        defaultQuota: {},
+      });
+
+    assert.equal(res.status, 200);
+    assert.equal(startJobsMock.callCount(), 1);
+  });
+
+  it('does not restart jobs when the Kavita configuration is unchanged', async () => {
+    settings.books = structuredClone(storedBooks);
+
+    const res = await request(app)
+      .post('/settings/books')
+      .send({ ...storedBooks, defaultQuota: {} });
+
+    assert.equal(res.status, 200);
+    assert.equal(startJobsMock.callCount(), 0);
   });
 });
