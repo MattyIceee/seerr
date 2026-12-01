@@ -1,4 +1,5 @@
 import Spinner from '@app/assets/spinner.svg';
+import { BookRequestItem } from '@app/components/Books/BookRequest';
 import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
@@ -296,7 +297,7 @@ interface RequestItemProps {
   revalidateList: () => void;
 }
 
-const RequestItem = ({ request, revalidateList }: RequestItemProps) => {
+const MediaRequestItem = ({ request, revalidateList }: RequestItemProps) => {
   const { ref, inView } = useInView({
     triggerOnce: true,
   });
@@ -788,5 +789,15 @@ const RequestItem = ({ request, revalidateList }: RequestItemProps) => {
     </>
   );
 };
+
+const RequestItem = (props: RequestItemProps) =>
+  props.request.type === 'book' ? (
+    <BookRequestItem
+      request={props.request}
+      revalidateList={props.revalidateList}
+    />
+  ) : (
+    <MediaRequestItem {...props} />
+  );
 
 export default RequestItem;

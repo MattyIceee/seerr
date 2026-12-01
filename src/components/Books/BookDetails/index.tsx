@@ -14,18 +14,23 @@ import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import Tag from '@app/components/Common/Tag';
 import Tooltip from '@app/components/Common/Tooltip';
+import IssueModal from '@app/components/IssueModal';
 import Slider from '@app/components/Slider';
 import StatusBadge from '@app/components/StatusBadge';
 import useSettings from '@app/hooks/useSettings';
-import { useUser } from '@app/hooks/useUser';
+import { Permission, useUser } from '@app/hooks/useUser';
 import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
-import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
-import { canRequestFormat } from '@server/books/lib/permissionsExt';
+import {
+  ArrowDownTrayIcon,
+  ExclamationTriangleIcon,
+} from '@heroicons/react/24/outline';
 import type {
   BookAuthorBooksResponse,
   BookDetails as BookDetailsType,
 } from '@server/books/interfaces/book';
+import { canRequestFormat } from '@server/books/lib/permissionsExt';
+import { MediaStatus } from '@server/constants/media';
 import axios from 'axios';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -38,6 +43,7 @@ const messages = defineMessages('components.Books.BookDetails', {
   overview: 'Overview',
   overviewunavailable: 'Overview unavailable.',
   request: 'Request',
+  reportissue: 'Report an Issue',
   nothingToRequest:
     'Every audiobook and ebook edition is already requested or available.',
   noRequestableEditions: 'No audiobook or ebook editions are available.',
@@ -57,9 +63,10 @@ const BookDetails = () => {
   const intl = useIntl();
   const router = useRouter();
   const settings = useSettings();
-  const { user } = useUser();
+  const { user, hasPermission } = useUser();
   const booksEnabled = settings.currentSettings.booksEnabled;
   const [requestModal, setRequestModal] = useState(false);
+  const [showIssueModal, setShowIssueModal] = useState(false);
   const bookId = router.query.bookId;
 
   const {
@@ -119,10 +126,7 @@ const BookDetails = () => {
         <span>{intl.formatMessage(messages[format])}</span>
         <span className="media-fact-value">
           {getFormatStatus(editions) !== undefined ? (
-            <StatusBadge
-              status={getFormatStatus(editions)}
-              mediaType="book"
-            />
+            <StatusBadge status={getFormatStatus(editions)} mediaType="book" />
           ) : (
             intl.formatMessage(messages.notRequested)
           )}
@@ -164,6 +168,12 @@ const BookDetails = () => {
         </div>
       )}
       <PageTitle title={data.title} />
+      <IssueModal
+        onCancel={() => setShowIssueModal(false)}
+        show={showIssueModal}
+        mediaType="book"
+        hardcoverId={data.id}
+      />
       <BookRequestModal
         hardcoverId={data.id}
         show={requestModal}
@@ -197,9 +207,7 @@ const BookDetails = () => {
             )}
           </h1>
           {data.subtitle && (
-            <div className="mt-1 text-gray-300 xl:text-lg">
-              {data.subtitle}
-            </div>
+            <div className="mt-1 text-gray-300 xl:text-lg">{data.subtitle}</div>
           )}
           <span className="media-attributes">
             {authors.map((author, index) => (
@@ -250,6 +258,23 @@ const BookDetails = () => {
               </span>
             </Tooltip>
           )}
+          {(data.mediaInfo?.status === MediaStatus.AVAILABLE ||
+            data.mediaInfo?.status === MediaStatus.PARTIALLY_AVAILABLE) &&
+            hasPermission(
+              [Permission.CREATE_ISSUES, Permission.MANAGE_ISSUES],
+              { type: 'or' }
+            ) && (
+              <Tooltip content={intl.formatMessage(messages.reportissue)}>
+                <Button
+                  buttonType="warning"
+                  onClick={() => setShowIssueModal(true)}
+                  className="ml-2 first:ml-0"
+                  data-testid="book-report-issue"
+                >
+                  <ExclamationTriangleIcon />
+                </Button>
+              </Tooltip>
+            )}
         </div>
       </div>
       <div className="media-overview">
@@ -336,9 +361,9 @@ const BookDetails = () => {
             isLoading={false}
             isEmpty={false}
             placeholder={<BookCard.Placeholder />}
-            items={similar.results
-              .slice(0, 20)
-              .map((book) => <BookCard key={book.id} book={book} />)}
+            items={similar.results.slice(0, 20).map((book) => (
+              <BookCard key={book.id} book={book} />
+            ))}
           />
         </>
       )}

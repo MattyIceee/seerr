@@ -22,7 +22,10 @@ export interface BookEditions {
   unknown?: BookEdition[];
 }
 
-export type BookEditionRequest = Omit<EditionRequest, 'request'>;
+export type BookEditionRequest = Omit<EditionRequest, 'request'> & {
+  /** Availability of the requested edition, when listed with its request. */
+  editionStatus?: MediaStatus;
+};
 
 export interface BookRequestBody {
   hardcoverId: number;

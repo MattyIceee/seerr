@@ -1,4 +1,5 @@
 import Spinner from '@app/assets/spinner.svg';
+import { BookRequestCard } from '@app/components/Books/BookRequest';
 import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
@@ -217,7 +218,7 @@ interface RequestCardProps {
   onTitleData?: (requestId: number, title: MovieDetails | TvDetails) => void;
 }
 
-const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
+const MediaRequestCard = ({ request, onTitleData }: RequestCardProps) => {
   const { ref, inView } = useInView({
     triggerOnce: true,
   });
@@ -642,6 +643,13 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
     </>
   );
 };
+
+const RequestCard = (props: RequestCardProps) =>
+  props.request.type === 'book' ? (
+    <BookRequestCard request={props.request} />
+  ) : (
+    <MediaRequestCard {...props} />
+  );
 
 export default withProperties(RequestCard, {
   Placeholder: RequestCardPlaceholder,

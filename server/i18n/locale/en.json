@@ -33,6 +33,7 @@
   "notifications.agents.webpush.viewIssue": "View Issue",
   "notifications.agents.webpush.viewMedia": "View Media",
   "notifications.common.available": "Available",
+  "notifications.common.book": "book",
   "notifications.common.commentFrom": "Comment from {userName}",
   "notifications.common.declined": "Declined",
   "notifications.common.failed": "Failed",

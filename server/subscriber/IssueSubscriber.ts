@@ -21,7 +21,7 @@ export class IssueSubscriber implements EntitySubscriberInterface<Issue> {
 
   private async sendIssueNotification(entity: Issue, type: Notification) {
     let title: string;
-    let image: string;
+    let image: string | undefined;
     const tmdb = new TheMovieDb();
 
     try {
@@ -45,6 +45,14 @@ export class IssueSubscriber implements EntitySubscriberInterface<Issue> {
           tvshow.first_air_date ? ` (${tvshow.first_air_date.slice(0, 4)})` : ''
         }`;
         image = `https://image.tmdb.org/t/p/w600_and_h900_bestv2${tvshow.poster_path}`;
+      } else if (entity.media.mediaType === MediaType.BOOK) {
+        // Loaded lazily: the book modules import the entities.
+        const { getBookNotificationInfo } =
+          await import('@server/books/lib/notificationInfo');
+        const info = await getBookNotificationInfo(entity.media);
+
+        title = info.subject;
+        image = info.image;
       } else {
         return;
       }

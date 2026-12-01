@@ -1,6 +1,7 @@
 import Button from '@app/components/Common/Button';
 import Modal from '@app/components/Common/Modal';
 import { issueOptions } from '@app/components/IssueModal/constants';
+import { isIssueTypeOffered } from '@app/components/IssueModal/issueTypes';
 import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
 import { Permission, useUser } from '@app/hooks/useUser';
@@ -8,6 +9,7 @@ import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { Label, Radio, RadioGroup } from '@headlessui/react';
 import { ArrowRightCircleIcon } from '@heroicons/react/24/solid';
+import type { BookDetails } from '@server/books/interfaces/book';
 import { MediaStatus } from '@server/constants/media';
 import type Issue from '@server/entity/Issue';
 import type { MovieDetails } from '@server/models/Movie';
@@ -39,7 +41,10 @@ const messages = defineMessages('components.IssueModal.CreateIssueModal', {
   submitissue: 'Submit Issue',
 });
 
-const isMovie = (movie: MovieDetails | TvDetails): movie is MovieDetails => {
+// Books have a title like movies, so they take the same branch as a movie.
+const isMovie = (
+  movie: MovieDetails | TvDetails | BookDetails
+): movie is MovieDetails | BookDetails => {
   return (movie as MovieDetails).title !== undefined;
 };
 
@@ -48,8 +53,9 @@ const classNames = (...classes: string[]) => {
 };
 
 interface CreateIssueModalProps {
-  mediaType: 'movie' | 'tv';
+  mediaType: 'movie' | 'tv' | 'book';
   tmdbId?: number;
+  hardcoverId?: number;
   onCancel?: () => void;
 }
 
@@ -57,20 +63,27 @@ const CreateIssueModal = ({
   onCancel,
   mediaType,
   tmdbId,
+  hardcoverId,
 }: CreateIssueModalProps) => {
   const intl = useIntl();
   const settings = useSettings();
   const { hasPermission } = useUser();
   const { addToast } = useToasts();
-  const { data, error } = useSWR<MovieDetails | TvDetails>(
-    tmdbId ? `/api/v1/${mediaType}/${tmdbId}` : null
+  const mediaId = mediaType === 'book' ? hardcoverId : tmdbId;
+  const { data, error } = useSWR<MovieDetails | TvDetails | BookDetails>(
+    mediaId ? `/api/v1/${mediaType}/${mediaId}` : null
+  );
+  const availableIssueOptions = issueOptions.filter((option) =>
+    isIssueTypeOffered(option.issueType, mediaType)
   );
 
-  if (!tmdbId) {
+  if (!mediaId) {
     return null;
   }
 
-  const availableSeasons = (data?.mediaInfo?.seasons ?? [])
+  const availableSeasons = (
+    (data && !isMovie(data) ? data.mediaInfo?.seasons : undefined) ?? []
+  )
     .filter(
       (season) =>
         season.status === MediaStatus.AVAILABLE ||
@@ -93,7 +106,7 @@ const CreateIssueModal = ({
   return (
     <Formik
       initialValues={{
-        selectedIssue: issueOptions[0],
+        selectedIssue: availableIssueOptions[0],
         message: '',
         problemSeason: availableSeasons.length === 1 ? availableSeasons[0] : 0,
         problemEpisode: 0,
@@ -157,7 +170,11 @@ const CreateIssueModal = ({
             onOk={() => handleSubmit()}
             okText={intl.formatMessage(messages.submitissue)}
             loading={!data && !error}
-            backdrop={`https://image.tmdb.org/t/p/w1920_and_h800_multi_faces/${data?.backdropPath}`}
+            backdrop={
+              data && 'backdropPath' in data
+                ? `https://image.tmdb.org/t/p/w1920_and_h800_multi_faces/${data.backdropPath}`
+                : undefined
+            }
           >
             {mediaType === 'tv' && data && !isMovie(data) && (
               <>
@@ -243,7 +260,7 @@ const CreateIssueModal = ({
             >
               <Label className="sr-only">Select an Issue</Label>
               <div className="-space-y-px overflow-hidden rounded-md bg-gray-800/30">
-                {issueOptions.map((setting, index) => (
+                {availableIssueOptions.map((setting, index) => (
                   <Radio
                     key={`issue-type-${setting.issueType}`}
                     as="div"
@@ -251,7 +268,7 @@ const CreateIssueModal = ({
                     className={({ checked }) =>
                       classNames(
                         index === 0 ? 'rounded-tl-md rounded-tr-md' : '',
-                        index === issueOptions.length - 1
+                        index === availableIssueOptions.length - 1
                           ? 'rounded-bl-md rounded-br-md'
                           : '',
                         checked

@@ -3,6 +3,10 @@ export enum IssueType {
   AUDIO = 2,
   SUBTITLES = 3,
   OTHER = 4,
+  WRONG_EDITION = 5,
+  METADATA = 6,
+  CHAPTERS = 7,
+  FILE_QUALITY = 8,
 }
 
 export enum IssueStatus {
@@ -15,4 +19,8 @@ export const IssueTypeName = {
   [IssueType.VIDEO]: 'Video',
   [IssueType.SUBTITLES]: 'Subtitle',
   [IssueType.OTHER]: 'Other',
+  [IssueType.WRONG_EDITION]: 'Wrong Edition',
+  [IssueType.METADATA]: 'Metadata',
+  [IssueType.CHAPTERS]: 'Chapters',
+  [IssueType.FILE_QUALITY]: 'File Quality',
 };

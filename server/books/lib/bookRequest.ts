@@ -13,6 +13,7 @@ import {
   canRequestFormat,
   type BookFormat,
 } from '@server/books/lib/permissionsExt';
+import { refreshBookStatusForRequest } from '@server/books/lib/status';
 import { booksEnabled } from '@server/books/lib/switch';
 import {
   MediaRequestStatus,
@@ -330,6 +331,8 @@ export const requestBook = async (
             await dispatchEditions(existingRequest, entityManager);
           }
 
+          await refreshBookStatusForRequest(existingRequest.id, entityManager);
+
           return mapRequest(existingRequest, [
             ...existingEditionRequests,
             ...newEditionRequests,
@@ -400,6 +403,8 @@ export const requestBook = async (
           await dispatchEditions(request, entityManager);
         }
 
+        await refreshBookStatusForRequest(request.id, entityManager);
+
         return mapRequest(request, editionRequests);
       })
     )
@@ -422,6 +427,7 @@ export const updateBookRequestStatus = async (
       { status: request.status }
     );
     await manager.save(request);
+    await refreshBookStatusForRequest(request.id, manager);
 
     const editionRequests = await manager.find(EditionRequest, {
       where: { request: { id: request.id } },
