@@ -13,12 +13,9 @@ import type {
   TmdbMovieResult,
   TmdbSearchMultiResponse,
 } from '@server/api/themoviedb/interfaces';
-import ScriptoriumAPI, {
-  type ScriptoriumPagedResponse,
-  type ScriptoriumSearchResult,
-} from '@server/books/api/scriptorium';
+import ScriptoriumAPI from '@server/books/api/scriptorium';
 import { MediaType } from '@server/constants/media';
-import { getRepository } from '@server/datasource';
+import '@server/datasource';
 import Media from '@server/entity/Media';
 import type { User } from '@server/entity/User';
 import { getSettings } from '@server/lib/settings';
@@ -52,32 +49,6 @@ const tmdbPage: TmdbSearchMultiResponse = {
   total_results: 30,
   results: [movie(101), movie(102)],
 };
-
-const book = (id: number): ScriptoriumSearchResult => ({
-  mediaType: 'book',
-  id,
-  title: `Book ${id}`,
-  subtitle: null,
-  authors: [{ id: id + 1000, name: `Author ${id}` }],
-  releaseYear: 2026,
-  coverUrl: null,
-  rating: 4.5,
-  usersCount: id,
-  hasAudiobook: true,
-  hasEbook: true,
-  series: [],
-});
-
-const scriptoriumPage = (
-  results: ScriptoriumSearchResult[],
-  overrides: Partial<ScriptoriumPagedResponse<ScriptoriumSearchResult>> = {}
-): ScriptoriumPagedResponse<ScriptoriumSearchResult> => ({
-  page: 1,
-  totalPages: 1,
-  totalResults: results.length,
-  results,
-  ...overrides,
-});
 
 const searchMultiMock = mock.fn<TheMovieDb['searchMulti']>();
 const scriptoriumSearchMock = mock.fn<ScriptoriumAPI['search']>();
@@ -141,9 +112,12 @@ beforeEach(() => {
   searchMultiMock.mock.resetCalls();
   searchMultiMock.mock.mockImplementation(async () => tmdbPage);
   scriptoriumSearchMock.mock.resetCalls();
-  scriptoriumSearchMock.mock.mockImplementation(async () =>
-    scriptoriumPage([])
-  );
+  scriptoriumSearchMock.mock.mockImplementation(async () => ({
+    page: 1,
+    totalPages: 1,
+    totalResults: 0,
+    results: [],
+  }));
   relatedMediaMock = mock.method(Media, 'getRelatedMedia').mock;
   relatedMediaMock.mockImplementation(async () => []);
 });
@@ -194,37 +168,35 @@ describe('GET /search', () => {
     );
   });
 
-  it('merges book results and sums the envelope when books are on', async () => {
+  it('never calls the books metadata service when books are on', async () => {
     settings.books.enabled = true;
-    const bookMedia = await getRepository(Media).save(
-      new Media({
-        mediaType: MediaType.BOOK,
-        hardcoverId: 201,
-      })
-    );
-    scriptoriumSearchMock.mock.mockImplementation(async () =>
-      scriptoriumPage([book(201), book(202)], {
-        totalPages: 3,
-        totalResults: 40,
-      })
-    );
 
     const res = await request(app)
       .get('/search')
       .query({ query: 'example', page: 1, language: 'en' });
 
     assert.equal(res.status, 200);
-    assert.equal(res.body.page, 1);
-    assert.equal(res.body.totalPages, 3);
-    assert.equal(res.body.totalResults, 70);
+    assert.equal(res.body.totalResults, tmdbPage.total_results);
     assert.deepEqual(
       res.body.results.map((result: { id: number }) => result.id),
-      [101, 201, 102, 202]
+      [101, 102]
     );
-    assert.equal(res.body.results[1].mediaInfo.id, bookMedia.id);
-    assert.deepEqual(scriptoriumSearchMock.mock.calls[0].arguments, [
-      'example',
-      { type: 'all', page: 1 },
-    ]);
+    assert.ok(
+      res.body.results.every(
+        (result: { mediaType: string }) => result.mediaType === 'movie'
+      )
+    );
+    assert.equal(scriptoriumSearchMock.mock.callCount(), 0);
+  });
+
+  it('does not wait for a slow books metadata service', async () => {
+    settings.books.enabled = true;
+    scriptoriumSearchMock.mock.mockImplementation(() => new Promise(() => {}));
+
+    const started = Date.now();
+    const res = await request(app).get('/search').query({ query: 'example' });
+
+    assert.equal(res.status, 200);
+    assert.ok(Date.now() - started < 2000);
   });
 });

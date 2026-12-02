@@ -4,6 +4,7 @@ import bookDetailsRoutes from './details';
 import bookListRoutes from './lists';
 import bookPermissionRoutes from './permissions';
 import bookRequestRoutes from './request';
+import bookSearchRoutes from './search';
 
 export const createBookRoutes = (
   detailsRouter = bookDetailsRoutes,
@@ -22,6 +23,7 @@ export const createBookRoutes = (
   bookRoutes.use('/permissions', bookPermissionRoutes);
   // Before the details router, whose `/:hardcoverId` would otherwise match `/lists`.
   bookRoutes.use('/lists', bookListRoutes);
+  bookRoutes.use('/search', bookSearchRoutes);
 
   bookRoutes.get('/status', (_req, res) => {
     res.status(200).json({ enabled: true });

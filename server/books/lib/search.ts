@@ -1,18 +1,14 @@
-import type { TmdbSearchMultiResponse } from '@server/api/themoviedb/interfaces';
 import ScriptoriumAPI, {
   type ScriptoriumBookSummary,
-  type ScriptoriumPagedResponse,
   type ScriptoriumSearchResult,
 } from '@server/books/api/scriptorium';
-import Media from '@server/entity/Media';
+import type Media from '@server/entity/Media';
 import type { User } from '@server/entity/User';
 import { getSettings } from '@server/lib/settings';
-import logger from '@server/logger';
-import {
-  mapSearchResults,
-  type CollectionResult,
-  type PersonResult,
-  type Results,
+import type {
+  CollectionResult,
+  PersonResult,
+  Results,
 } from '@server/models/Search';
 import { getRelatedBookMedia } from './relatedMedia';
 
@@ -100,7 +96,7 @@ const mapHardcoverCollectionResult = (
 const mapScriptoriumResult = (
   result: ScriptoriumSearchResult,
   media?: Media
-): Results | BookResult => {
+): BookResult | HardcoverPersonResult | HardcoverCollectionResult => {
   switch (result.mediaType) {
     case 'book':
       return mapBookResult(result, media);
@@ -111,120 +107,80 @@ const mapScriptoriumResult = (
   }
 };
 
-const interleaveResults = <T, U>(
-  tmdbResults: T[],
-  bookResults: U[]
-): (T | U)[] => {
-  const results: (T | U)[] = [];
-  const length = Math.max(tmdbResults.length, bookResults.length);
+export const BOOK_SEARCH_TIMEOUT_MS = 20000;
 
-  for (let index = 0; index < length; index += 1) {
-    if (index < tmdbResults.length) {
-      results.push(tmdbResults[index]);
-    }
+/**
+ * `book` returns only books and is the fast path. `related` returns authors and
+ * series, which scriptorium resolves separately and more slowly.
+ */
+export type BookSearchKind = 'book' | 'related';
 
-    if (index < bookResults.length) {
-      results.push(bookResults[index]);
-    }
+const withTimeout = async <T>(
+  promise: Promise<T>,
+  timeoutMs: number
+): Promise<T> => {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('Book search timed out.')),
+      timeoutMs
+    );
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
   }
-
-  return results;
 };
 
-export const BOOK_SEARCH_TIMEOUT_MS = 4000;
-
-export const mergeBookResults = async (
-  tmdbPage: TmdbSearchMultiResponse | Promise<TmdbSearchMultiResponse>,
+/**
+ * Searches scriptorium. Throws when the lookup fails or exceeds the timeout.
+ */
+export const searchBooks = async (
   query: string,
   page: number,
   user?: User,
-  bookTimeoutMs = BOOK_SEARCH_TIMEOUT_MS
+  kind: BookSearchKind = 'book',
+  timeoutMs = BOOK_SEARCH_TIMEOUT_MS
 ): Promise<BookSearchResponse> => {
-  const bookPagePromise: Promise<
-    ScriptoriumPagedResponse<ScriptoriumSearchResult> | undefined
-  > = (async () => {
-    try {
-      const scriptorium = new ScriptoriumAPI(getSettings().books.scriptorium);
-      // Never let a slow book lookup hold back movie and TV results.
-      let timer: NodeJS.Timeout | undefined;
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error('Book search timed out.')),
-          bookTimeoutMs
-        );
-      });
-      try {
-        return await Promise.race([
-          scriptorium.search(query, {
-            type: 'all',
-            page: Number.isInteger(page) && page > 0 ? page : 1,
-          }),
-          timeout,
-        ]);
-      } finally {
-        clearTimeout(timer);
-      }
-    } catch (error) {
-      logger.error('Something went wrong retrieving book search results', {
-        label: 'API',
-        errorMessage: error.message,
-        query,
-      });
-      return undefined;
-    }
-  })();
+  const scriptorium = new ScriptoriumAPI(getSettings().books.scriptorium);
+  const safePage = Number.isInteger(page) && page > 0 ? page : 1;
 
-  const [resolvedTmdbPage, bookPage] = await Promise.all([
-    tmdbPage,
-    bookPagePromise,
-  ]);
-
-  const [tmdbMedia, bookMedia] = await Promise.all([
-    Media.getRelatedMedia(
-      user,
-      resolvedTmdbPage.results.map((result) => ({
-        tmdbId: result.id,
-        mediaType: result.media_type,
-      }))
-    ),
-    bookPage
-      ? getRelatedBookMedia(
-          user,
-          bookPage.results
-            .filter(
-              (result): result is ScriptoriumBookResult =>
-                result.mediaType === 'book'
-            )
-            .map((result) => result.id)
-        )
-      : Promise.resolve([]),
-  ]);
-
-  const tmdbResults = mapSearchResults(resolvedTmdbPage.results, tmdbMedia);
-
-  if (!bookPage) {
-    return {
-      page: resolvedTmdbPage.page,
-      totalPages: resolvedTmdbPage.total_pages,
-      totalResults: resolvedTmdbPage.total_results,
-      results: tmdbResults,
-    };
-  }
-
-  const bookResults = bookPage.results.map((result) =>
-    mapScriptoriumResult(
-      result,
-      result.mediaType === 'book'
-        ? // getRelatedBookMedia already applies Media.filter(user).
-          bookMedia.find((media) => media.hardcoverId === result.id)
-        : undefined
-    )
+  const pages = await withTimeout(
+    kind === 'book'
+      ? scriptorium
+          .search(query, { type: 'book', page: safePage })
+          .then((result) => [result])
+      : Promise.all([
+          scriptorium.search(query, { type: 'author', page: safePage }),
+          scriptorium.search(query, { type: 'series', page: safePage }),
+        ]),
+    timeoutMs
   );
 
+  const bookIds = pages.flatMap((result) =>
+    result.results
+      .filter(
+        (item): item is ScriptoriumBookResult => item.mediaType === 'book'
+      )
+      .map((item) => item.id)
+  );
+  const bookMedia = await getRelatedBookMedia(user, bookIds);
+
   return {
-    page: resolvedTmdbPage.page,
-    totalPages: Math.max(resolvedTmdbPage.total_pages, bookPage.totalPages),
-    totalResults: resolvedTmdbPage.total_results + bookPage.totalResults,
-    results: interleaveResults(tmdbResults, bookResults),
+    page: safePage,
+    totalPages: Math.max(0, ...pages.map((result) => result.totalPages)),
+    totalResults: pages.reduce((sum, result) => sum + result.totalResults, 0),
+    results: pages.flatMap((result) =>
+      result.results.map((item) =>
+        mapScriptoriumResult(
+          item,
+          item.mediaType === 'book'
+            ? // getRelatedBookMedia already applies Media.filter(user).
+              bookMedia.find((media) => media.hardcoverId === item.id)
+            : undefined
+        )
+      )
+    ),
   };
 };

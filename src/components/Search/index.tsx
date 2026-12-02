@@ -1,4 +1,5 @@
 import type { BookCardItem } from '@app/components/Books/bookList';
+import BookSearchResults from '@app/components/Books/BookSearchResults';
 import Header from '@app/components/Common/Header';
 import ListView from '@app/components/Common/ListView';
 import PageTitle from '@app/components/Common/PageTitle';
@@ -53,6 +54,7 @@ const Search = () => {
         isReachingEnd={isReachingEnd}
         onScrollBottom={fetchMore}
       />
+      <BookSearchResults query={router.query.query} />
     </>
   );
 };

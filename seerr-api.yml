@@ -6796,8 +6796,7 @@ paths:
                     type: number
   /search:
     get:
-      summary: Search for movies, TV shows, people, books, authors, or series
-      description: Returns interleaved movie, TV, people, book, author, and series results when books are enabled.
+      summary: Search for movies, TV shows, or people
       tags:
         - search
       parameters:
@@ -6842,9 +6841,6 @@ paths:
                         - $ref: '#/components/schemas/MovieResult'
                         - $ref: '#/components/schemas/TvResult'
                         - $ref: '#/components/schemas/PersonResult'
-                        - $ref: '#/components/schemas/BookResult'
-                        - $ref: '#/components/schemas/HardcoverPersonResult'
-                        - $ref: '#/components/schemas/HardcoverCollectionResult'
   /search/keyword:
     get:
       summary: Search for keywords
@@ -9612,6 +9608,61 @@ paths:
         '500':
           description: Unable to evaluate override rules
 
+  /book/search:
+    get:
+      summary: Search for books, authors, or series
+      description: Searches the books metadata service, separately from `/search` so that movie and TV results never wait for it. `kind=book` (the default) returns books only and is the fast path; `kind=related` returns authors and series. Returns 404 while books are disabled.
+      tags:
+        - books
+      parameters:
+        - in: query
+          name: query
+          required: true
+          schema:
+            type: string
+            example: 'Dune'
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: kind
+          schema:
+            type: string
+            enum: [book, related]
+            default: book
+      responses:
+        '200':
+          description: Results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  page:
+                    type: number
+                    example: 1
+                  totalPages:
+                    type: number
+                    example: 5
+                  totalResults:
+                    type: number
+                    example: 100
+                  results:
+                    type: array
+                    items:
+                      anyOf:
+                        - $ref: '#/components/schemas/BookResult'
+                        - $ref: '#/components/schemas/HardcoverPersonResult'
+                        - $ref: '#/components/schemas/HardcoverCollectionResult'
+        '400':
+          description: Invalid query, page, or kind
+        '404':
+          description: Books are disabled
+        '500':
+          description: Unable to retrieve book search results
   /book/lists:
     get:
       summary: Get available book lists
