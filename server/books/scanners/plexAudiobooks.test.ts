@@ -438,6 +438,17 @@ describe('PlexAudiobooksScanner', () => {
     assert.equal(scanner.status().unrecognized, 1);
   });
 
+  it('tolerates an empty recently-added response', async () => {
+    getRecentlyAddedImpl = async () =>
+      undefined as unknown as Awaited<ReturnType<typeof getRecentlyAddedImpl>>;
+
+    const scanner = new PlexAudiobooksScanner(true, 'test');
+    await scanner.run();
+
+    assert.equal(await getRepository(Media).count(), 0);
+    assert.equal(scanner.status().running, false);
+  });
+
   it('does nothing when books are disabled', async () => {
     settings.books.enabled = false;
     getLibraryContentsImpl = async () => {

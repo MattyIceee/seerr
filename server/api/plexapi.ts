@@ -267,7 +267,8 @@ class PlexAPI extends ExternalAPI {
       }
     );
 
-    return response.MediaContainer.Metadata;
+    // Plex omits Metadata when nothing matches.
+    return response.MediaContainer.Metadata ?? [];
   }
 }
 

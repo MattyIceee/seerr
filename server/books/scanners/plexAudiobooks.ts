@@ -234,7 +234,9 @@ class PlexAudiobooksScanner {
       'artist'
     );
 
-    const albums = response.filter((item) => item.type === 'album');
+    const albums = (response ?? []).filter(
+      (item) => item.type === 'album'
+    );
     this.total = albums.length;
     this.progress = 0;
 

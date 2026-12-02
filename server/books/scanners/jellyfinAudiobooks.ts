@@ -188,7 +188,9 @@ class JellyfinAudiobooksScanner {
     sessionId: string
   ): Promise<void> {
     const response = await jfClient.getRecentlyAdded(library.id);
-    const albums = response.filter((item) => item.Type === 'MusicAlbum');
+    const albums = (response ?? []).filter(
+      (item) => item.Type === 'MusicAlbum'
+    );
     this.total = albums.length;
     this.progress = 0;
 
