@@ -77,6 +77,16 @@ const migrationsFor = async (database, forkOnly = false) => {
     .sort();
 };
 
+const expectedForkMigrations = async (database) =>
+  (await readdir(join(root, 'server', 'migration', database)))
+    .filter((file) => /^\d{13}-.+\.ts$/.test(file))
+    .filter((file) => Number(file.slice(0, 13)) >= 1900000000000)
+    .sort()
+    .map((file) => {
+      const [timestamp, name] = file.replace(/\.ts$/, '').split('-');
+      return `${name}${timestamp}`;
+    });
+
 const createDataSource = (database, options) =>
   new DataSource({
     type: database,
@@ -620,10 +630,11 @@ const runFresh = async (database, databaseFile) => {
       await initializeSqliteMigrations(dataSource);
     }
     const applied = await dataSource.runMigrations({ transaction: 'all' });
-    assert.ok(
-      applied.some(
-        (migration) => migration.name === 'BooksInitial1900000000000'
-      )
+    assert.deepEqual(
+      applied
+        .map((migration) => migration.name)
+        .filter((name) => Number(name.slice(-13)) >= 1900000000000),
+      await expectedForkMigrations(database)
     );
     await assertSchema(database, databaseFile);
   } finally {
@@ -692,7 +703,7 @@ const runUpgrade = async (database, databaseFile) => {
     const applied = await fork.runMigrations({ transaction: 'all' });
     assert.deepEqual(
       applied.map((migration) => migration.name),
-      ['BooksInitial1900000000000']
+      await expectedForkMigrations(database)
     );
     await assertSchema(database, databaseFile, baselineIndexNames);
 
@@ -732,7 +743,9 @@ const runUpgrade = async (database, databaseFile) => {
     if (database === 'sqlite') {
       await fork.query('PRAGMA foreign_keys = OFF');
     }
-    await fork.undoLastMigration({ transaction: 'all' });
+    for (const _migration of await expectedForkMigrations(database)) {
+      await fork.undoLastMigration({ transaction: 'all' });
+    }
     const downSchema =
       database === 'postgres'
         ? postgresDump()

@@ -55,6 +55,10 @@ WHERE "mediaId" IN (SELECT "id" FROM "media" WHERE "mediaType" = 'book');
 
 DELETE FROM "media" WHERE "mediaType" = 'book';
 
+-- Dropping these tables also removes everything later fork migrations added to
+-- them (the edition.hardcoverEditionId nullability, the partial unique index
+-- IDX_edition_media_book_level_format and edition_request.asin). Rows with a
+-- NULL hardcoverEditionId were deleted above, so no NOT NULL restore is needed.
 DROP TABLE "edition_request";
 DROP TABLE "edition";
 

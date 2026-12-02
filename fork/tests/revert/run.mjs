@@ -72,6 +72,16 @@ const migrationsFor = async (database, forkOnly = false) => {
     .sort();
 };
 
+const expectedForkMigrations = async (database) =>
+  (await readdir(join(root, 'server', 'migration', database)))
+    .filter((file) => /^\d{13}-.+\.ts$/.test(file))
+    .filter((file) => Number(file.slice(0, 13)) >= 1900000000000)
+    .sort()
+    .map((file) => {
+      const [timestamp, name] = file.replace(/\.ts$/, '').split('-');
+      return `${name}${timestamp}`;
+    });
+
 const createDataSource = (database, options) =>
   new DataSource({
     type: database,
@@ -327,14 +337,15 @@ const bookSeed = `
 
   INSERT INTO "edition" ("id", "mediaId", "hardcoverEditionId", "format", "status")
   VALUES (1001, 1001, 8001, 'audiobook', 1),
-         (1002, 1001, 8002, 'ebook', 1);
+         (1002, 1001, 8002, 'ebook', 1),
+         (1003, 1001, NULL, 'audiobook', 1);
 
   INSERT INTO "media_request" ("id", "status", "type", "mediaId", "requestedById", "modifiedById", "is4k")
   VALUES (1001, 1, 'book', 1001, 1, 2, false);
 
-  INSERT INTO "edition_request" ("id", "requestId", "format", "hardcoverEditionId", "status")
-  VALUES (1001, 1001, 'audiobook', 8001, 1),
-         (1002, 1001, 'ebook', 8002, 1);
+  INSERT INTO "edition_request" ("id", "requestId", "format", "hardcoverEditionId", "status", "asin")
+  VALUES (1001, 1001, 'audiobook', 8001, 1, 'B000000001'),
+         (1002, 1001, 'ebook', 8002, 1, NULL);
 
   INSERT INTO "watchlist" ("id", "ratingKey", "mediaType", "title", "hardcoverId", "requestedById", "mediaId")
   VALUES (1001, 'book-1001', 'book', 'Example Book', 7001, 1, 1001);
@@ -367,7 +378,7 @@ const applyMigrations = async (database, databaseFile, forkOnly) => {
     if (forkOnly) {
       assert.deepEqual(
         applied.map((migration) => migration.name),
-        ['BooksInitial1900000000000']
+        await expectedForkMigrations(database)
       );
     }
   } finally {
@@ -664,7 +675,7 @@ const runRoundTrip = async (database, databaseFile, withBookData) => {
       'SELECT COUNT(*) AS "count" FROM "edition_request"'
     );
     assert.equal(Number(books.count), 1);
-    assert.equal(Number(editions.count), 2);
+    assert.equal(Number(editions.count), 3);
     assert.equal(Number(editionRequests.count), 2);
 
     await execute(

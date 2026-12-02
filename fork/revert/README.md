@@ -11,8 +11,8 @@ other upstream data.
    write-ahead log is included.
 3. Keep the backup and `settings.json.books-backup` secure. They can contain credentials and personal data;
    never commit them to this public repository.
-4. Check out the same fork revision that created the database. If later fork migrations are added, update and
-   test the revert scripts before using them.
+4. Check out the same fork revision that created the database. The scripts undo every fork migration (timestamps
+   `1900000000000` and later); the round-trip test covers all of them.
 
 ## Postgres
 
@@ -67,9 +67,9 @@ If verification fails, stop Seerr and restore the database backup and original s
 
 ## What is removed and retained
 
-Removed: book media, editions, edition requests, book media requests and their dependents, book watchlist and
-blocklist entries, book issues and comments, the `edition`/`edition_request` tables, Hardcover columns and
-constraints, book user permission/quota columns, recorded `Books` migrations, and the top-level `books`
+Removed: book media, editions (including book-level editions with no Hardcover edition id), edition requests, book media requests and their dependents, book watchlist and
+blocklist entries, book issues and comments, the `edition`/`edition_request` tables (and with them the partial unique index and the `asin` column added by later fork migrations), Hardcover columns and
+constraints, book user permission/quota columns, every recorded `Books` fork migration, and the top-level `books`
 settings key.
 
 Retained: all upstream tables and columns, migration history before the fork's timestamp band, users, movie
