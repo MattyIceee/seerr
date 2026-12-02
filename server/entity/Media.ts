@@ -417,13 +417,21 @@ class Media {
     }
 
     if (this.mediaType === MediaType.BOOK) {
-      this.downloadStatus = downloadTracker.getBookProgress(
-        (this.editions ?? [])
+      this.downloadStatus = downloadTracker.getBookProgress({
+        externalIds: (this.editions ?? [])
           .map((edition) => edition.hardcoverEditionId)
           .filter(
             (id): id is number => typeof id === 'number' && Number.isInteger(id)
+          ),
+        asins: (this.requests ?? [])
+          .flatMap(
+            (request) =>
+              (request as unknown as { editionRequests?: { asin?: string | null }[] })
+                .editionRequests ?? []
           )
-      );
+          .map((editionRequest) => editionRequest.asin),
+        hardcoverBookId: this.hardcoverId,
+      });
     }
 
     if (this.mediaType === MediaType.TV) {

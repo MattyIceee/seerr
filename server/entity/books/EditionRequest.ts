@@ -21,6 +21,9 @@ class EditionRequest {
   @Column({ nullable: true, type: 'int' })
   public hardcoverEditionId?: number | null;
 
+  @Column({ nullable: true, type: 'varchar' })
+  public asin?: string | null;
+
   @Column({ type: 'int', default: MediaRequestStatus.PENDING })
   public status: MediaRequestStatus;
 

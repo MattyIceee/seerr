@@ -21,7 +21,12 @@ const createClient = () => new ScriptoriumAPI(getSettings().books.scriptorium);
 
 export type BookScriptoriumClient = Pick<
   ScriptoriumAPI,
-  'getBook' | 'getAuthor' | 'getAuthorBooks' | 'getSeries' | 'getSimilar'
+  | 'getBook'
+  | 'getAuthor'
+  | 'getAuthorBooks'
+  | 'getSeries'
+  | 'getSimilar'
+  | 'getBookAudiobooks'
 >;
 
 export const createBookDetailsRoutes = (
@@ -57,21 +62,47 @@ export const createBookDetailsRoutes = (
     '/:hardcoverId',
     async (req, res, next) => {
       try {
-        const book = await clientFactory().getBook(
-          Number(req.params.hardcoverId)
-        );
+        const client = clientFactory();
+        const hardcoverId = Number(req.params.hardcoverId);
+        const [book, audioCandidates] = await Promise.all([
+          client.getBook(hardcoverId),
+          client.getBookAudiobooks(hardcoverId).catch((error) => {
+            logger.debug('Unable to retrieve audiobook candidates', {
+              label: 'API',
+              errorMessage:
+                error instanceof Error ? error.message : 'Unknown error',
+              hardcoverId,
+            });
+            return [];
+          }),
+        ]);
 
         if (!book) {
           return next({ status: 404, message: 'Book not found.' });
         }
 
         const media = await getRelatedBookMedia(req.user, [book.id]);
-        return res.status(200).json(mapBookDetails(book, media[0]));
+        return res.status(200).json(
+          mapBookDetails(book, media[0], {
+            audioCandidates,
+          })
+        );
       } catch (error) {
         return handleError(error, next, 'Book', req.params.hardcoverId);
       }
     }
   );
+
+  bookDetailsRoutes.get('/:hardcoverId/audiobooks', async (req, res, next) => {
+    try {
+      const candidates = await clientFactory().getBookAudiobooks(
+        Number(req.params.hardcoverId)
+      );
+      return res.status(200).json(candidates);
+    } catch (error) {
+      return handleError(error, next, 'Book', req.params.hardcoverId);
+    }
+  });
 
   bookDetailsRoutes.get<{ hardcoverId: string }, BookAuthorBooksResponse>(
     '/:hardcoverId/similar',

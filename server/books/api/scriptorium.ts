@@ -52,6 +52,24 @@ export interface ScriptoriumEdition {
   coverUrl?: string | null;
 }
 
+export interface ScriptoriumAudioCandidate {
+  asin: string;
+  title: string;
+  subtitle?: string | null;
+  authors: string[];
+  narrators: string[];
+  coverUrl?: string | null;
+  releaseDate?: string | null;
+  runtimeMin?: number | null;
+  language?: string | null;
+  abridged?: boolean | null;
+}
+
+export interface ScriptoriumAudioBookCandidate
+  extends ScriptoriumAudioCandidate {
+  hardcoverEditionId?: number | null;
+}
+
 export interface ScriptoriumBook extends ScriptoriumBookSummary {
   description?: string | null;
   pages?: number | null;
@@ -339,6 +357,15 @@ class ScriptoriumAPI extends ExternalAPI {
       `/v1/books/${id}/similar`,
       { params: { page } }
     );
+
+  public getBookAudiobooks = async (
+    bookId: number
+  ): Promise<ScriptoriumAudioBookCandidate[]> => {
+    const candidates = await this.getResource<ScriptoriumAudioBookCandidate[]>(
+      `/v1/books/${bookId}/audiobooks`
+    );
+    return candidates ?? [];
+  };
 }
 
 export default ScriptoriumAPI;

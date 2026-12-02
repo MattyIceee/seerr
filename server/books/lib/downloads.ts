@@ -38,7 +38,9 @@ export const updateNabusDownloads = async (
       try {
         const queueItems = await nabus.getQueue();
         const items = queueItems.map((item) => ({
-          externalId: item.externalId,
+          externalId: item.externalId ?? null,
+          asin: item.asin ?? null,
+          hardcoverBookId: item.hardcoverBookId ?? null,
           // nabus sends null while the time is unknown; new Date(null) would show 1970.
           estimatedCompletionTime: item.estimatedCompletionTime
             ? new Date(item.estimatedCompletionTime)

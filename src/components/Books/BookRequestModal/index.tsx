@@ -9,7 +9,6 @@ import defineMessages from '@app/utils/defineMessages';
 import { Transition } from '@headlessui/react';
 import type {
   BookDetails,
-  BookEdition,
   BookQuotaResponse,
 } from '@server/books/interfaces/book';
 import { autoApprovesFormat } from '@server/books/lib/permissionsExt';
@@ -22,12 +21,15 @@ import {
   buildRequestBody,
   getDefaultEdition,
   getInitialSelection,
+  getOptionId,
   getRequestableFormats,
   getSelectedFormats,
+  isAudioChoice,
   isEditionTaken,
   isQuotaBlocking,
   toggleEdition,
   toggleFormat,
+  type BookAudioOption,
   type FormatSelection,
   type RequestFormat,
 } from './requestSelection';
@@ -60,10 +62,16 @@ const formatLabel = (intl: IntlShape, format: RequestFormat) =>
 
 const describeEdition = (
   intl: IntlShape,
-  edition: BookEdition,
+  edition: BookAudioOption,
   { full }: { full: boolean }
 ): string => {
-  const runtime = getRuntimeParts(edition.audioSeconds);
+  const runtime = getRuntimeParts(
+    !isAudioChoice(edition)
+      ? edition.audioSeconds
+      : typeof edition.runtimeMin === "number"
+        ? edition.runtimeMin * 60
+        : edition.audioSeconds
+  );
   const parts: (string | undefined)[] = [
     edition.narrators.length > 0
       ? intl.formatMessage(messages.narratedBy, {
@@ -77,7 +85,7 @@ const describeEdition = (
             minutes: runtime.minutes,
           })
       : undefined,
-    edition.publisher
+    !isAudioChoice(edition) && edition.publisher
       ? intl.formatMessage(messages.publisher, {
           publisher: edition.publisher,
         })
@@ -98,7 +106,7 @@ const describeEdition = (
       );
     }
 
-    if (edition.pages) {
+    if (!isAudioChoice(edition) && edition.pages) {
       parts.push(
         intl.formatMessage(messages.pages, {
           count: intl.formatNumber(edition.pages),
@@ -125,11 +133,11 @@ const describeEdition = (
 interface FormatSectionProps {
   book: BookDetails;
   format: RequestFormat;
-  picked: number[];
+  picked: string[];
   expanded: boolean;
   disabled: boolean;
   onToggleFormat: () => void;
-  onToggleEdition: (editionId: number) => void;
+  onToggleEdition: (editionId: string) => void;
   onToggleExpanded: () => void;
 }
 
@@ -197,20 +205,21 @@ const FormatSection = ({
         >
           {editions.map((edition) => {
             const taken = isEditionTaken(edition);
-            const id = `book-request-edition-${edition.id}`;
+            const optionId = getOptionId(edition);
+            const id = `book-request-edition-${optionId}`;
 
             return (
               <li
-                key={edition.id}
+                key={optionId}
                 className="flex items-start gap-3 p-3 text-sm"
               >
                 <input
                   id={id}
                   type="checkbox"
                   className="mt-1"
-                  checked={picked.includes(edition.id)}
+                  checked={picked.includes(optionId)}
                   disabled={disabled || taken}
-                  onChange={() => onToggleEdition(edition.id)}
+                  onChange={() => onToggleEdition(optionId)}
                 />
                 <label
                   htmlFor={id}
@@ -220,9 +229,9 @@ const FormatSection = ({
                 >
                   <div className="truncate">
                     {edition.title ??
-                      edition.editionFormat ??
+                      (!isAudioChoice(edition) ? edition.editionFormat : null) ??
                       intl.formatMessage(messages.untitledEdition, {
-                        id: edition.id,
+                        id: optionId,
                       })}
                   </div>
                   <div className="text-xs text-gray-400">
@@ -299,7 +308,7 @@ const BookRequestModalContent = ({
     try {
       await axios.post(
         '/api/v1/book/request',
-        buildRequestBody(hardcoverId, selection)
+        buildRequestBody(hardcoverId, selection, book)
       );
 
       mutate(`/api/v1/book/${hardcoverId}`);

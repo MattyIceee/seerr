@@ -27,7 +27,8 @@ export interface NabusRequest {
 
 export interface NabusRequestOptions {
   hardcoverBookId: number;
-  hardcoverEditionId: number;
+  hardcoverEditionId?: number | null;
+  asin?: string | null;
   format: NabusFormat;
   rootFolder: string;
   profileId: number;
@@ -35,7 +36,9 @@ export interface NabusRequestOptions {
 }
 
 export interface NabusQueueItem {
-  externalId: number;
+  externalId: number | null;
+  asin?: string | null;
+  hardcoverBookId?: number | null;
   size: number;
   sizeLeft: number;
   status: string;

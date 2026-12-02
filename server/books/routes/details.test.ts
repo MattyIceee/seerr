@@ -208,6 +208,7 @@ beforeEach(async () => {
     getAuthorBooks: getAuthorBooksClientMock,
     getSeries: getSeriesClientMock,
     getSimilar: getSimilarClientMock,
+    getBookAudiobooks: mock.fn(async () => []),
   };
   getBookMock.resetCalls();
   getAuthorMock.resetCalls();
@@ -305,6 +306,50 @@ describe('GET /api/v1/book/:hardcoverId/similar', () => {
 });
 
 describe('GET /api/v1/book/:hardcoverId', () => {
+  it('returns audiobook choices and merges matching Hardcover editions', async () => {
+    client.getBookAudiobooks = mock.fn(async () => [
+      {
+        asin: 'B0MERGED',
+        title: 'Merged Audio',
+        authors: ['Author'],
+        narrators: ['Narrator'],
+        hardcoverEditionId: 10,
+      },
+      {
+        asin: 'B0ONLY',
+        title: 'Audible Only',
+        authors: ['Author'],
+        narrators: ['Narrator'],
+      },
+    ]);
+
+    const res = await get('/api/v1/book/123');
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(
+      res.body.audioChoices.map((choice: { asin: string }) => choice.asin),
+      ['B0MERGED', 'B0ONLY']
+    );
+    assert.equal(res.body.audioChoices[0].hardcoverEditionId, 10);
+    assert.deepEqual(
+      res.body.editions.audiobook.map((edition: { id: number }) => edition.id),
+      [11]
+    );
+  });
+
+  it('falls back to Hardcover audiobook editions when scriptorium has no candidates', async () => {
+    client.getBookAudiobooks = mock.fn(async () => []);
+
+    const res = await get('/api/v1/book/123');
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.audioChoices, undefined);
+    assert.deepEqual(
+      res.body.editions.audiobook.map((edition: { id: number }) => edition.id),
+      [10, 11]
+    );
+  });
+
   it('returns grouped editions without local media', async () => {
     const res = await get('/api/v1/book/123');
 

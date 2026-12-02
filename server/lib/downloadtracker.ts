@@ -15,7 +15,9 @@ interface EpisodeNumberResult {
 }
 export interface DownloadingItem {
   mediaType: MediaType;
-  externalId: number;
+  externalId: number | null;
+  asin?: string | null;
+  hardcoverBookId?: number | null;
   size: number;
   sizeLeft: number;
   status: string;
@@ -57,15 +59,47 @@ class DownloadTracker {
     );
   }
 
-  public getBookProgress(externalIds: number[]): DownloadingItem[] {
-    if (!booksEnabled() || externalIds.length === 0) {
+  public getBookProgress({
+    externalIds = [],
+    asins = [],
+    hardcoverBookId,
+  }: {
+    externalIds?: number[];
+    asins?: (string | null | undefined)[];
+    hardcoverBookId?: number | null;
+  }): DownloadingItem[] {
+    const normalizedAsins = asins.filter(
+      (asin): asin is string => typeof asin === 'string' && asin.length > 0
+    );
+
+    if (
+      !booksEnabled() ||
+      (externalIds.length === 0 &&
+        normalizedAsins.length === 0 &&
+        hardcoverBookId == null)
+    ) {
       return [];
     }
 
     const editionIds = new Set(externalIds);
+    const asinSet = new Set(normalizedAsins);
 
     return [...new Set(Object.values(this.nabusServers))].flatMap((items) =>
-      items.filter((item) => editionIds.has(item.externalId))
+      items.filter((item) => {
+        if (item.externalId != null && editionIds.has(item.externalId)) {
+          return true;
+        }
+
+        if (item.asin && asinSet.has(item.asin)) {
+          return true;
+        }
+
+        return (
+          item.externalId == null &&
+          hardcoverBookId != null &&
+          item.hardcoverBookId === hardcoverBookId
+        );
+      })
     );
   }
 

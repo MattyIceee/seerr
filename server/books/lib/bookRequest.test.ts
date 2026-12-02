@@ -260,7 +260,10 @@ describe('book request validation and permissions', () => {
     const user = await createUser();
 
     const result = await requestBook(
-      requestBody(100, [{ format: 'audiobook' }, { format: 'ebook' }]),
+      requestBody(100, [
+        { format: 'audiobook', hardcoverEditionId: 101 },
+        { format: 'ebook', hardcoverEditionId: 201 },
+      ]),
       user,
       clientFactory
     );
@@ -522,7 +525,7 @@ describe('book edition resolution', () => {
     );
 
     const result = await requestBook(
-      requestBody(100, [{ format: 'audiobook' }]),
+      requestBody(100, [{ format: 'audiobook', hardcoverEditionId: 101 }]),
       user,
       clientFactory
     );
@@ -1110,7 +1113,10 @@ describe('book request transactions and status synchronization', () => {
     addBook(100);
     const user = await createUser();
     const request = await requestBook(
-      requestBody(100, [{ format: 'audiobook' }, { format: 'ebook' }]),
+      requestBody(100, [
+        { format: 'audiobook', hardcoverEditionId: 101 },
+        { format: 'ebook', hardcoverEditionId: 201 },
+      ]),
       user,
       clientFactory
     );
@@ -1138,7 +1144,10 @@ describe('book request transactions and status synchronization', () => {
     addBook(100);
     const user = await createUser();
     const request = await requestBook(
-      requestBody(100, [{ format: 'audiobook' }, { format: 'ebook' }]),
+      requestBody(100, [
+        { format: 'audiobook', hardcoverEditionId: 101 },
+        { format: 'ebook', hardcoverEditionId: 201 },
+      ]),
       user,
       clientFactory
     );

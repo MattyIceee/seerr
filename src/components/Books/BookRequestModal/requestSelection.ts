@@ -1,4 +1,5 @@
 import type {
+  BookAudioChoice,
   BookDetails,
   BookEdition,
   BookQuotaResponse,
@@ -15,10 +16,13 @@ export type RequestFormat = BookFormat;
 
 export const REQUEST_FORMATS: RequestFormat[] = ['audiobook', 'ebook'];
 
-/** Edition ids picked per format. An empty list means the format is off. */
-export type FormatSelection = Record<RequestFormat, number[]>;
+/** Picked option ids per format. Audiobooks may use Audible ASINs. */
+export type FormatSelection = Record<RequestFormat, string[]>;
 
-type EditionSource = Pick<BookDetails, 'editions' | 'preferredEditions'>;
+type EditionSource = Pick<
+  BookDetails,
+  'editions' | 'preferredEditions' | 'audioChoices'
+>;
 
 const TAKEN_STATUSES = new Set<MediaStatus>([
   MediaStatus.PENDING,
@@ -27,39 +31,67 @@ const TAKEN_STATUSES = new Set<MediaStatus>([
   MediaStatus.AVAILABLE,
 ]);
 
-/** Requested or available editions cannot be picked again. */
-export const isEditionTaken = (edition: Pick<BookEdition, 'status'>): boolean =>
-  edition.status !== undefined && TAKEN_STATUSES.has(edition.status);
+export type BookAudioOption = BookEdition | BookAudioChoice;
+
+export const isAudioChoice = (
+  option: BookAudioOption
+): option is BookAudioChoice => 'asin' in option;
+
+export const getOptionId = (option: BookAudioOption): string =>
+  isAudioChoice(option) ? option.asin : String(option.id);
+
+/** Requested or available options cannot be picked again. */
+export const isEditionTaken = (
+  option: Pick<BookEdition, 'status'>
+): boolean =>
+  option.status !== undefined && TAKEN_STATUSES.has(option.status);
+
+export const getAudioOptions = (book: EditionSource): BookAudioOption[] =>
+  book.audioChoices && book.audioChoices.length > 0
+    ? book.audioChoices
+    : (book.editions.audiobook ?? []);
 
 export const getSelectableEditions = (
   book: EditionSource,
   format: RequestFormat
-): BookEdition[] =>
-  (book.editions[format] ?? []).filter((edition) => !isEditionTaken(edition));
+): BookAudioOption[] => {
+  const options =
+    format === 'audiobook' ? getAudioOptions(book) : (book.editions.ebook ?? []);
+  return options.filter((option) => !isEditionTaken(option));
+};
 
-/** The preferred edition when it is still free, otherwise the first free one. */
+/** The preferred option when it is still free, otherwise the first free one. */
 export const getDefaultEdition = (
   book: EditionSource,
   format: RequestFormat
-): BookEdition | undefined => {
+): BookAudioOption | undefined => {
   const selectable = getSelectableEditions(book, format);
+
+  if (format === 'audiobook' && book.audioChoices?.length) {
+    return selectable[0];
+  }
 
   return (
     selectable.find(
-      (edition) => edition.id === book.preferredEditions?.[format]
+      (option) =>
+        !isAudioChoice(option) &&
+        option.id === book.preferredEditions?.[format]
     ) ?? selectable[0]
   );
 };
 
-/** Formats the book has editions for and the user may request. */
+/** Formats the book has options for and the user may request. */
 export const getRequestableFormats = (
-  book: Pick<BookDetails, 'editions'>,
+  book: Pick<BookDetails, 'editions' | 'audioChoices' | 'preferredEditions'>,
   user: PermissionExtUser
 ): RequestFormat[] =>
-  REQUEST_FORMATS.filter(
-    (format) =>
-      (book.editions[format]?.length ?? 0) > 0 && canRequestFormat(user, format)
-  );
+  REQUEST_FORMATS.filter((format) => {
+    const count =
+      format === 'audiobook'
+        ? getAudioOptions(book).length
+        : (book.editions.ebook?.length ?? 0);
+    return count > 0 && canRequestFormat(user, format);
+  });
 
 /** True when at least one requestable format still has a free edition. */
 export const hasSelectableEdition = (
@@ -81,11 +113,13 @@ export const getInitialSelection = (
   const selection: FormatSelection = { audiobook: [], ebook: [] };
 
   for (const format of formats) {
-    const untouched = !(book.editions[format] ?? []).some(isEditionTaken);
+    const options =
+      format === 'audiobook' ? getAudioOptions(book) : (book.editions.ebook ?? []);
+    const untouched = !options.some(isEditionTaken);
     const defaultEdition = getDefaultEdition(book, format);
 
-    if (untouched && defaultEdition) {
-      selection[format] = [defaultEdition.id];
+    if (defaultEdition && (untouched || (format === 'audiobook' && !!book.audioChoices?.length))) {
+      selection[format] = [getOptionId(defaultEdition)];
     }
   }
 
@@ -105,7 +139,7 @@ export const toggleFormat = (
   const defaultEdition = getDefaultEdition(book, format);
 
   return defaultEdition
-    ? { ...selection, [format]: [defaultEdition.id] }
+    ? { ...selection, [format]: [getOptionId(defaultEdition)] }
     : selection;
 };
 
@@ -113,12 +147,12 @@ export const toggleFormat = (
 export const toggleEdition = (
   selection: FormatSelection,
   format: RequestFormat,
-  editionId: number
+  optionId: string
 ): FormatSelection => ({
   ...selection,
-  [format]: selection[format].includes(editionId)
-    ? selection[format].filter((id) => id !== editionId)
-    : [...selection[format], editionId],
+  [format]: selection[format].includes(optionId)
+    ? selection[format].filter((id) => id !== optionId)
+    : [...selection[format], optionId],
 });
 
 export const getSelectedFormats = (
@@ -128,16 +162,39 @@ export const getSelectedFormats = (
 
 export const buildRequestBody = (
   hardcoverId: number,
-  selection: FormatSelection
-): BookRequestBody => ({
-  hardcoverId,
-  editions: REQUEST_FORMATS.flatMap((format) =>
-    selection[format].map((hardcoverEditionId) => ({
-      format,
-      hardcoverEditionId,
-    }))
-  ),
-});
+  selection: FormatSelection,
+  book?: EditionSource
+): BookRequestBody => {
+  const audiobookOptions = book ? getAudioOptions(book) : [];
+  const audiobookById = new Map(
+    audiobookOptions.map((option) => [getOptionId(option), option])
+  );
+
+  return {
+    hardcoverId,
+    editions: REQUEST_FORMATS.flatMap((format) =>
+      selection[format].map((optionId) => {
+        if (format === 'audiobook') {
+          const option = audiobookById.get(optionId);
+          if (option && isAudioChoice(option)) {
+            return {
+              format,
+              asin: option.asin,
+              ...(option.hardcoverEditionId
+                ? { hardcoverEditionId: option.hardcoverEditionId }
+                : {}),
+            };
+          }
+        }
+
+        return {
+          format,
+          hardcoverEditionId: Number(optionId),
+        };
+      })
+    ),
+  };
+};
 
 /** Whether the user already has a pending or approved request for the book. */
 export const hasActiveRequest = (

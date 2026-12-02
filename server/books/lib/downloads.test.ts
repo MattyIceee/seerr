@@ -78,6 +78,8 @@ describe('updateNabusDownloads', () => {
       1: [
         {
           externalId: 101,
+          asin: null,
+          hardcoverBookId: null,
           estimatedCompletionTime: new Date('2026-11-29T12:05:00Z'),
           mediaType: MediaType.BOOK,
           size: 1000,
@@ -216,5 +218,21 @@ describe('updateNabusDownloads', () => {
       downloads[2].map((item) => item.externalId),
       [202]
     );
+  });
+
+  it('maps ASIN-only queue items for matching', async () => {
+    getQueueMock.mockImplementation(async () => [
+      createQueueItem({
+        externalId: null,
+        asin: 'B0TEST',
+        hardcoverBookId: 123,
+        downloadId: 'download-asin',
+      }),
+    ]);
+
+    const downloads = await updateNabusDownloads();
+    assert.equal(downloads[1][0].asin, 'B0TEST');
+    assert.equal(downloads[1][0].hardcoverBookId, 123);
+    assert.equal(downloads[1][0].externalId, null);
   });
 });

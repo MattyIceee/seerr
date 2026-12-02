@@ -31,6 +31,8 @@ const REFS: Record<string, string[]> = {
   ScriptoriumBook: ['Book'],
   ScriptoriumAuthor: ['Author'],
   ScriptoriumSeries: ['Series'],
+  ScriptoriumAudioCandidate: ['AudioCandidate'],
+  ScriptoriumAudioBookCandidate: ['AudioBookCandidate'],
   // generic parameter of ScriptoriumPagedResponse
   T: ['BookSummary', 'SearchResult'],
 };
@@ -44,6 +46,8 @@ const PAIRS: [declared: string, schema: string][] = [
   ['ScriptoriumBook', 'Book'],
   ['ScriptoriumAuthor', 'Author'],
   ['ScriptoriumSeries', 'Series'],
+  ['ScriptoriumAudioCandidate', 'AudioCandidate'],
+  ['ScriptoriumAudioBookCandidate', 'AudioBookCandidate'],
   ['ScriptoriumPagedResponse', 'PagedBooks'],
   ['ScriptoriumWhoami', 'WhoamiResponse'],
 ];
@@ -54,6 +58,7 @@ const ENDPOINT_RESPONSES: Record<string, string> = {
   '/v1/books/{}': 'Book',
   '/v1/books/batch': 'BookBatchResponse',
   '/v1/books/{}/similar': 'PagedBooks',
+  '/v1/books/{}/audiobooks': 'AudioBookCandidate',
   '/v1/editions/{}': 'Edition',
   '/v1/authors/{}': 'Author',
   '/v1/authors/{}/books': 'AuthorBooksResponse',
@@ -98,10 +103,13 @@ const responseSchema = (
   const get = doc.paths[specPath]?.get as {
     responses?: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   };
+  const schema =
+    get?.responses?.['200']?.content?.['application/json']?.schema;
 
-  return get?.responses?.['200']?.content?.['application/json']?.schema?.$ref
-    ?.split('/')
-    .pop();
+  return (
+    schema?.$ref?.split('/').pop() ??
+    schema?.items?.$ref?.split('/').pop()
+  );
 };
 
 const checkTypes = (doc: OpenApiDocument): string[] => {

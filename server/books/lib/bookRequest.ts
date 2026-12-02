@@ -48,7 +48,8 @@ export type BookRequestClient = Pick<ScriptoriumAPI, 'getBook'>;
 
 interface ResolvedEdition {
   format: BookFormat;
-  hardcoverEditionId: number;
+  hardcoverEditionId: number | null;
+  asin?: string | null;
 }
 
 const createClient = (): BookRequestClient =>
@@ -72,18 +73,53 @@ const validateBody = (body: BookRequestBody): void => {
         'Edition format must be audiobook or ebook.'
       );
     }
+
+    if (edition.asin !== undefined) {
+      if (typeof edition.asin !== 'string' || !edition.asin.trim()) {
+        throw new BookRequestValidationError('asin must be a non-empty string.');
+      }
+      if (edition.format !== 'audiobook') {
+        throw new BookRequestValidationError(
+          'asin is only supported for audiobook requests.'
+        );
+      }
+    }
+
+    if (
+      edition.hardcoverEditionId !== undefined &&
+      (!Number.isInteger(edition.hardcoverEditionId) ||
+        edition.hardcoverEditionId <= 0)
+    ) {
+      throw new BookRequestValidationError(
+        'Edition IDs must be positive integers.'
+      );
+    }
+
+    // hardcoverEditionId may be omitted to use the preferred edition.
+    // Audiobook requests may also be ASIN-only.
   }
 };
 
 const resolveEdition = (
   book: ScriptoriumBook,
   format: BookFormat,
-  hardcoverEditionId?: number
+  hardcoverEditionId?: number,
+  asin?: string
 ): ResolvedEdition => {
+  const normalizedAsin =
+    typeof asin === 'string' && asin.trim() ? asin.trim() : undefined;
+
+  if (format === 'audiobook' && normalizedAsin && hardcoverEditionId == null) {
+    return { format, hardcoverEditionId: null, asin: normalizedAsin };
+  }
+
   const editionId =
     hardcoverEditionId ?? book.preferredEditions?.[format] ?? null;
 
   if (editionId == null) {
+    if (format === 'audiobook' && normalizedAsin) {
+      return { format, hardcoverEditionId: null, asin: normalizedAsin };
+    }
     throw new BookRequestValidationError(
       `There is no ${format} edition available for this book.`
     );
@@ -107,7 +143,11 @@ const resolveEdition = (
     );
   }
 
-  return { format, hardcoverEditionId: edition.id };
+  return {
+    format,
+    hardcoverEditionId: edition.id,
+    asin: normalizedAsin ?? edition.asin ?? undefined,
+  };
 };
 
 const mapEditionRequests = (
@@ -133,13 +173,22 @@ const ensureEditions = async (
   media: Media,
   editions: ResolvedEdition[]
 ): Promise<void> => {
+  const localEditions = editions.filter(
+    (edition): edition is ResolvedEdition & { hardcoverEditionId: number } =>
+      typeof edition.hardcoverEditionId === 'number'
+  );
+
+  if (localEditions.length === 0) {
+    return;
+  }
+
   const existingEditions = await entityManager.find(Edition, {
     where: { media: { id: media.id } },
   });
   const existingIds = new Set(
     existingEditions.map((edition) => edition.hardcoverEditionId)
   );
-  const missingEditions = editions
+  const missingEditions = localEditions
     .filter((edition) => !existingIds.has(edition.hardcoverEditionId))
     .map(
       (edition) =>
@@ -251,10 +300,14 @@ export const requestBook = async (
               const resolved = resolveEdition(
                 book,
                 edition.format,
-                edition.hardcoverEditionId
+                edition.hardcoverEditionId,
+                edition.asin
               );
 
-              return [resolved.hardcoverEditionId, resolved] as const;
+              return [
+                `${resolved.format}:${resolved.hardcoverEditionId ?? resolved.asin ?? ''}`,
+                resolved,
+              ] as const;
             })
           ).values(),
         ];
@@ -291,11 +344,15 @@ export const requestBook = async (
           );
           const existingEditionIds = new Set(
             existingEditionRequests.map(
-              (editionRequest) => editionRequest.hardcoverEditionId
+              (editionRequest) =>
+                `${editionRequest.format}:${editionRequest.hardcoverEditionId ?? editionRequest.asin ?? ''}`
             )
           );
           const newEditions = resolvedEditions.filter(
-            (edition) => !existingEditionIds.has(edition.hardcoverEditionId)
+            (edition) =>
+              !existingEditionIds.has(
+                `${edition.format}:${edition.hardcoverEditionId ?? edition.asin ?? ''}`
+              )
           );
 
           if (newEditions.length === 0) {
@@ -321,6 +378,7 @@ export const requestBook = async (
                 request: existingRequest,
                 format: edition.format,
                 hardcoverEditionId: edition.hardcoverEditionId,
+                asin: edition.asin ?? null,
                 status: newEditionStatus,
               })
           );
@@ -391,6 +449,7 @@ export const requestBook = async (
               request,
               format: edition.format,
               hardcoverEditionId: edition.hardcoverEditionId,
+              asin: edition.asin ?? null,
               status: autoApprove
                 ? MediaRequestStatus.APPROVED
                 : MediaRequestStatus.PENDING,

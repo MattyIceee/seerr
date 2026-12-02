@@ -67,10 +67,16 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
       throw new Error('Book request is missing its media or Hardcover book ID');
     }
 
+    const hasEditionId =
+      Number.isInteger(editionRequest.hardcoverEditionId) &&
+      (editionRequest.hardcoverEditionId ?? 0) > 0;
+    const hasAsin =
+      typeof editionRequest.asin === 'string' && editionRequest.asin.length > 0;
+
     if (
-      !Number.isInteger(editionRequest.hardcoverEditionId) ||
-      (editionRequest.hardcoverEditionId ?? 0) <= 0 ||
-      !isNabusFormat(editionRequest.format)
+      !isNabusFormat(editionRequest.format) ||
+      (editionRequest.format === 'ebook' && !hasEditionId) ||
+      (editionRequest.format === 'audiobook' && !hasEditionId && !hasAsin)
     ) {
       throw new Error('Edition request is missing a valid edition or format');
     }
@@ -92,7 +98,10 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
 
     return {
       hardcoverBookId: request.media.hardcoverId as number,
-      hardcoverEditionId: editionRequest.hardcoverEditionId as number,
+      ...(hasEditionId
+        ? { hardcoverEditionId: editionRequest.hardcoverEditionId as number }
+        : {}),
+      ...(hasAsin ? { asin: editionRequest.asin as string } : {}),
       format: editionRequest.format,
       rootFolder,
       profileId,
@@ -162,19 +171,24 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
       }
 
       try {
-        const edition = await manager.findOne(Edition, {
-          where: {
-            media: { id: request.media.id },
-            hardcoverEditionId: editionRequest.hardcoverEditionId ?? 0,
-            format: editionRequest.format,
-          },
-        });
+        const hasEditionId =
+          Number.isInteger(editionRequest.hardcoverEditionId) &&
+          (editionRequest.hardcoverEditionId ?? 0) > 0;
+        const edition = hasEditionId
+          ? await manager.findOne(Edition, {
+              where: {
+                media: { id: request.media.id },
+                hardcoverEditionId: editionRequest.hardcoverEditionId ?? 0,
+                format: editionRequest.format,
+              },
+            })
+          : null;
 
-        if (!edition) {
+        if (hasEditionId && !edition) {
           throw new Error('Local edition data not found');
         }
 
-        if (edition.externalServiceId != null) {
+        if (edition?.externalServiceId != null) {
           continue;
         }
 
@@ -185,9 +199,11 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
           throw new Error('nabus returned an invalid request ID');
         }
 
-        edition.externalServiceId = dispatched.id;
-        edition.serviceId = server.id;
-        await manager.save(edition);
+        if (edition) {
+          edition.externalServiceId = dispatched.id;
+          edition.serviceId = server.id;
+          await manager.save(edition);
+        }
 
         logger.info('Sent book edition request to nabus', {
           label: 'Book Request',

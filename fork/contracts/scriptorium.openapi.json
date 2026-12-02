@@ -1349,6 +1349,72 @@
           }
         }
       }
+    },
+    "/v1/books/{id}/audiobooks": {
+      "get": {
+        "operationId": "book_audiobooks",
+        "parameters": [
+          {
+            "description": "Hardcover book ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AudioBookCandidate"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Audible candidates for the book"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid book ID"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Book not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Upstream unavailable"
+          }
+        },
+        "tags": [
+          "books"
+        ]
+      }
     }
   },
   "components": {
@@ -2512,6 +2578,92 @@
             "type": "string"
           }
         }
+      },
+      "AudioBookCandidate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AudioCandidate"
+          },
+          {
+            "properties": {
+              "hardcoverEditionId": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "AudioCandidate": {
+        "properties": {
+          "abridged": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "asin": {
+            "type": "string"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "coverUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "narrators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "releaseDate": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runtimeMin": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "subtitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asin",
+          "title",
+          "authors",
+          "narrators"
+        ],
+        "type": "object"
       }
     }
   }

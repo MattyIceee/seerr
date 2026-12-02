@@ -12,9 +12,9 @@ All calls are made against `/api/v1` and carry the `X-Api-Key` header.
 | `GET /system/status` | `getSystemStatus` | connection test |
 | `GET /rootfolders` | `getRootFolders` | settings dropdown |
 | `GET /profiles` | `getProfiles` | settings dropdown; profiles carry their format |
-| `POST /requests` | `addRequest` | dispatch one edition; `seerrRequestId` is the idempotency key |
+| `POST /requests` | `addRequest` | dispatch one edition; `seerrRequestId` is the idempotency key; audiobooks may include `asin` |
 | `DELETE /requests/{id}` | `cancelRequest` | cancel a dispatched request |
-| `GET /queue` | `getQueue` | download progress; `externalId` is the Hardcover edition id |
+| `GET /queue` | `getQueue` | download progress; match by `externalId`, or by `asin`/`hardcoverBookId` when `externalId` is null |
 
 The block below is read by `server/books/contracts/nabus.contract.test.ts`. Types are written the way the
 client declares them: `string`, `number`, `boolean`, string literals, `|` for unions and `[]` for arrays.
@@ -36,14 +36,17 @@ client declares them: `string`, `number`, `boolean`, string literals, `|` for un
     "NabusRequest": { "id": "number", "status": "string" },
     "NabusRequestOptions": {
       "hardcoverBookId": "number",
-      "hardcoverEditionId": "number",
+      "hardcoverEditionId?": "null|number",
+      "asin?": "null|string",
       "format": "'audiobook'|'ebook'",
       "rootFolder": "string",
       "profileId": "number",
       "seerrRequestId": "number"
     },
     "NabusQueueItem": {
-      "externalId": "number",
+      "externalId": "null|number",
+      "asin?": "null|string",
+      "hardcoverBookId?": "null|number",
       "size": "number",
       "sizeLeft": "number",
       "status": "string",

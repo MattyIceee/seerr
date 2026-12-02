@@ -134,6 +134,17 @@ afterEach(() => {
 });
 
 describe('POST /api/v1/book/request', () => {
+  it('creates an audiobook request with ASIN', async () => {
+    const res = await postBookRequest({
+      hardcoverId: 100,
+      editions: [{ format: 'audiobook', asin: 'B0ASINTEST' }],
+    });
+
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.editionRequests[0].asin, 'B0ASINTEST');
+    assert.equal(res.body.editionRequests[0].hardcoverEditionId, null);
+  });
+
   it('creates one request with two audiobook editions', async () => {
     const res = await postBookRequest({
       hardcoverId: 100,

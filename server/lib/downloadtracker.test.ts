@@ -109,11 +109,11 @@ describe('downloadTracker book progress', () => {
     assert.equal(getQueueMock.callCount(), 1);
     assert.deepEqual(
       downloadTracker
-        .getBookProgress([101, 202])
+        .getBookProgress({ externalIds: [101, 202] })
         .map((item) => item.externalId),
       [101, 202]
     );
-    assert.deepEqual(downloadTracker.getBookProgress([999]), []);
+    assert.deepEqual(downloadTracker.getBookProgress({ externalIds: [999] }), []);
 
     const media = new Media({
       mediaType: MediaType.BOOK,
@@ -150,11 +150,11 @@ describe('downloadTracker book progress', () => {
 
     assert.equal(getQueueMock.callCount(), 2);
     assert.deepEqual(
-      downloadTracker.getBookProgress([101]).map((item) => item.downloadId),
+      downloadTracker.getBookProgress({ externalIds: [101] }).map((item) => item.downloadId),
       ['download-1']
     );
     assert.deepEqual(
-      downloadTracker.getBookProgress([202]).map((item) => item.downloadId),
+      downloadTracker.getBookProgress({ externalIds: [202] }).map((item) => item.downloadId),
       ['download-2']
     );
   });
@@ -170,25 +170,25 @@ describe('downloadTracker book progress', () => {
     await setImmediate();
 
     assert.equal(getQueueMock.callCount(), 1);
-    assert.equal(downloadTracker.getBookProgress([101]).length, 1);
+    assert.equal(downloadTracker.getBookProgress({ externalIds: [101] }).length, 1);
   });
 
   it('resets the nabus cache when books are enabled', async () => {
     getQueueMock.mockImplementation(async () => [createQueueItem()]);
     downloadTracker.updateDownloads();
     await setImmediate();
-    assert.equal(downloadTracker.getBookProgress([101]).length, 1);
+    assert.equal(downloadTracker.getBookProgress({ externalIds: [101] }).length, 1);
 
     await downloadTracker.resetDownloadTracker();
 
-    assert.deepEqual(downloadTracker.getBookProgress([101]), []);
+    assert.deepEqual(downloadTracker.getBookProgress({ externalIds: [101] }), []);
   });
 
   it('retains cached progress on failure and clears it after an empty poll', async () => {
     getQueueMock.mockImplementation(async () => [createQueueItem()]);
     downloadTracker.updateDownloads();
     await setImmediate();
-    const cachedProgress = downloadTracker.getBookProgress([101]);
+    const cachedProgress = downloadTracker.getBookProgress({ externalIds: [101] });
 
     getQueueMock.resetCalls();
     getQueueMock.mockImplementation(async () => {
@@ -198,20 +198,20 @@ describe('downloadTracker book progress', () => {
     await setImmediate();
 
     assert.equal(getQueueMock.callCount(), 1);
-    assert.deepEqual(downloadTracker.getBookProgress([101]), cachedProgress);
+    assert.deepEqual(downloadTracker.getBookProgress({ externalIds: [101] }), cachedProgress);
 
     getQueueMock.mockImplementation(async () => []);
     downloadTracker.updateDownloads();
     await setImmediate();
 
-    assert.deepEqual(downloadTracker.getBookProgress([101]), []);
+    assert.deepEqual(downloadTracker.getBookProgress({ externalIds: [101] }), []);
   });
 
   it('makes no nabus calls and exposes no book progress when books are off', async () => {
     getQueueMock.mockImplementation(async () => [createQueueItem()]);
     downloadTracker.updateDownloads();
     await setImmediate();
-    assert.equal(downloadTracker.getBookProgress([101]).length, 1);
+    assert.equal(downloadTracker.getBookProgress({ externalIds: [101] }).length, 1);
 
     settings.books.enabled = false;
     getQueueMock.resetCalls();
@@ -219,7 +219,7 @@ describe('downloadTracker book progress', () => {
     await setImmediate();
 
     assert.equal(getQueueMock.callCount(), 0);
-    assert.deepEqual(downloadTracker.getBookProgress([101]), []);
+    assert.deepEqual(downloadTracker.getBookProgress({ externalIds: [101] }), []);
   });
 
   it('handles book media without loaded editions', () => {
@@ -228,6 +228,29 @@ describe('downloadTracker book progress', () => {
     media.getDownloadingItem();
 
     assert.deepEqual(media.downloadStatus, []);
+  });
+
+  it('matches ASIN-only queue items by asin or hardcoverBookId', async () => {
+    getQueueMock.mockImplementation(async () => [
+      createQueueItem({
+        externalId: null,
+        asin: 'B0ASIN',
+        hardcoverBookId: 123,
+        downloadId: 'download-asin',
+      }),
+    ]);
+
+    downloadTracker.updateDownloads();
+    await setImmediate();
+
+    assert.equal(
+      downloadTracker.getBookProgress({ asins: ['B0ASIN'] }).length,
+      1
+    );
+    assert.equal(
+      downloadTracker.getBookProgress({ hardcoverBookId: 123 }).length,
+      1
+    );
   });
 });
 

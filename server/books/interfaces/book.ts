@@ -15,6 +15,22 @@ export interface BookEdition extends ScriptoriumEdition {
   status?: MediaStatus;
 }
 
+export interface BookAudioChoice {
+  asin: string;
+  title: string;
+  subtitle?: string | null;
+  authors: string[];
+  narrators: string[];
+  coverUrl?: string | null;
+  releaseDate?: string | null;
+  runtimeMin?: number | null;
+  audioSeconds?: number | null;
+  language?: string | null;
+  abridged?: boolean | null;
+  hardcoverEditionId?: number | null;
+  status?: MediaStatus;
+}
+
 export interface BookEditions {
   audiobook: BookEdition[];
   ebook: BookEdition[];
@@ -32,6 +48,7 @@ export interface BookRequestBody {
   editions: {
     format: 'audiobook' | 'ebook';
     hardcoverEditionId?: number;
+    asin?: string;
   }[];
 }
 
@@ -54,6 +71,7 @@ export interface BookMedia extends Media {
 
 export interface BookDetails extends Omit<ScriptoriumBook, 'editions'> {
   editions: BookEditions;
+  audioChoices?: BookAudioChoice[];
   mediaInfo?: BookMedia;
 }
 

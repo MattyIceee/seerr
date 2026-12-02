@@ -1260,6 +1260,11 @@ components:
               required:
                 - audiobook
                 - ebook
+            audioChoices:
+              type: array
+              description: Audible audiobook choices from scriptorium. Present when at least one candidate is returned.
+              items:
+                $ref: '#/components/schemas/BookAudioChoice'
             preferredEditions:
               type: object
               properties:
@@ -1273,6 +1278,53 @@ components:
               type: string
             mediaInfo:
               $ref: '#/components/schemas/BookMediaInfo'
+    BookAudioChoice:
+      type: object
+      properties:
+        asin:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+        authors:
+          type: array
+          items:
+            type: string
+        narrators:
+          type: array
+          items:
+            type: string
+        coverUrl:
+          type: string
+          nullable: true
+        releaseDate:
+          type: string
+          nullable: true
+        runtimeMin:
+          type: integer
+          nullable: true
+        audioSeconds:
+          type: integer
+          nullable: true
+        language:
+          type: string
+          nullable: true
+        abridged:
+          type: boolean
+          nullable: true
+        hardcoverEditionId:
+          type: integer
+          nullable: true
+        status:
+          type: integer
+          nullable: true
+      required:
+        - asin
+        - title
+        - authors
+        - narrators
     BookAuthor:
       type: object
       properties:
@@ -1365,6 +1417,9 @@ components:
           enum: [audiobook, ebook]
         hardcoverEditionId:
           type: integer
+          nullable: true
+        asin:
+          type: string
           nullable: true
         status:
           type: integer
@@ -1852,6 +1907,11 @@ components:
           readOnly: true
         hardcoverEditionId:
           type: number
+          nullable: true
+          readOnly: true
+        asin:
+          type: string
+          nullable: true
           readOnly: true
         status:
           type: number
@@ -1866,7 +1926,6 @@ components:
       required:
         - id
         - format
-        - hardcoverEditionId
         - status
     BookQuota:
       type: object
@@ -5322,6 +5381,34 @@ paths:
           description: Book not found or books are disabled
         '503':
           description: Scriptorium is unavailable
+  /book/{hardcoverId}/audiobooks:
+    get:
+      summary: Get audiobook choices
+      description: Returns Audible audiobook candidates for a Hardcover book from scriptorium. Requires authentication and returns 404 while books are disabled.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: hardcoverId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Audiobook candidates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BookAudioChoice'
+        '400':
+          description: Invalid book ID
+        '404':
+          description: Book not found or books are disabled
+        '503':
+          description: Scriptorium is unavailable
   /book/{hardcoverId}/similar:
     get:
       summary: Get similar books
@@ -5360,6 +5447,7 @@ paths:
       description: |
         Requests one or more audiobook or ebook editions. Multiple editions of the same format are allowed.
         Omit `hardcoverEditionId` to use the book's preferred edition for that format.
+        Audiobook requests may include `asin`; when `asin` is provided without `hardcoverEditionId`, the request is ASIN-only.
         Adding an edition to an existing pending or approved request does not consume additional quota.
         Requires the extended request permission for every requested format, or `ADMIN`.
       tags:
@@ -5386,6 +5474,8 @@ paths:
                       hardcoverEditionId:
                         type: integer
                         minimum: 1
+                      asin:
+                        type: string
                     required:
                       - format
               required:
