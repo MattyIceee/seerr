@@ -1,3 +1,7 @@
+import {
+  encodeURIExtraParams,
+  getDiscoverPageKey,
+} from '@app/hooks/discoverPageKey';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import { MediaStatus } from '@server/constants/media';
@@ -35,22 +39,7 @@ interface DiscoverResult<T, S> {
   mutate?: () => void;
 }
 
-const extraEncodes: [RegExp, string][] = [
-  [/\(/g, '%28'],
-  [/\)/g, '%29'],
-  [/!/g, '%21'],
-  [/\*/g, '%2A'],
-];
-
-export const encodeURIExtraParams = (string: string): string => {
-  let finalString = encodeURIComponent(string);
-
-  extraEncodes.forEach((encode) => {
-    finalString = finalString.replace(encode[0], encode[1]);
-  });
-
-  return finalString;
-};
+export { encodeURIExtraParams };
 
 const useDiscover = <
   T extends BaseMedia,
@@ -68,25 +57,8 @@ const useDiscover = <
   const { data, error, size, setSize, isValidating, mutate } = useSWRInfinite<
     BaseSearchResult<T> & S
   >(
-    (pageIndex: number, previousPageData) => {
-      if (previousPageData && pageIndex + 1 > previousPageData.totalPages) {
-        return null;
-      }
-
-      const params: Record<string, unknown> = {
-        page: pageIndex + 1,
-        ...options,
-      };
-
-      const finalQueryString = Object.keys(params)
-        .map(
-          (paramKey) =>
-            `${paramKey}=${encodeURIExtraParams(params[paramKey] as string)}`
-        )
-        .join('&');
-
-      return `${endpoint}?${finalQueryString}`;
-    },
+    (pageIndex: number, previousPageData) =>
+      getDiscoverPageKey(endpoint, options, pageIndex, previousPageData),
     {
       initialSize: 3,
       revalidateFirstPage: false,
