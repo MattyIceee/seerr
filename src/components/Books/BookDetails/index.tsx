@@ -152,7 +152,7 @@ const BookDetails = () => {
               width: '100%',
               height: '100%',
               objectFit: 'cover',
-              filter: 'blur(24px)',
+              filter: 'blur(24px) brightness(0.5)',
               transform: 'scale(1.1)',
             }}
             fill
@@ -162,7 +162,7 @@ const BookDetails = () => {
             className="absolute inset-0"
             style={{
               backgroundImage:
-                'linear-gradient(180deg, rgba(17, 24, 39, 0.75) 0%, rgba(17, 24, 39, 1) 100%)',
+                'linear-gradient(180deg, rgba(17, 24, 39, 0.8) 0%, rgba(17, 24, 39, 1) 100%)',
             }}
           />
         </div>
@@ -201,14 +201,11 @@ const BookDetails = () => {
             <StatusBadge status={data.mediaInfo?.status} mediaType="book" />
           </div>
           <h1 data-testid="media-title">
-            {data.title}
+            {data.title}{' '}
             {data.releaseYear != null && (
-              <span className="media-year">{` (${data.releaseYear})`}</span>
+              <span className="media-year">({data.releaseYear})</span>
             )}
           </h1>
-          {data.subtitle && (
-            <div className="mt-1 text-gray-300 xl:text-lg">{data.subtitle}</div>
-          )}
           <span className="media-attributes">
             {authors.map((author, index) => (
               <Fragment key={`author-attr-${index}`}>
@@ -281,6 +278,7 @@ const BookDetails = () => {
       </div>
       <div className="media-overview">
         <div className="media-overview-left">
+          {data.subtitle && <div className="tagline">{data.subtitle}</div>}
           <h2>{intl.formatMessage(messages.overview)}</h2>
           <p>
             {data.description

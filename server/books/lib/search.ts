@@ -109,6 +109,9 @@ const mapScriptoriumResult = (
 
 export const BOOK_SEARCH_TIMEOUT_MS = 20000;
 
+/** Authors and series are each capped, so they never crowd out books. */
+export const RELATED_RESULT_CAP = 6;
+
 /**
  * `book` returns only books and is the fast path. `related` returns authors and
  * series, which scriptorium resolves separately and more slowly.
@@ -146,7 +149,7 @@ export const searchBooks = async (
   const scriptorium = new ScriptoriumAPI(getSettings().books.scriptorium);
   const safePage = Number.isInteger(page) && page > 0 ? page : 1;
 
-  const pages = await withTimeout(
+  const rawPages = await withTimeout(
     kind === 'book'
       ? scriptorium
           .search(query, { type: 'book', page: safePage })
@@ -157,6 +160,14 @@ export const searchBooks = async (
         ]),
     timeoutMs
   );
+
+  const pages =
+    kind === 'related'
+      ? rawPages.map((result) => ({
+          ...result,
+          results: result.results.slice(0, RELATED_RESULT_CAP),
+        }))
+      : rawPages;
 
   const bookIds = pages.flatMap((result) =>
     result.results

@@ -77,8 +77,6 @@
   "components.Books.BookRequestModal.title": "Request Book",
   "components.Books.BookRequestModal.untitledEdition": "Edition {id}",
   "components.Books.BookRequestModal.year": "{year}",
-  "components.Books.BookSearchResults.books": "Books",
-  "components.Books.BookSearchResults.loadfailed": "Couldn't load books",
   "components.Books.BookSeriesDetails.bookCount": "{count, plural, one {# book} other {# books}}",
   "components.Books.BookSeriesDetails.byAuthor": "by {author}",
   "components.Books.BookSeriesDetails.position": "#{position}",

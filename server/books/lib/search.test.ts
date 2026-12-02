@@ -17,6 +17,7 @@ import { User } from '@server/entity/User';
 import Edition from '@server/entity/books/Edition';
 import { setupTestDb } from '@server/test/db';
 import {
+  RELATED_RESULT_CAP,
   searchBooks,
   type BookResult,
   type HardcoverCollectionResult,
@@ -130,6 +131,43 @@ describe('searchBooks', () => {
     assert.equal(series.source, 'hardcover');
     assert.equal(series.title, 'Example Series');
     assert.equal(result.totalResults, 2);
+  });
+
+  it('caps authors and series for the related kind', async () => {
+    searchMock.mock.mockImplementation(async (_query, options) =>
+      options?.type === 'author'
+        ? scriptoriumPage(
+            Array.from({ length: 10 }, (_, i) => ({
+              mediaType: 'person' as const,
+              id: 300 + i,
+              name: `Author ${i}`,
+              booksCount: 1,
+              coverUrl: null,
+            }))
+          )
+        : scriptoriumPage(
+            Array.from({ length: 9 }, (_, i) => ({
+              mediaType: 'collection' as const,
+              id: 400 + i,
+              name: `Series ${i}`,
+              authorName: 'Example Author',
+              booksCount: 2,
+            }))
+          )
+    );
+
+    const result = await searchBooks('example', 1, undefined, 'related');
+
+    assert.equal(RELATED_RESULT_CAP, 6);
+    assert.equal(
+      result.results.filter((item) => item.mediaType === 'person').length,
+      6
+    );
+    assert.equal(
+      result.results.filter((item) => item.mediaType === 'collection').length,
+      6
+    );
+    assert.equal(result.results[0].id, 300);
   });
 
   it('attaches local book media with its editions', async () => {

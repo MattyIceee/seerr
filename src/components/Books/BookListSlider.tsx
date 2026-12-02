@@ -1,6 +1,8 @@
 import BookCard from '@app/components/Books/BookCard';
 import Slider from '@app/components/Slider';
 import useDiscover from '@app/hooks/useDiscover';
+import { ArrowRightCircleIcon } from '@heroicons/react/24/outline';
+import Link from 'next/link';
 import { useEffect } from 'react';
 import type { BookListResult } from './bookList';
 
@@ -34,8 +36,14 @@ const BookListSlider = ({
 
   return (
     <>
-      <div className="slider-title">
-        <span className="truncate">{title}</span>
+      <div className="slider-header">
+        <Link
+          href={`/discover/books?list=${encodeURIComponent(slug)}`}
+          className="slider-title min-w-0 pr-16"
+        >
+          <span className="truncate">{title}</span>
+          <ArrowRightCircleIcon />
+        </Link>
       </div>
       <Slider
         sliderKey={sliderKey}
