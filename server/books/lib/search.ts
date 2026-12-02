@@ -131,21 +131,39 @@ const interleaveResults = <T, U>(
   return results;
 };
 
+export const BOOK_SEARCH_TIMEOUT_MS = 4000;
+
 export const mergeBookResults = async (
   tmdbPage: TmdbSearchMultiResponse | Promise<TmdbSearchMultiResponse>,
   query: string,
   page: number,
-  user?: User
+  user?: User,
+  bookTimeoutMs = BOOK_SEARCH_TIMEOUT_MS
 ): Promise<BookSearchResponse> => {
   const bookPagePromise: Promise<
     ScriptoriumPagedResponse<ScriptoriumSearchResult> | undefined
   > = (async () => {
     try {
       const scriptorium = new ScriptoriumAPI(getSettings().books.scriptorium);
-      return await scriptorium.search(query, {
-        type: 'all',
-        page: Number.isInteger(page) && page > 0 ? page : 1,
+      // Never let a slow book lookup hold back movie and TV results.
+      let timer: NodeJS.Timeout | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Book search timed out.')),
+          bookTimeoutMs
+        );
       });
+      try {
+        return await Promise.race([
+          scriptorium.search(query, {
+            type: 'all',
+            page: Number.isInteger(page) && page > 0 ? page : 1,
+          }),
+          timeout,
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
     } catch (error) {
       logger.error('Something went wrong retrieving book search results', {
         label: 'API',

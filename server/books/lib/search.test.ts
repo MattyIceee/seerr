@@ -252,6 +252,25 @@ describe('mergeBookResults', () => {
     assert.ok(merged.results.every((result) => result.mediaType === 'movie'));
   });
 
+  it('returns the TMDB page when scriptorium is slow', async () => {
+    searchMock.mock.mockImplementation(() => new Promise(() => {}));
+
+    const started = Date.now();
+    const merged = await mergeBookResults(
+      tmdbPage([tmdbMovie(101)]),
+      'example',
+      1,
+      undefined,
+      20
+    );
+
+    assert.ok(Date.now() - started < 2000);
+    assert.deepEqual(
+      merged.results.map((result) => result.id),
+      [101]
+    );
+  });
+
   it('normalizes an invalid page for scriptorium', async () => {
     await mergeBookResults(tmdbPage([]), 'example', Number.NaN);
 
