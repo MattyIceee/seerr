@@ -738,5 +738,13 @@ try {
   await assertSettingsRevert(temporaryDirectory);
   console.log('All revert checks passed.');
 } finally {
-  await rm(temporaryDirectory, { recursive: true, force: true });
+  // Seerr containers write logs into the mounted config directory as their own user, which the runner may not
+  // be allowed to delete. A temporary directory that can't be fully removed must not fail a passing run.
+  await rm(temporaryDirectory, { recursive: true, force: true }).catch(
+    (error) => {
+      console.warn(
+        `Could not fully remove ${temporaryDirectory}: ${error.code ?? error.message}`
+      );
+    }
+  );
 }
