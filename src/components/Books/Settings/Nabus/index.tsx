@@ -3,6 +3,7 @@ import Modal from '@app/components/Common/Modal';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
+import { Transition } from '@headlessui/react';
 import { PencilIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import type { NabusSettings } from '@server/lib/settings';
 import axios from 'axios';
@@ -82,27 +83,51 @@ const NabusSettingsSection = ({
   return (
     <>
       {modalOpen && (
-        <NabusModal
-          nabus={editingServer}
-          onClose={() => {
-            setEditingServer(null);
-            setModalOpen(false);
-          }}
-          onSave={saveServer}
-        />
+        <Transition
+          as="div"
+          appear
+          show
+          enter="transition-opacity ease-in-out duration-300"
+          enterFrom="opacity-0"
+          enterTo="opacity-100"
+          leave="transition-opacity ease-in-out duration-300"
+          leaveFrom="opacity-100"
+          leaveTo="opacity-0"
+        >
+          <NabusModal
+            nabus={editingServer}
+            onClose={() => {
+              setEditingServer(null);
+              setModalOpen(false);
+            }}
+            onSave={saveServer}
+          />
+        </Transition>
       )}
       {deletingServer && (
-        <Modal
-          title={intl.formatMessage(messages.deleteServer)}
-          okText={intl.formatMessage(globalMessages.delete)}
-          okButtonType="danger"
-          onOk={() => deleteServer()}
-          onCancel={() => setDeletingServer(null)}
-          okDisabled={isDeleting}
-          loading={isDeleting}
+        <Transition
+          as="div"
+          appear
+          show
+          enter="transition-opacity ease-in-out duration-300"
+          enterFrom="opacity-0"
+          enterTo="opacity-100"
+          leave="transition-opacity ease-in-out duration-300"
+          leaveFrom="opacity-100"
+          leaveTo="opacity-0"
         >
-          {intl.formatMessage(messages.deleteConfirmation)}
-        </Modal>
+          <Modal
+            title={intl.formatMessage(messages.deleteServer)}
+            okText={intl.formatMessage(globalMessages.delete)}
+            okButtonType="danger"
+            onOk={() => deleteServer()}
+            onCancel={() => setDeletingServer(null)}
+            okDisabled={isDeleting}
+            loading={isDeleting}
+          >
+            {intl.formatMessage(messages.deleteConfirmation)}
+          </Modal>
+        </Transition>
       )}
       <ul className="grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-3">
         {servers.map((server) => (
