@@ -33,17 +33,20 @@ const TAKEN_STATUSES = new Set<MediaStatus>([
 
 export type BookAudioOption = BookEdition | BookAudioChoice;
 
+/**
+ * Audible choices carry an ASIN but no Hardcover edition `id`. Hardcover editions also have an `asin` field (often
+ * null), so the presence of `asin` alone does not identify a choice.
+ */
 export const isAudioChoice = (
   option: BookAudioOption
-): option is BookAudioChoice => 'asin' in option;
+): option is BookAudioChoice =>
+  !('id' in option) && typeof (option as BookAudioChoice).asin === 'string';
 
 export const getOptionId = (option: BookAudioOption): string =>
   isAudioChoice(option) ? option.asin : String(option.id);
 
 /** Requested or available options cannot be picked again. */
-export const isEditionTaken = (
-  option: Pick<BookEdition, 'status'>
-): boolean =>
+export const isEditionTaken = (option: Pick<BookEdition, 'status'>): boolean =>
   option.status !== undefined && TAKEN_STATUSES.has(option.status);
 
 export const getAudioOptions = (book: EditionSource): BookAudioOption[] =>
@@ -56,7 +59,9 @@ export const getSelectableEditions = (
   format: RequestFormat
 ): BookAudioOption[] => {
   const options =
-    format === 'audiobook' ? getAudioOptions(book) : (book.editions.ebook ?? []);
+    format === 'audiobook'
+      ? getAudioOptions(book)
+      : (book.editions.ebook ?? []);
   return options.filter((option) => !isEditionTaken(option));
 };
 
@@ -74,8 +79,7 @@ export const getDefaultEdition = (
   return (
     selectable.find(
       (option) =>
-        !isAudioChoice(option) &&
-        option.id === book.preferredEditions?.[format]
+        !isAudioChoice(option) && option.id === book.preferredEditions?.[format]
     ) ?? selectable[0]
   );
 };
@@ -114,11 +118,16 @@ export const getInitialSelection = (
 
   for (const format of formats) {
     const options =
-      format === 'audiobook' ? getAudioOptions(book) : (book.editions.ebook ?? []);
+      format === 'audiobook'
+        ? getAudioOptions(book)
+        : (book.editions.ebook ?? []);
     const untouched = !options.some(isEditionTaken);
     const defaultEdition = getDefaultEdition(book, format);
 
-    if (defaultEdition && (untouched || (format === 'audiobook' && !!book.audioChoices?.length))) {
+    if (
+      defaultEdition &&
+      (untouched || (format === 'audiobook' && !!book.audioChoices?.length))
+    ) {
       selection[format] = [getOptionId(defaultEdition)];
     }
   }
@@ -192,6 +201,12 @@ export const buildRequestBody = (
           hardcoverEditionId: Number(optionId),
         };
       })
+    ).filter(
+      // Never send an edition id the API would reject (NaN, 0): drop it instead.
+      (edition) =>
+        'asin' in edition ||
+        (Number.isInteger(edition.hardcoverEditionId) &&
+          (edition.hardcoverEditionId ?? 0) > 0)
     ),
   };
 };

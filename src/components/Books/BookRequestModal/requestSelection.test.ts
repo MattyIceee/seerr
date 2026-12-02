@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import type {
-  BookDetails,
-  BookEdition,
-} from '@server/books/interfaces/book';
+import type { BookDetails, BookEdition } from '@server/books/interfaces/book';
 import { MediaRequestStatus, MediaStatus } from '@server/constants/media';
 
 import {
@@ -16,6 +13,7 @@ import {
   getSelectedFormats,
   hasActiveRequest,
   hasSelectableEdition,
+  isAudioChoice,
   isEditionTaken,
   isQuotaBlocking,
   toggleEdition,
@@ -116,9 +114,7 @@ describe('getRequestableFormats', () => {
   });
 
   it('offers only ebooks to a user allowed only ebooks', () => {
-    assert.deepEqual(getRequestableFormats(bothFormats, EBOOK_ONLY), [
-      'ebook',
-    ]);
+    assert.deepEqual(getRequestableFormats(bothFormats, EBOOK_ONLY), ['ebook']);
     assert.deepEqual(getRequestableFormats(bothFormats, AUDIOBOOK_ONLY), [
       'audiobook',
     ]);
@@ -141,10 +137,10 @@ describe('getRequestableFormats', () => {
 
 describe('selection', () => {
   it('starts with the preferred edition of untouched formats checked', () => {
-    assert.deepEqual(
-      getInitialSelection(bothFormats, ['audiobook', 'ebook']),
-      { audiobook: ['2'], ebook: ['3'] }
-    );
+    assert.deepEqual(getInitialSelection(bothFormats, ['audiobook', 'ebook']), {
+      audiobook: ['2'],
+      ebook: ['3'],
+    });
   });
 
   it('starts with already requested formats unchecked', () => {
@@ -190,6 +186,43 @@ describe('selection', () => {
 });
 
 describe('buildRequestBody', () => {
+  it('treats a Hardcover edition with a null asin as an edition, not an Audible choice', () => {
+    const ebook = {
+      id: 31194231,
+      format: 'ebook',
+      asin: null,
+      title: 'The Little Engine That Could',
+    } as unknown as BookEdition;
+    const book = {
+      editions: { audiobook: [], ebook: [ebook] },
+      preferredEditions: { ebook: 31194231 },
+      audioChoices: [
+        {
+          asin: 'B0HFZR4FC9',
+          title: 'The Little Engine That Could',
+          authors: [],
+          narrators: [],
+        },
+      ],
+    } as unknown as BookDetails;
+
+    assert.equal(isAudioChoice(ebook), false);
+    const selection = getInitialSelection(book, ['audiobook', 'ebook']);
+    assert.deepEqual(selection.ebook, ['31194231']);
+    assert.deepEqual(buildRequestBody(367985, selection, book).editions, [
+      { format: 'audiobook', asin: 'B0HFZR4FC9' },
+      { format: 'ebook', hardcoverEditionId: 31194231 },
+    ]);
+  });
+
+  it('drops edition ids the API would reject', () => {
+    assert.deepEqual(
+      buildRequestBody(7, { audiobook: [], ebook: ['null', '0', '3'] })
+        .editions,
+      [{ format: 'ebook', hardcoverEditionId: 3 }]
+    );
+  });
+
   it('sends one entry per picked edition', () => {
     assert.deepEqual(
       buildRequestBody(123, { audiobook: ['1', '2'], ebook: ['3'] }),
@@ -254,7 +287,6 @@ describe('quota', () => {
   });
 });
 
-
 describe('audible choices', () => {
   const bookWithChoices = {
     editions: {
@@ -287,14 +319,29 @@ describe('audible choices', () => {
   } as unknown as BookDetails;
 
   it('prefers audible choices and preselects the first free choice', () => {
-    assert.deepEqual(getSelectableEditions(bookWithChoices, 'audiobook').map((o) => 'asin' in o ? o.asin : o.id), ['B0FREE']);
-    assert.deepEqual(getInitialSelection(bookWithChoices, ['audiobook']), { audiobook: ['B0FREE'], ebook: [] });
+    assert.deepEqual(
+      getSelectableEditions(bookWithChoices, 'audiobook').map((o) =>
+        'asin' in o ? o.asin : o.id
+      ),
+      ['B0FREE']
+    );
+    assert.deepEqual(getInitialSelection(bookWithChoices, ['audiobook']), {
+      audiobook: ['B0FREE'],
+      ebook: [],
+    });
   });
 
   it('builds an audiobook request body with asin', () => {
-    assert.deepEqual(buildRequestBody(123, { audiobook: ['B0FREE'], ebook: [] }, bookWithChoices), {
-      hardcoverId: 123,
-      editions: [{ format: 'audiobook', asin: 'B0FREE' }],
-    });
+    assert.deepEqual(
+      buildRequestBody(
+        123,
+        { audiobook: ['B0FREE'], ebook: [] },
+        bookWithChoices
+      ),
+      {
+        hardcoverId: 123,
+        editions: [{ format: 'audiobook', asin: 'B0FREE' }],
+      }
+    );
   });
 });
