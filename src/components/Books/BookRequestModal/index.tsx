@@ -56,7 +56,25 @@ const messages = defineMessages('components.Books.BookRequestModal', {
     '<strong>{title}</strong> requested successfully as {formats}!',
   requesterror: 'Something went wrong while submitting the request.',
   untitledEdition: 'Edition {id}',
+  abridged: 'Abridged',
+  editionsSelected: '{count} editions selected',
 });
+
+/** The name a requester recognises: title plus subtitle, falling back to the edition format or its id. */
+const editionName = (
+  intl: IntlShape,
+  edition: BookAudioOption,
+  optionId: string
+): string => {
+  const title =
+    edition.title ??
+    (!isAudioChoice(edition) ? edition.editionFormat : null) ??
+    intl.formatMessage(messages.untitledEdition, { id: optionId });
+  const subtitle = isAudioChoice(edition) ? edition.subtitle : null;
+  return subtitle && !title.includes(subtitle)
+    ? `${title}: ${subtitle}`
+    : title;
+};
 
 const formatLabel = (intl: IntlShape, format: RequestFormat) =>
   intl.formatMessage(messages[format]);
@@ -161,6 +179,12 @@ const FormatSection = ({
       : (book.editions[format] ?? []);
   const defaultEdition = getDefaultEdition(book, format);
   const allTaken = editions.length > 0 && editions.every(isEditionTaken);
+  const pickedEditions = editions.filter((edition) =>
+    picked.includes(getOptionId(edition))
+  );
+  // The collapsed line names what will actually be requested: the picked edition, else the default.
+  const summaryEdition: BookAudioOption | undefined =
+    pickedEditions[0] ?? defaultEdition;
   const checkboxId = `book-request-${format}`;
 
   return (
@@ -185,9 +209,22 @@ const FormatSection = ({
           <div className="text-gray-400" data-testid="book-request-summary">
             {allTaken
               ? intl.formatMessage(messages.allTaken)
-              : defaultEdition
-                ? describeEdition(intl, defaultEdition, { full: false })
-                : null}
+              : pickedEditions.length > 1
+                ? intl.formatMessage(messages.editionsSelected, {
+                    count: pickedEditions.length,
+                  })
+                : summaryEdition
+                  ? [
+                      editionName(
+                        intl,
+                        summaryEdition,
+                        getOptionId(summaryEdition)
+                      ),
+                      describeEdition(intl, summaryEdition, { full: false }),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : null}
           </div>
         </div>
         {editions.length > 1 && (
@@ -230,14 +267,13 @@ const FormatSection = ({
                     taken ? 'text-gray-500' : 'text-gray-200'
                   }`}
                 >
-                  <div className="truncate">
-                    {edition.title ??
-                      (!isAudioChoice(edition)
-                        ? edition.editionFormat
-                        : null) ??
-                      intl.formatMessage(messages.untitledEdition, {
-                        id: optionId,
-                      })}
+                  <div className="break-words">
+                    {editionName(intl, edition, optionId)}
+                    {isAudioChoice(edition) && edition.abridged && (
+                      <span className="ml-2 rounded bg-yellow-600/80 px-1.5 py-0.5 text-xs font-medium text-white">
+                        {intl.formatMessage(messages.abridged)}
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs text-gray-400">
                     {describeEdition(intl, edition, { full: true })}

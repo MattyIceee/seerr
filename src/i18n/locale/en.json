@@ -61,6 +61,8 @@
   "components.Books.BookRequestModal.chooseEditions": "Choose editions",
   "components.Books.BookRequestModal.ebook": "Ebook",
   "components.Books.BookRequestModal.hideEditions": "Hide editions",
+  "components.Books.BookRequestModal.abridged": "Abridged",
+  "components.Books.BookRequestModal.editionsSelected": "{count} editions selected",
   "components.Books.BookRequestModal.language": "Language: {language}",
   "components.Books.BookRequestModal.narratedBy": "Narrated by {narrators}",
   "components.Books.BookRequestModal.noFormats": "You cannot request any of the formats this book is available in.",
