@@ -11,11 +11,13 @@ import {
   getRequestableFormats,
   getSelectableEditions,
   getSelectedFormats,
+  getSelectionFromEditionRequests,
   hasActiveRequest,
   hasSelectableEdition,
   isAudioChoice,
   isEditionTaken,
   isQuotaBlocking,
+  releaseOwnEditions,
   toggleEdition,
   toggleFormat,
   type FormatSelection,
@@ -343,5 +345,67 @@ describe('audible choices', () => {
         editions: [{ format: 'audiobook', asin: 'B0FREE' }],
       }
     );
+  });
+});
+
+describe('editing a request', () => {
+  it('maps edition requests back to option ids', () => {
+    assert.deepEqual(
+      getSelectionFromEditionRequests([
+        { format: 'audiobook', hardcoverEditionId: 11, asin: null },
+        { format: 'audiobook', hardcoverEditionId: null, asin: 'B0AAA' },
+        { format: 'ebook', hardcoverEditionId: 21, asin: null },
+      ]),
+      { audiobook: ['11', 'B0AAA'], ebook: ['21'] }
+    );
+  });
+
+  it('uses the ASIN when the book offers that Audible choice', () => {
+    const choices = [
+      {
+        asin: 'B0CHOICE',
+        title: 'Choice',
+        authors: [],
+        narrators: [],
+        hardcoverEditionId: 12,
+      },
+    ];
+
+    assert.deepEqual(
+      getSelectionFromEditionRequests(
+        [
+          {
+            format: 'audiobook',
+            hardcoverEditionId: 12,
+            asin: 'B0CHOICE',
+          },
+          { format: 'audiobook', hardcoverEditionId: 11, asin: 'B0OTHER' },
+        ],
+        { audioChoices: choices }
+      ),
+      { audiobook: ['B0CHOICE', '11'], ebook: [] }
+    );
+  });
+
+  it('frees only the editions the request holds', () => {
+    const book = {
+      editions: {
+        audiobook: [
+          edition(11, 'audiobook', MediaStatus.PENDING),
+          edition(12, 'audiobook', MediaStatus.PENDING),
+        ],
+        ebook: [edition(21, 'ebook', MediaStatus.AVAILABLE)],
+      },
+      preferredEditions: {},
+    } as unknown as BookDetails;
+    const freed = releaseOwnEditions(book, {
+      audiobook: ['11'],
+      ebook: [],
+    });
+
+    assert.equal(isEditionTaken(freed.editions.audiobook[0]), false);
+    assert.equal(isEditionTaken(freed.editions.audiobook[1]), true);
+    assert.equal(isEditionTaken(freed.editions.ebook[0]), true);
+    assert.equal(isEditionTaken(book.editions.audiobook[0]), true);
   });
 });

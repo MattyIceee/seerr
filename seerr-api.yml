@@ -5496,6 +5496,67 @@ paths:
           description: Book not found or books are disabled
         '503':
           description: Scriptorium is unavailable
+  /book/request/{requestId}:
+    put:
+      summary: Edit a pending book request
+      description: |
+        Replaces the editions of a pending book request with the given selection, using the same validation as creating a request.
+        Allowed for the requester, or for users with `MANAGE_REQUESTS`. Only pending requests can be edited.
+        Editing keeps the request itself, so it does not use additional quota.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hardcoverId:
+                  type: integer
+                  minimum: 1
+                editions:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    properties:
+                      format:
+                        type: string
+                        enum: [audiobook, ebook]
+                      hardcoverEditionId:
+                        type: integer
+                        minimum: 1
+                      asin:
+                        type: string
+                    required:
+                      - format
+              required:
+                - hardcoverId
+                - editions
+      responses:
+        '200':
+          description: Book request updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookRequest'
+        '400':
+          description: Invalid editions, or an edition is already requested or available
+        '403':
+          description: Not the requester or a manager, or missing format permission
+        '404':
+          description: Request or book not found, or books are disabled
+        '409':
+          description: Only pending requests can be modified
+        '503':
+          description: Scriptorium is unavailable
   /book/quota:
     get:
       summary: Get the current user's book quota

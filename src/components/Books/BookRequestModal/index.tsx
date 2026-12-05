@@ -9,6 +9,7 @@ import defineMessages from '@app/utils/defineMessages';
 import { Transition } from '@headlessui/react';
 import type {
   BookDetails,
+  BookEditionRequest,
   BookQuotaResponse,
 } from '@server/books/interfaces/book';
 import { autoApprovesFormat } from '@server/books/lib/permissionsExt';
@@ -25,9 +26,11 @@ import {
   getOptionId,
   getRequestableFormats,
   getSelectedFormats,
+  getSelectionFromEditionRequests,
   isAudioChoice,
   isEditionTaken,
   isQuotaBlocking,
+  releaseOwnEditions,
   toggleEdition,
   toggleFormat,
   type BookAudioOption,
@@ -58,6 +61,8 @@ const messages = defineMessages('components.Books.BookRequestModal', {
   untitledEdition: 'Edition {id}',
   abridged: 'Abridged',
   editionsSelected: '{count} editions selected',
+  editTitle: 'Edit Request',
+  editSuccess: 'Request for <strong>{title}</strong> edited successfully!',
 });
 
 /** The name a requester recognises: title plus subtitle, falling back to the edition format or its id. */
@@ -293,8 +298,18 @@ const FormatSection = ({
   );
 };
 
+/** A pending request being edited; its editions prefill the selection. */
+export interface EditableBookRequest {
+  id: number;
+  editionRequests?: Pick<
+    BookEditionRequest,
+    'format' | 'hardcoverEditionId' | 'asin'
+  >[];
+}
+
 interface BookRequestModalContentProps {
   hardcoverId: number;
+  editRequest?: EditableBookRequest;
   onCancel?: () => void;
   onComplete?: () => void;
   onUpdating?: (isUpdating: boolean) => void;
@@ -302,6 +317,7 @@ interface BookRequestModalContentProps {
 
 const BookRequestModalContent = ({
   hardcoverId,
+  editRequest,
   onCancel,
   onComplete,
   onUpdating,
@@ -316,19 +332,34 @@ const BookRequestModalContent = ({
     audiobook: false,
     ebook: false,
   });
-  const { data: book, error } = useSWR<BookDetails>(
+  const { data: fetchedBook, error } = useSWR<BookDetails>(
     `/api/v1/book/${hardcoverId}`,
     { revalidateOnMount: true }
   );
+  const initialEditSelection = editRequest
+    ? getSelectionFromEditionRequests(
+        editRequest.editionRequests ?? [],
+        fetchedBook
+      )
+    : null;
+  // The request's own editions are shown as free so they can be kept or changed.
+  const book =
+    fetchedBook && initialEditSelection
+      ? releaseOwnEditions(fetchedBook, initialEditSelection)
+      : fetchedBook;
   const { data: quota } = useSWR<BookQuotaResponse>('/api/v1/book/quota', {
     revalidateOnMount: true,
   });
 
   const formats = book && user ? getRequestableFormats(book, user) : [];
   const selection =
-    pickedSelection ?? (book ? getInitialSelection(book, formats) : null);
+    pickedSelection ??
+    initialEditSelection ??
+    (book ? getInitialSelection(book, formats) : null);
   const selectedFormats = selection ? getSelectedFormats(selection) : [];
-  const quotaBlocked = book ? isQuotaBlocking(quota, book, user?.id) : false;
+  // Editing keeps the request, so it never needs new quota.
+  const quotaBlocked =
+    book && !editRequest ? isQuotaBlocking(quota, book, user?.id) : false;
   const autoApprove =
     !!user &&
     selectedFormats.length > 0 &&
@@ -347,10 +378,13 @@ const BookRequestModalContent = ({
     updating(true);
 
     try {
-      await axios.post(
-        '/api/v1/book/request',
-        buildRequestBody(hardcoverId, selection, book)
-      );
+      const body = buildRequestBody(hardcoverId, selection, book);
+
+      if (editRequest) {
+        await axios.put(`/api/v1/book/request/${editRequest.id}`, body);
+      } else {
+        await axios.post('/api/v1/book/request', body);
+      }
 
       mutate(`/api/v1/book/${hardcoverId}`);
       mutate('/api/v1/book/quota');
@@ -359,14 +393,17 @@ const BookRequestModalContent = ({
 
       addToast(
         <span>
-          {intl.formatMessage(messages.requestSuccess, {
-            title: book.title,
-            formats: intl.formatList(
-              selectedFormats.map((format) => formatLabel(intl, format)),
-              { type: 'conjunction' }
-            ),
-            strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
-          })}
+          {intl.formatMessage(
+            editRequest ? messages.editSuccess : messages.requestSuccess,
+            {
+              title: book.title,
+              formats: intl.formatList(
+                selectedFormats.map((format) => formatLabel(intl, format)),
+                { type: 'conjunction' }
+              ),
+              strong: (msg: React.ReactNode) => <strong>{msg}</strong>,
+            }
+          )}
         </span>,
         { appearance: 'success', autoDismiss: true }
       );
@@ -392,18 +429,22 @@ const BookRequestModalContent = ({
       onCancel={onCancel}
       onOk={sendRequest}
       okDisabled={isUpdating || selectedFormats.length === 0 || quotaBlocked}
-      title={intl.formatMessage(messages.title)}
+      title={intl.formatMessage(
+        editRequest ? messages.editTitle : messages.title
+      )}
       subTitle={book?.title}
       okText={
         isUpdating
           ? intl.formatMessage(globalMessages.requesting)
-          : intl.formatMessage(globalMessages.request)
+          : intl.formatMessage(
+              editRequest ? globalMessages.edit : globalMessages.request
+            )
       }
       okButtonType="primary"
     >
       {book && selection && (
         <>
-          {autoApprove && !quotaBlocked && (
+          {autoApprove && !quotaBlocked && !editRequest && (
             <div className="mt-6">
               <Alert
                 title={intl.formatMessage(messages.requestadmin)}
@@ -441,7 +482,9 @@ const BookRequestModalContent = ({
               }
             />
           ))}
-          {(quota?.limit ?? 0) > 0 && <BookQuotaDisplay quota={quota} />}
+          {(quota?.limit ?? 0) > 0 && !editRequest && (
+            <BookQuotaDisplay quota={quota} />
+          )}
         </>
       )}
     </Modal>

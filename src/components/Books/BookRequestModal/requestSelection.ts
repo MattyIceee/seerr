@@ -2,6 +2,7 @@ import type {
   BookAudioChoice,
   BookDetails,
   BookEdition,
+  BookEditionRequest,
   BookQuotaResponse,
   BookRequestBody,
 } from '@server/books/interfaces/book';
@@ -233,3 +234,68 @@ export const isQuotaBlocking = (
   book: Pick<BookDetails, 'mediaInfo'>,
   userId?: number
 ): boolean => !!quota?.restricted && !hasActiveRequest(book, userId);
+
+type SelectionEditionRequest = Pick<
+  BookEditionRequest,
+  'format' | 'hardcoverEditionId' | 'asin'
+>;
+
+/**
+ * Maps a request's edition requests back to modal option ids: the ASIN for
+ * Audible choices (and ASIN-only audiobooks), the Hardcover edition id otherwise.
+ */
+export const getSelectionFromEditionRequests = (
+  editionRequests: SelectionEditionRequest[],
+  book?: Pick<BookDetails, 'audioChoices'>
+): FormatSelection => {
+  const choiceAsins = new Set(
+    (book?.audioChoices ?? []).map((choice) => choice.asin)
+  );
+  const selection: FormatSelection = { audiobook: [], ebook: [] };
+
+  for (const editionRequest of editionRequests) {
+    const { format, hardcoverEditionId, asin } = editionRequest;
+    const optionId =
+      format === 'audiobook' &&
+      asin &&
+      (hardcoverEditionId == null || choiceAsins.has(asin))
+        ? asin
+        : hardcoverEditionId != null
+          ? String(hardcoverEditionId)
+          : undefined;
+
+    if (optionId !== undefined && !selection[format].includes(optionId)) {
+      selection[format].push(optionId);
+    }
+  }
+
+  return selection;
+};
+
+/**
+ * When editing, the request's own editions count as taken because the request
+ * holds them. Returns a copy of the book with those options freed so they can
+ * be kept or unticked like any other.
+ */
+export const releaseOwnEditions = <T extends EditionSource>(
+  book: T,
+  selection: FormatSelection
+): T => {
+  const own = new Set([...selection.audiobook, ...selection.ebook]);
+  const release = <O extends BookAudioOption>(option: O): O =>
+    own.has(getOptionId(option)) && option.status !== undefined
+      ? { ...option, status: undefined }
+      : option;
+
+  return {
+    ...book,
+    editions: {
+      ...book.editions,
+      audiobook: book.editions.audiobook.map(release),
+      ebook: book.editions.ebook.map(release),
+    },
+    ...(book.audioChoices
+      ? { audioChoices: book.audioChoices.map(release) }
+      : {}),
+  };
+};

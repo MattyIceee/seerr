@@ -15,6 +15,7 @@ import PageTitle from '@app/components/Common/PageTitle';
 import Tag from '@app/components/Common/Tag';
 import Tooltip from '@app/components/Common/Tooltip';
 import IssueModal from '@app/components/IssueModal';
+import ManageSlideOver from '@app/components/ManageSlideOver';
 import Slider from '@app/components/Slider';
 import StatusBadge from '@app/components/StatusBadge';
 import useSettings from '@app/hooks/useSettings';
@@ -23,6 +24,7 @@ import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
 import {
   ArrowDownTrayIcon,
+  CogIcon,
   ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline';
 import type {
@@ -30,11 +32,12 @@ import type {
   BookDetails as BookDetailsType,
 } from '@server/books/interfaces/book';
 import { canRequestFormat } from '@server/books/lib/permissionsExt';
+import { IssueStatus } from '@server/constants/issue';
 import { MediaStatus } from '@server/constants/media';
 import axios from 'axios';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 import EditionList from './EditionList';
@@ -44,6 +47,7 @@ const messages = defineMessages('components.Books.BookDetails', {
   overviewunavailable: 'Overview unavailable.',
   request: 'Request',
   reportissue: 'Report an Issue',
+  managebook: 'Manage Book',
   nothingToRequest:
     'Every audiobook and ebook edition is already requested or available.',
   noRequestableEditions: 'No audiobook or ebook editions are available.',
@@ -67,6 +71,7 @@ const BookDetails = () => {
   const booksEnabled = settings.currentSettings.booksEnabled;
   const [requestModal, setRequestModal] = useState(false);
   const [showIssueModal, setShowIssueModal] = useState(false);
+  const [showManager, setShowManager] = useState(false);
   const bookId = router.query.bookId;
 
   const {
@@ -80,6 +85,20 @@ const BookDetails = () => {
     useSWR<BookAuthorBooksResponse>(
       booksEnabled && bookId ? `/api/v1/book/${bookId}/similar` : null
     );
+
+  useEffect(() => {
+    if (router.query.manage === '1') {
+      setShowManager(true);
+      router.replace(
+        {
+          pathname: router.pathname,
+          query: { bookId: router.query.bookId },
+        },
+        undefined,
+        { shallow: true }
+      );
+    }
+  }, [router, router.query.manage]);
 
   if (!booksEnabled) {
     return <ErrorPage statusCode={404} />;
@@ -148,6 +167,23 @@ const BookDetails = () => {
         show={showIssueModal}
         mediaType="book"
         hardcoverId={data.id}
+      />
+      <ManageSlideOver
+        data={data}
+        mediaType="book"
+        onClose={() => {
+          setShowManager(false);
+          router.replace(
+            {
+              pathname: router.pathname,
+              query: { bookId: router.query.bookId },
+            },
+            undefined,
+            { shallow: true }
+          );
+        }}
+        revalidate={() => revalidate()}
+        show={showManager}
       />
       <BookRequestModal
         hardcoverId={data.id}
@@ -246,6 +282,35 @@ const BookDetails = () => {
                   data-testid="book-report-issue"
                 >
                   <ExclamationTriangleIcon />
+                </Button>
+              </Tooltip>
+            )}
+          {hasPermission(Permission.MANAGE_REQUESTS) &&
+            data.mediaInfo &&
+            (data.mediaInfo.jellyfinMediaId ||
+              data.mediaInfo.status !== MediaStatus.UNKNOWN) && (
+              <Tooltip content={intl.formatMessage(messages.managebook)}>
+                <Button
+                  buttonType="ghost"
+                  onClick={() => setShowManager(true)}
+                  className="relative ml-2 first:ml-0"
+                  data-testid="book-manage-button"
+                >
+                  <CogIcon className="!mr-0" />
+                  {hasPermission(
+                    [Permission.MANAGE_ISSUES, Permission.VIEW_ISSUES],
+                    { type: 'or' }
+                  ) &&
+                    (
+                      data.mediaInfo?.issues?.filter(
+                        (issue) => issue.status === IssueStatus.OPEN
+                      ) ?? []
+                    ).length > 0 && (
+                      <>
+                        <div className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-red-600" />
+                        <div className="absolute -right-1 -top-1 h-3 w-3 animate-ping rounded-full bg-red-600" />
+                      </>
+                    )}
                 </Button>
               </Tooltip>
             )}

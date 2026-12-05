@@ -36,6 +36,7 @@ import { AfterDate } from '@server/utils/dateHelpers';
 import requestLock, {
   mediaKey,
   mediaLock,
+  requestKey,
   userKey,
 } from '@server/utils/requestLock';
 import { In, Not, type EntityManager } from 'typeorm';
@@ -76,7 +77,9 @@ const validateBody = (body: BookRequestBody): void => {
 
     if (edition.asin !== undefined) {
       if (typeof edition.asin !== 'string' || !edition.asin.trim()) {
-        throw new BookRequestValidationError('asin must be a non-empty string.');
+        throw new BookRequestValidationError(
+          'asin must be a non-empty string.'
+        );
       }
       if (edition.format !== 'audiobook') {
         throw new BookRequestValidationError(
@@ -149,6 +152,55 @@ const resolveEdition = (
     asin: normalizedAsin ?? edition.asin ?? undefined,
   };
 };
+
+const fetchBook = async (
+  clientFactory: () => BookRequestClient,
+  hardcoverId: number
+): Promise<ScriptoriumBook> => {
+  let book: ScriptoriumBook | null;
+
+  try {
+    book = await clientFactory().getBook(hardcoverId);
+  } catch (error) {
+    if (error instanceof ScriptoriumError && error.status === 404) {
+      throw new BookNotFoundError('Book not found.');
+    }
+
+    throw error;
+  }
+
+  if (!book) {
+    throw new BookNotFoundError('Book not found.');
+  }
+
+  return book;
+};
+
+const editionKey = (edition: {
+  format: BookFormat;
+  hardcoverEditionId?: number | null;
+  asin?: string | null;
+}): string =>
+  `${edition.format}:${edition.hardcoverEditionId ?? edition.asin ?? ''}`;
+
+/** Resolves every requested edition against the book and drops exact duplicates. */
+const resolveEditions = (
+  book: ScriptoriumBook,
+  body: BookRequestBody
+): ResolvedEdition[] => [
+  ...new Map(
+    body.editions.map((edition) => {
+      const resolved = resolveEdition(
+        book,
+        edition.format,
+        edition.hardcoverEditionId,
+        edition.asin
+      );
+
+      return [editionKey(resolved), resolved] as const;
+    })
+  ).values(),
+];
 
 const mapEditionRequests = (
   editionRequests: EditionRequest[]
@@ -278,39 +330,8 @@ export const requestBook = async (
           }
         }
 
-        let book: ScriptoriumBook | null;
-
-        try {
-          book = await clientFactory().getBook(body.hardcoverId);
-        } catch (error) {
-          if (error instanceof ScriptoriumError && error.status === 404) {
-            throw new BookNotFoundError('Book not found.');
-          }
-
-          throw error;
-        }
-
-        if (!book) {
-          throw new BookNotFoundError('Book not found.');
-        }
-
-        const resolvedEditions = [
-          ...new Map(
-            body.editions.map((edition) => {
-              const resolved = resolveEdition(
-                book,
-                edition.format,
-                edition.hardcoverEditionId,
-                edition.asin
-              );
-
-              return [
-                `${resolved.format}:${resolved.hardcoverEditionId ?? resolved.asin ?? ''}`,
-                resolved,
-              ] as const;
-            })
-          ).values(),
-        ];
+        const book = await fetchBook(clientFactory, body.hardcoverId);
+        const resolvedEditions = resolveEditions(book, body);
         const requestedFormats = [
           ...new Set(resolvedEditions.map((edition) => edition.format)),
         ];
@@ -500,3 +521,157 @@ export const updateBookRequestStatus = async (
     ? synchronizeStatus(entityManager)
     : dataSource.transaction(synchronizeStatus);
 };
+
+export class BookRequestNotFoundError extends Error {}
+export class BookRequestStateError extends Error {}
+
+const TAKEN_EDITION_STATUSES = [
+  MediaStatus.AVAILABLE,
+  MediaStatus.PARTIALLY_AVAILABLE,
+];
+
+/**
+ * Replaces the editions of a pending book request with a new selection, like
+ * upstream's edit of a pending movie or series request. The requester may edit
+ * their own request; users with MANAGE_REQUESTS may edit any. The edit keeps
+ * the request itself, so it neither adds to nor frees the requester's quota.
+ */
+export const editBookRequest = async (
+  requestId: number,
+  body: BookRequestBody,
+  user: User,
+  clientFactory: () => BookRequestClient = createClient
+): Promise<BookMediaRequest> =>
+  requestLock.dispatch(requestKey(requestId), async () => {
+    const found = await dataSource.getRepository(MediaRequest).findOne({
+      where: { id: requestId, type: MediaType.BOOK },
+      relations: { media: true, requestedBy: true },
+    });
+
+    if (!found) {
+      throw new BookRequestNotFoundError('Request not found.');
+    }
+
+    const ownerId = found.requestedBy.id;
+
+    return requestLock.dispatch(userKey(ownerId), () =>
+      mediaLock.dispatch(
+        mediaKey(MediaType.BOOK, found.media.hardcoverId ?? 0),
+        () =>
+          dataSource.transaction(async (entityManager) => {
+            if (!booksEnabled()) {
+              throw new BooksDisabledError('Books are disabled');
+            }
+
+            const request = await entityManager.findOne(MediaRequest, {
+              where: { id: requestId, type: MediaType.BOOK },
+              relations: { media: true, requestedBy: true, modifiedBy: true },
+            });
+
+            if (!request) {
+              throw new BookRequestNotFoundError('Request not found.');
+            }
+
+            if (
+              request.requestedBy.id !== user.id &&
+              !user.hasPermission(Permission.MANAGE_REQUESTS)
+            ) {
+              throw new RequestPermissionError(
+                'You do not have permission to modify this request.'
+              );
+            }
+
+            if (request.status !== MediaRequestStatus.PENDING) {
+              throw new BookRequestStateError(
+                'Only pending requests can be modified.'
+              );
+            }
+
+            validateBody(body);
+
+            if (body.hardcoverId !== request.media.hardcoverId) {
+              throw new BookRequestValidationError(
+                'hardcoverId does not match this request.'
+              );
+            }
+
+            const formats = [
+              ...new Set(body.editions.map((edition) => edition.format)),
+            ];
+
+            for (const format of formats) {
+              if (!canRequestFormat(request.requestedBy, format)) {
+                throw new RequestPermissionError(
+                  `You do not have permission to make ${format} requests.`
+                );
+              }
+            }
+
+            const book = await fetchBook(clientFactory, body.hardcoverId);
+            const resolvedEditions = resolveEditions(book, body);
+            const taken = new Set<string>();
+            const otherEditionRequests = await entityManager.find(
+              EditionRequest,
+              {
+                where: {
+                  request: {
+                    id: Not(request.id),
+                    type: MediaType.BOOK,
+                    media: { id: request.media.id },
+                    status: Not(MediaRequestStatus.DECLINED),
+                  },
+                },
+              }
+            );
+
+            for (const editionRequest of otherEditionRequests) {
+              taken.add(editionKey(editionRequest));
+            }
+
+            for (const edition of await entityManager.find(Edition, {
+              where: {
+                media: { id: request.media.id },
+                status: In(TAKEN_EDITION_STATUSES),
+              },
+            })) {
+              taken.add(editionKey(edition));
+            }
+
+            const duplicate = resolvedEditions.find((edition) =>
+              taken.has(editionKey(edition))
+            );
+
+            if (duplicate) {
+              throw new BookRequestValidationError(
+                'One of the selected editions is already requested or available.'
+              );
+            }
+
+            await ensureEditions(
+              entityManager,
+              request.media,
+              resolvedEditions
+            );
+            await entityManager.delete(EditionRequest, {
+              request: { id: request.id },
+            });
+
+            const editionRequests = resolvedEditions.map(
+              (edition) =>
+                new EditionRequest({
+                  request,
+                  format: edition.format,
+                  hardcoverEditionId: edition.hardcoverEditionId,
+                  asin: edition.asin ?? null,
+                  status: MediaRequestStatus.PENDING,
+                })
+            );
+
+            await entityManager.save(editionRequests);
+            await refreshBookStatusForRequest(request.id, entityManager);
+
+            return mapRequest(request, editionRequests);
+          })
+      )
+    );
+  });

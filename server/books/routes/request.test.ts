@@ -12,6 +12,7 @@ import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
 import { User } from '@server/entity/User';
+import EditionRequest from '@server/entity/books/EditionRequest';
 import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import { setupTestDb } from '@server/test/db';
@@ -92,6 +93,12 @@ app.use(
 const postBookRequest = (body: object) =>
   request(app)
     .post('/api/v1/book/request')
+    .set('X-Api-Key', 'test-api-key')
+    .send(body);
+
+const putBookRequest = (requestId: number, body: object) =>
+  request(app)
+    .put(`/api/v1/book/request/${requestId}`)
     .set('X-Api-Key', 'test-api-key')
     .send(body);
 
@@ -363,5 +370,192 @@ describe('GET /api/v1/book/quota', () => {
     const res = await fetchBookQuota();
 
     assert.equal(res.status, 403);
+  });
+});
+
+describe('PUT /api/v1/book/request/:requestId', () => {
+  let userSequence = 0;
+  const makeUser = (
+    permissions = Permission.NONE,
+    quota?: number
+  ): Promise<User> => {
+    userSequence += 1;
+    return getRepository(User).save(
+      new User({
+        email: `book-editor-${userSequence}@seerr.dev`,
+        avatar: '',
+        permissions,
+        permissionsExt:
+          PermissionExt.REQUEST_AUDIOBOOK | PermissionExt.REQUEST_EBOOK,
+        bookQuotaLimit: quota,
+      })
+    );
+  };
+  const createAs = async (
+    user: User,
+    editions: object[],
+    hardcoverId = 100
+  ) => {
+    actingUser = user;
+    const res = await postBookRequest({ hardcoverId, editions });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body as { id: number; status: number };
+  };
+
+  it('replaces the editions of a pending request', async () => {
+    const owner = await makeUser();
+    const created = await createAs(owner, [
+      { format: 'audiobook', hardcoverEditionId: 101 },
+    ]);
+    const res = await putBookRequest(created.id, {
+      hardcoverId: 100,
+      editions: [
+        { format: 'audiobook', hardcoverEditionId: 102 },
+        { format: 'audiobook', asin: 'B0ASINTEST' },
+      ],
+    });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.id, created.id);
+    assert.equal(res.body.status, MediaRequestStatus.PENDING);
+    assert.deepEqual(
+      res.body.editionRequests.map(
+        (edition: { hardcoverEditionId: number | null; asin: string | null }) =>
+          edition.hardcoverEditionId ?? edition.asin
+      ),
+      [102, 'B0ASINTEST']
+    );
+    assert.equal(await getRepository(MediaRequest).count(), 1);
+
+    const stored = await getRepository(EditionRequest).find({
+      where: { request: { id: created.id } },
+    });
+    assert.equal(stored.length, 2);
+  });
+
+  it('lets a manager edit another user request', async () => {
+    const owner = await makeUser();
+    const manager = await makeUser(Permission.MANAGE_REQUESTS);
+    const created = await createAs(owner, [{ format: 'audiobook' }]);
+
+    actingUser = manager;
+    const res = await putBookRequest(created.id, {
+      hardcoverId: 100,
+      editions: [{ format: 'audiobook', hardcoverEditionId: 102 }],
+    });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.requestedBy.id, owner.id);
+  });
+
+  it('rejects an edit from a user who is neither owner nor manager', async () => {
+    const owner = await makeUser();
+    const other = await makeUser();
+    const created = await createAs(owner, [{ format: 'audiobook' }]);
+
+    actingUser = other;
+    const res = await putBookRequest(created.id, {
+      hardcoverId: 100,
+      editions: [{ format: 'audiobook', hardcoverEditionId: 102 }],
+    });
+
+    assert.equal(res.status, 403);
+  });
+
+  it('rejects a format the requester may not request', async () => {
+    const owner = await makeUser();
+    const created = await createAs(owner, [{ format: 'audiobook' }]);
+
+    owner.permissionsExt = PermissionExt.REQUEST_AUDIOBOOK;
+    await getRepository(User).save(owner);
+    const res = await putBookRequest(created.id, {
+      hardcoverId: 100,
+      editions: [{ format: 'ebook' }],
+    });
+
+    assert.equal(res.status, 403);
+    assert.match(res.body.message, /ebook/);
+  });
+
+  it('rejects editing a request that is not pending', async () => {
+    const owner = await makeUser();
+    const created = await createAs(owner, [{ format: 'audiobook' }]);
+    await getRepository(MediaRequest).update(created.id, {
+      status: MediaRequestStatus.APPROVED,
+    });
+
+    const res = await putBookRequest(created.id, {
+      hardcoverId: 100,
+      editions: [{ format: 'audiobook', hardcoverEditionId: 102 }],
+    });
+
+    assert.equal(res.status, 409);
+    assert.match(res.body.message, /pending/);
+  });
+
+  it('rejects an edition that another request already holds', async () => {
+    const owner = await makeUser();
+    const other = await makeUser();
+    const created = await createAs(owner, [
+      { format: 'audiobook', hardcoverEditionId: 101 },
+    ]);
+    await createAs(other, [{ format: 'audiobook', hardcoverEditionId: 102 }]);
+
+    actingUser = owner;
+    const res = await putBookRequest(created.id, {
+      hardcoverId: 100,
+      editions: [{ format: 'audiobook', hardcoverEditionId: 102 }],
+    });
+
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /already requested or available/);
+
+    const stored = await getRepository(EditionRequest).find({
+      where: { request: { id: created.id } },
+    });
+    assert.deepEqual(
+      stored.map((edition) => edition.hardcoverEditionId),
+      [101]
+    );
+  });
+
+  it('rejects an edition that does not belong to the book', async () => {
+    const owner = await makeUser();
+    const created = await createAs(owner, [{ format: 'audiobook' }]);
+    const res = await putBookRequest(created.id, {
+      hardcoverId: 100,
+      editions: [{ format: 'audiobook', hardcoverEditionId: 999 }],
+    });
+
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /does not belong/);
+  });
+
+  it('does not bypass or consume quota', async () => {
+    const owner = await makeUser(Permission.NONE, 1);
+    const created = await createAs(owner, [{ format: 'audiobook' }]);
+    const res = await putBookRequest(created.id, {
+      hardcoverId: 100,
+      editions: [{ format: 'audiobook', hardcoverEditionId: 102 }],
+    });
+
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(await getRepository(MediaRequest).count(), 1);
+
+    const second = await postBookRequest({
+      hardcoverId: 200,
+      editions: [{ format: 'audiobook' }],
+    });
+    assert.equal(second.status, 403);
+    assert.deepEqual(second.body, { message: 'Book Quota exceeded.' });
+  });
+
+  it('returns 404 for an unknown request', async () => {
+    const res = await putBookRequest(98765, {
+      hardcoverId: 100,
+      editions: [{ format: 'audiobook' }],
+    });
+
+    assert.equal(res.status, 404);
   });
 });

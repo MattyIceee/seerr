@@ -18,6 +18,7 @@ import {
   DocumentMinusIcon,
   TrashIcon,
 } from '@heroicons/react/24/solid';
+import type { BookDetails } from '@server/books/interfaces/book';
 import { IssueStatus } from '@server/constants/issue';
 import {
   MediaRequestStatus,
@@ -80,11 +81,9 @@ const messages = defineMessages('components.ManageSlideOver', {
   playedby: 'Played By',
   movie: 'movie',
   tvshow: 'series',
+  book: 'book',
+  booktitle: 'Book',
 });
-
-const isMovie = (movie: MovieDetails | TvDetails): movie is MovieDetails => {
-  return (movie as MovieDetails).title !== undefined;
-};
 
 interface ManageSlideOverProps {
   // mediaType: 'movie' | 'tv';
@@ -103,29 +102,44 @@ interface ManageSlideOverTvProps extends ManageSlideOverProps {
   data: TvDetails;
 }
 
+interface ManageSlideOverBookProps extends ManageSlideOverProps {
+  mediaType: 'book';
+  data: BookDetails;
+}
+
 const ManageSlideOver = ({
   show,
   mediaType,
   onClose,
   data,
   revalidate,
-}: ManageSlideOverMovieProps | ManageSlideOverTvProps) => {
+}:
+  | ManageSlideOverMovieProps
+  | ManageSlideOverTvProps
+  | ManageSlideOverBookProps) => {
+  // Books have no Radarr, Sonarr or Plex entry, so only the generic sections apply.
+  const isBook = mediaType === 'book';
   const { user: currentUser, hasPermission } = useUser();
   const intl = useIntl();
   const { addToast } = useToasts();
   const settings = useSettings();
   const { data: watchData } = useSWR<MediaWatchDataResponse>(
-    settings.currentSettings.mediaServerType === MediaServerType.PLEX &&
+    !isBook &&
+      settings.currentSettings.mediaServerType === MediaServerType.PLEX &&
       data.mediaInfo &&
       hasPermission(Permission.ADMIN)
       ? `/api/v1/media/${data.mediaInfo.id}/watch_data`
       : null
   );
   const { data: radarrData } = useSWR<RadarrSettings[]>(
-    hasPermission(Permission.ADMIN) ? '/api/v1/settings/radarr' : null
+    !isBook && hasPermission(Permission.ADMIN)
+      ? '/api/v1/settings/radarr'
+      : null
   );
   const { data: sonarrData } = useSWR<SonarrSettings[]>(
-    hasPermission(Permission.ADMIN) ? '/api/v1/settings/sonarr' : null
+    !isBook && hasPermission(Permission.ADMIN)
+      ? '/api/v1/settings/sonarr'
+      : null
   );
 
   const deleteMedia = async () => {
@@ -250,11 +264,15 @@ const ManageSlideOver = ({
       show={show}
       title={intl.formatMessage(messages.manageModalTitle, {
         mediaType: intl.formatMessage(
-          mediaType === 'movie' ? globalMessages.movie : globalMessages.tvshow
+          mediaType === 'movie'
+            ? globalMessages.movie
+            : mediaType === 'book'
+              ? messages.booktitle
+              : globalMessages.tvshow
         ),
       })}
       onClose={() => onClose()}
-      subText={isMovie(data) ? data.title : data.name}
+      subText={'name' in data ? data.name : data.title}
     >
       <div className="space-y-6">
         {((data?.mediaInfo?.downloadStatus ?? []).length > 0 ||
@@ -337,7 +355,7 @@ const ManageSlideOver = ({
             </div>
           </div>
         )}
-        {data.mediaInfo?.status === MediaStatus.BLOCKLISTED && (
+        {!isBook && data.mediaInfo?.status === MediaStatus.BLOCKLISTED && (
           <div>
             <h3 className="mb-2 text-xl font-bold">
               {intl.formatMessage(globalMessages.blocklist)}
@@ -352,7 +370,8 @@ const ManageSlideOver = ({
             </div>
           </div>
         )}
-        {hasPermission(Permission.ADMIN) &&
+        {!isBook &&
+          hasPermission(Permission.ADMIN) &&
           (data.mediaInfo?.serviceUrl ||
             data.mediaInfo?.tautulliUrl ||
             watchData?.data) && (
@@ -512,7 +531,8 @@ const ManageSlideOver = ({
               </div>
             </div>
           )}
-        {hasPermission(Permission.ADMIN) &&
+        {!isBook &&
+          hasPermission(Permission.ADMIN) &&
           (data.mediaInfo?.serviceUrl4k ||
             data.mediaInfo?.tautulliUrl4k ||
             watchData?.data4k) && (
@@ -681,23 +701,25 @@ const ManageSlideOver = ({
                 {intl.formatMessage(messages.manageModalAdvanced)}
               </h3>
               <div className="space-y-2">
-                {data?.mediaInfo.status !== MediaStatus.AVAILABLE && (
-                  <Button
-                    onClick={() => markAvailable()}
-                    className="w-full"
-                    buttonType="success"
-                  >
-                    <CheckCircleIcon />
-                    <span>
-                      {intl.formatMessage(
-                        mediaType === 'movie'
-                          ? messages.markavailable
-                          : messages.markallseasonsavailable
-                      )}
-                    </span>
-                  </Button>
-                )}
-                {data?.mediaInfo.status4k !== MediaStatus.AVAILABLE &&
+                {!isBook &&
+                  data?.mediaInfo.status !== MediaStatus.AVAILABLE && (
+                    <Button
+                      onClick={() => markAvailable()}
+                      className="w-full"
+                      buttonType="success"
+                    >
+                      <CheckCircleIcon />
+                      <span>
+                        {intl.formatMessage(
+                          mediaType === 'movie'
+                            ? messages.markavailable
+                            : messages.markallseasonsavailable
+                        )}
+                      </span>
+                    </Button>
+                  )}
+                {!isBook &&
+                  data?.mediaInfo.status4k !== MediaStatus.AVAILABLE &&
                   settings.currentSettings.series4kEnabled && (
                     <Button
                       onClick={() => markAvailable(true)}
@@ -728,7 +750,11 @@ const ManageSlideOver = ({
                   <div className="mt-2 text-xs text-gray-400">
                     {intl.formatMessage(messages.manageModalClearMediaWarning, {
                       mediaType: intl.formatMessage(
-                        mediaType === 'movie' ? messages.movie : messages.tvshow
+                        mediaType === 'movie'
+                          ? messages.movie
+                          : mediaType === 'book'
+                            ? messages.book
+                            : messages.tvshow
                       ),
                       mediaServerName:
                         settings.currentSettings.mediaServerType ===
