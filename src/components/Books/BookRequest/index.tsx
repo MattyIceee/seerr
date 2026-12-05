@@ -1,13 +1,22 @@
 import Spinner from '@app/assets/spinner.svg';
+import {
+  getBookRequestStatus,
+  getRequestedFormats,
+} from '@app/components/Books/BookRequest/requestStatus';
 import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ConfirmButton from '@app/components/Common/ConfirmButton';
+import Tooltip from '@app/components/Common/Tooltip';
 import StatusBadge from '@app/components/StatusBadge';
 import useToasts from '@app/hooks/useToasts';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
+import {
+  getRequestDownloadStatus,
+  refreshIntervalHelper,
+} from '@app/utils/refreshIntervalHelper';
 import {
   ArrowPathIcon,
   CheckIcon,
@@ -18,64 +27,35 @@ import type {
   BookDetails,
   BookEditionRequest,
 } from '@server/books/interfaces/book';
-import { MediaRequestStatus, MediaStatus } from '@server/constants/media';
+import { MediaRequestStatus } from '@server/constants/media';
 import type { MediaRequest } from '@server/entity/MediaRequest';
 import type { NonFunctionProperties } from '@server/interfaces/api/common';
 import axios from 'axios';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useInView } from 'react-intersection-observer';
-import { useIntl } from 'react-intl';
+import { FormattedRelativeTime, useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
 
 const messages = defineMessages('components.Books.BookRequest', {
   failedretry: 'Something went wrong while retrying the request.',
   failedmodify: 'Something went wrong while modifying the request.',
+  approverequest: 'Approve Request',
+  declinerequest: 'Decline Request',
   deleterequest: 'Delete Request',
   cancelrequest: 'Cancel Request',
   audiobook: 'Audiobook',
   ebook: 'Ebook',
+  format: 'Format',
   unknowntitle: 'Unknown Title',
-  by: 'by {authors}',
-  requestedBy: 'Requested by {user}',
+  requested: 'Requested',
+  requesteddate: 'Requested',
+  modified: 'Modified',
+  modifieduserdate: '{date} by {user}',
 });
 
 export type BookRequestData = NonFunctionProperties<MediaRequest> & {
   editionRequests?: BookEditionRequest[];
-};
-
-const editionBadgeType = (
-  editionRequest: BookEditionRequest
-): 'success' | 'primary' | 'warning' | 'danger' => {
-  if (
-    editionRequest.status === MediaRequestStatus.DECLINED ||
-    editionRequest.status === MediaRequestStatus.FAILED
-  ) {
-    return 'danger';
-  }
-  if (editionRequest.editionStatus === MediaStatus.AVAILABLE) {
-    return 'success';
-  }
-  if (editionRequest.status === MediaRequestStatus.APPROVED) {
-    return 'primary';
-  }
-  return 'warning';
-};
-
-const editionStatusLabel = (editionRequest: BookEditionRequest) => {
-  if (editionRequest.status === MediaRequestStatus.DECLINED) {
-    return globalMessages.declined;
-  }
-  if (editionRequest.status === MediaRequestStatus.FAILED) {
-    return globalMessages.failed;
-  }
-  if (editionRequest.editionStatus === MediaStatus.AVAILABLE) {
-    return globalMessages.available;
-  }
-  if (editionRequest.status === MediaRequestStatus.APPROVED) {
-    return globalMessages.processing;
-  }
-  return globalMessages.pending;
 };
 
 /** Shared data and actions for the list item and the card. */
@@ -90,14 +70,23 @@ const useBookRequest = (
   const [updatingType, setUpdatingType] = useState<
     'approve' | 'decline' | null
   >(null);
-  const { data: book } = useSWR<BookDetails>(
+  const { data: book, error } = useSWR<BookDetails>(
     inView && request.media.hardcoverId
       ? `/api/v1/book/${request.media.hardcoverId}`
       : null
   );
   const { data: requestData, mutate: revalidate } = useSWR<BookRequestData>(
     `/api/v1/request/${request.id}`,
-    { fallbackData: request }
+    {
+      fallbackData: request,
+      refreshInterval: refreshIntervalHelper(
+        {
+          downloadStatus: request.media.downloadStatus,
+          downloadStatus4k: request.media.downloadStatus4k,
+        },
+        15000
+      ),
+    }
   );
 
   const refresh = () => {
@@ -144,6 +133,7 @@ const useBookRequest = (
   return {
     ref,
     book,
+    error,
     requestData: requestData ?? request,
     isRetrying,
     updatingType,
@@ -153,32 +143,53 @@ const useBookRequest = (
   };
 };
 
-const EditionBadges = ({ request }: { request: BookRequestData }) => {
+const RequestCardPlaceholder = () => (
+  <div className="relative w-72 animate-pulse rounded-xl bg-gray-700 p-4 sm:w-96">
+    <div className="w-20 sm:w-28">
+      <div className="w-full" style={{ paddingBottom: '150%' }} />
+    </div>
+  </div>
+);
+
+const FormatRow = ({
+  request,
+  className,
+  nameClassName,
+  listClassName,
+}: {
+  request: BookRequestData;
+  className: string;
+  nameClassName: string;
+  listClassName: string;
+}) => {
   const intl = useIntl();
+  const formats = getRequestedFormats(request.editionRequests);
+
+  if (formats.length === 0) {
+    return null;
+  }
 
   return (
-    <div className="flex flex-wrap gap-1" data-testid="book-request-editions">
-      {(request.editionRequests ?? []).map((editionRequest) => (
-        <Badge
-          key={editionRequest.id}
-          badgeType={editionBadgeType(editionRequest)}
-        >
-          {`${intl.formatMessage(
-            editionRequest.format === 'audiobook'
-              ? messages.audiobook
-              : messages.ebook
-          )}${
-            editionRequest.hardcoverEditionId
-              ? ` #${editionRequest.hardcoverEditionId}`
-              : ''
-          }: ${intl.formatMessage(editionStatusLabel(editionRequest))}`}
-        </Badge>
-      ))}
+    <div className={className} data-testid="book-request-formats">
+      <span className={nameClassName}>
+        {intl.formatMessage(messages.format)}
+      </span>
+      <div className={listClassName}>
+        {formats.map((format) => (
+          <span key={format} className="mr-2">
+            <Badge>
+              {intl.formatMessage(
+                format === 'audiobook' ? messages.audiobook : messages.ebook
+              )}
+            </Badge>
+          </span>
+        ))}
+      </div>
     </div>
   );
 };
 
-const RequestStatus = ({
+const RequestStatusBadge = ({
   request,
   title,
 }: {
@@ -186,199 +197,56 @@ const RequestStatus = ({
   title: string;
 }) => {
   const intl = useIntl();
+  const view = getBookRequestStatus(request);
+  const downloadStatus = getRequestDownloadStatus(
+    request.media.downloadStatus,
+    []
+  );
 
-  if (request.status === MediaRequestStatus.DECLINED) {
+  if (view.kind === 'declined' || view.kind === 'failed') {
     return (
       <Badge badgeType="danger">
-        {intl.formatMessage(globalMessages.declined)}
+        {intl.formatMessage(
+          view.kind === 'declined'
+            ? globalMessages.declined
+            : globalMessages.failed
+        )}
       </Badge>
     );
   }
-
-  if (request.status === MediaRequestStatus.FAILED) {
-    return (
-      <Badge badgeType="danger">
-        {intl.formatMessage(globalMessages.failed)}
-      </Badge>
-    );
-  }
-
-  return <StatusBadge status={request.media.status} title={title} />;
-};
-
-const RequestActions = ({
-  request,
-  state,
-}: {
-  request: BookRequestData;
-  state: ReturnType<typeof useBookRequest>;
-}) => {
-  const intl = useIntl();
-  const { user, hasPermission } = useUser();
-  const canManage = hasPermission(Permission.MANAGE_REQUESTS);
 
   return (
-    <div className="flex w-full flex-col space-y-2">
-      {request.status === MediaRequestStatus.FAILED && canManage && (
-        <Button
-          className="w-full"
-          buttonType="primary"
-          disabled={state.isRetrying}
-          onClick={() => state.retryRequest()}
-        >
-          <ArrowPathIcon className={state.isRetrying ? 'animate-spin' : ''} />
-          <span>
-            {intl.formatMessage(
-              state.isRetrying ? globalMessages.retrying : globalMessages.retry
-            )}
-          </span>
-        </Button>
-      )}
-      {request.status === MediaRequestStatus.PENDING && canManage && (
-        <div className="flex w-full flex-row space-x-2">
-          <Button
-            className="w-full"
-            buttonType="success"
-            onClick={() => state.modifyRequest('approve')}
-            disabled={state.updatingType !== null}
-          >
-            {state.updatingType === 'approve' ? <Spinner /> : <CheckIcon />}
-            <span>{intl.formatMessage(globalMessages.approve)}</span>
-          </Button>
-          <Button
-            className="w-full"
-            buttonType="danger"
-            onClick={() => state.modifyRequest('decline')}
-            disabled={state.updatingType !== null}
-          >
-            {state.updatingType === 'decline' ? <Spinner /> : <XMarkIcon />}
-            <span>{intl.formatMessage(globalMessages.decline)}</span>
-          </Button>
-        </div>
-      )}
-      {request.status !== MediaRequestStatus.PENDING && canManage && (
-        <ConfirmButton
-          onClick={() => state.deleteRequest()}
-          confirmText={intl.formatMessage(globalMessages.areyousure)}
-          className="w-full"
-        >
-          <TrashIcon />
-          <span>{intl.formatMessage(messages.deleterequest)}</span>
-        </ConfirmButton>
-      )}
-      {request.status === MediaRequestStatus.PENDING &&
-        !canManage &&
-        request.requestedBy.id === user?.id && (
-          <ConfirmButton
-            onClick={() => state.deleteRequest()}
-            confirmText={intl.formatMessage(globalMessages.areyousure)}
-            className="w-full"
-          >
-            <XMarkIcon />
-            <span>{intl.formatMessage(messages.cancelrequest)}</span>
-          </ConfirmButton>
-        )}
-    </div>
+    <StatusBadge
+      status={view.status}
+      downloadItem={downloadStatus}
+      title={title}
+      inProgress={downloadStatus.length > 0}
+      mediaType="book"
+    />
   );
 };
 
-const Cover = ({
-  book,
-  hardcoverId,
+const Requester = ({
+  user,
+  nameClassName,
 }: {
-  book?: BookDetails;
-  hardcoverId?: number | null;
+  user: BookRequestData['requestedBy'];
+  nameClassName: string;
 }) => (
-  <Link
-    href={`/book/${hardcoverId}`}
-    className="relative h-auto w-12 flex-shrink-0 overflow-hidden rounded-md sm:w-16"
-  >
-    <CachedImage
-      type="hardcover"
-      src={book?.coverUrl || '/images/seerr_poster_not_found.png'}
-      alt=""
-      sizes="100vw"
-      style={{ width: '100%', height: 'auto', objectFit: 'cover' }}
-      width={600}
-      height={900}
-    />
+  <Link href={`/users/${user.id}`} className="group flex items-center">
+    <span className="avatar-sm">
+      <CachedImage
+        type="avatar"
+        src={user.avatar}
+        alt=""
+        className="avatar-sm object-cover"
+        width={20}
+        height={20}
+      />
+    </span>
+    <span className={nameClassName}>{user.displayName}</span>
   </Link>
 );
-
-const TitleBlock = ({
-  book,
-  hardcoverId,
-}: {
-  book?: BookDetails;
-  hardcoverId?: number | null;
-}) => {
-  const intl = useIntl();
-
-  return (
-    <div className="flex min-w-0 flex-col justify-center pl-3">
-      <Link
-        href={`/book/${hardcoverId}`}
-        className="truncate text-lg font-bold text-white hover:underline"
-      >
-        {book?.title ?? intl.formatMessage(messages.unknowntitle)}
-      </Link>
-      {book && book.authors.length > 0 && (
-        <span className="truncate text-sm text-gray-300">
-          {intl.formatMessage(messages.by, {
-            authors: book.authors.map((author) => author.name).join(', '),
-          })}
-        </span>
-      )}
-    </div>
-  );
-};
-
-interface BookRequestItemProps {
-  request: BookRequestData;
-  revalidateList: () => void;
-}
-
-export const BookRequestItem = ({
-  request,
-  revalidateList,
-}: BookRequestItemProps) => {
-  const state = useBookRequest(request, revalidateList);
-  const { requestData, book } = state;
-  const intl = useIntl();
-
-  return (
-    <div
-      ref={state.ref}
-      data-testid="book-request-item"
-      className="relative flex w-full flex-col justify-between gap-3 overflow-hidden rounded-xl bg-gray-800 p-3 text-gray-400 shadow-md ring-1 ring-gray-700 xl:flex-row"
-    >
-      <div className="flex min-w-0 flex-1 items-center">
-        <Cover book={book} hardcoverId={requestData.media.hardcoverId} />
-        <TitleBlock book={book} hardcoverId={requestData.media.hardcoverId} />
-      </div>
-      <div className="flex flex-1 flex-col justify-center gap-1 text-sm">
-        <div className="card-field">
-          <span className="card-field-name">
-            {intl.formatMessage(globalMessages.status)}
-          </span>
-          <RequestStatus
-            request={requestData}
-            title={book?.title ?? intl.formatMessage(messages.unknowntitle)}
-          />
-        </div>
-        <EditionBadges request={requestData} />
-        <span className="truncate text-xs text-gray-400">
-          {intl.formatMessage(messages.requestedBy, {
-            user: requestData.requestedBy.displayName,
-          })}
-        </span>
-      </div>
-      <div className="flex w-full xl:w-72 xl:items-center">
-        <RequestActions request={requestData} state={state} />
-      </div>
-    </div>
-  );
-};
 
 interface BookRequestCardProps {
   request: BookRequestData;
@@ -388,28 +256,420 @@ export const BookRequestCard = ({ request }: BookRequestCardProps) => {
   const state = useBookRequest(request);
   const { requestData, book } = state;
   const intl = useIntl();
+  const { user, hasPermission } = useUser();
+  const canManage = hasPermission(Permission.MANAGE_REQUESTS);
+  const href = `/book/${requestData.media.hardcoverId}`;
+  const title = book?.title ?? intl.formatMessage(messages.unknowntitle);
+
+  if (!book && !state.error) {
+    return (
+      <div ref={state.ref}>
+        <RequestCardPlaceholder />
+      </div>
+    );
+  }
 
   return (
     <div
       ref={state.ref}
-      data-testid="book-request-card"
-      className="relative flex w-72 flex-col gap-2 overflow-hidden rounded-xl bg-gray-800 p-4 text-gray-400 shadow ring-1 ring-gray-700 sm:w-96"
+      className="relative flex w-72 overflow-hidden rounded-xl bg-gray-800 bg-cover bg-center p-4 text-gray-400 shadow ring-1 ring-gray-700 sm:w-96"
+      data-testid="request-card"
     >
-      <div className="flex min-w-0 items-center">
-        <Cover book={book} hardcoverId={requestData.media.hardcoverId} />
-        <TitleBlock book={book} hardcoverId={requestData.media.hardcoverId} />
-      </div>
-      <div className="flex items-center text-sm">
-        <span className="mr-2 font-bold">
-          {intl.formatMessage(globalMessages.status)}
-        </span>
-        <RequestStatus
+      <div
+        className="relative z-10 flex min-w-0 flex-1 flex-col pr-4"
+        data-testid="request-card-title"
+      >
+        <div className="hidden text-xs font-medium text-white sm:flex">
+          {book?.releaseYear}
+        </div>
+        <Link
+          href={href}
+          className="overflow-hidden overflow-ellipsis whitespace-nowrap text-base font-bold text-white hover:underline sm:text-lg"
+        >
+          {title}
+        </Link>
+        {hasPermission([Permission.MANAGE_REQUESTS, Permission.REQUEST_VIEW], {
+          type: 'or',
+        }) && (
+          <div className="card-field">
+            <Requester
+              user={requestData.requestedBy}
+              nameClassName="truncate font-semibold group-hover:text-white group-hover:underline"
+            />
+          </div>
+        )}
+        <FormatRow
           request={requestData}
-          title={book?.title ?? intl.formatMessage(messages.unknowntitle)}
+          className="my-0.5 hidden items-center text-sm sm:my-1 sm:flex"
+          nameClassName="mr-2 font-bold"
+          listClassName="hide-scrollbar overflow-x-scroll"
         />
+        <div className="mt-2 flex items-center text-sm sm:mt-1">
+          <span className="mr-2 hidden font-bold sm:block">
+            {intl.formatMessage(globalMessages.status)}
+          </span>
+          <RequestStatusBadge request={requestData} title={title} />
+        </div>
+        <div className="flex flex-1 items-end space-x-2">
+          {requestData.status === MediaRequestStatus.FAILED && canManage && (
+            <Button
+              buttonType="primary"
+              buttonSize="sm"
+              disabled={state.isRetrying}
+              onClick={() => state.retryRequest()}
+            >
+              <ArrowPathIcon
+                className={state.isRetrying ? 'animate-spin' : ''}
+                style={{ marginRight: '0', animationDirection: 'reverse' }}
+              />
+              <span className="ml-1.5 hidden sm:block">
+                {intl.formatMessage(globalMessages.retry)}
+              </span>
+            </Button>
+          )}
+          {requestData.status === MediaRequestStatus.PENDING && canManage && (
+            <>
+              <div>
+                <Button
+                  buttonType="success"
+                  buttonSize="sm"
+                  className="hidden sm:block"
+                  onClick={() => state.modifyRequest('approve')}
+                  disabled={state.updatingType !== null}
+                >
+                  {state.updatingType === 'approve' ? (
+                    <Spinner />
+                  ) : (
+                    <CheckIcon />
+                  )}
+                  <span>{intl.formatMessage(globalMessages.approve)}</span>
+                </Button>
+                <Tooltip content={intl.formatMessage(messages.approverequest)}>
+                  <Button
+                    buttonType="success"
+                    buttonSize="sm"
+                    className="sm:hidden"
+                    onClick={() => state.modifyRequest('approve')}
+                    disabled={state.updatingType !== null}
+                  >
+                    {state.updatingType === 'approve' ? (
+                      <Spinner />
+                    ) : (
+                      <CheckIcon />
+                    )}
+                  </Button>
+                </Tooltip>
+              </div>
+              <div>
+                <Button
+                  buttonType="danger"
+                  buttonSize="sm"
+                  className="hidden sm:block"
+                  onClick={() => state.modifyRequest('decline')}
+                  disabled={state.updatingType !== null}
+                >
+                  {state.updatingType === 'decline' ? (
+                    <Spinner />
+                  ) : (
+                    <XMarkIcon />
+                  )}
+                  <span>{intl.formatMessage(globalMessages.decline)}</span>
+                </Button>
+                <Tooltip content={intl.formatMessage(messages.declinerequest)}>
+                  <Button
+                    buttonType="danger"
+                    buttonSize="sm"
+                    className="sm:hidden"
+                    onClick={() => state.modifyRequest('decline')}
+                    disabled={state.updatingType !== null}
+                  >
+                    {state.updatingType === 'decline' ? (
+                      <Spinner />
+                    ) : (
+                      <XMarkIcon />
+                    )}
+                  </Button>
+                </Tooltip>
+              </div>
+            </>
+          )}
+          {requestData.status === MediaRequestStatus.PENDING &&
+            !canManage &&
+            requestData.requestedBy.id === user?.id && (
+              <div>
+                <Button
+                  buttonType="danger"
+                  buttonSize="sm"
+                  className="hidden sm:block"
+                  onClick={() => state.deleteRequest()}
+                >
+                  <XMarkIcon />
+                  <span>{intl.formatMessage(globalMessages.cancel)}</span>
+                </Button>
+                <Tooltip content={intl.formatMessage(messages.cancelrequest)}>
+                  <Button
+                    buttonType="danger"
+                    buttonSize="sm"
+                    className="sm:hidden"
+                    onClick={() => state.deleteRequest()}
+                  >
+                    <XMarkIcon />
+                  </Button>
+                </Tooltip>
+              </div>
+            )}
+        </div>
       </div>
-      <EditionBadges request={requestData} />
-      <RequestActions request={requestData} state={state} />
+      <Link
+        href={href}
+        className="w-20 flex-shrink-0 scale-100 transform-gpu cursor-pointer overflow-hidden rounded-md shadow-sm transition duration-300 hover:scale-105 hover:shadow-md sm:w-28"
+      >
+        <CachedImage
+          type="hardcover"
+          src={book?.coverUrl || '/images/seerr_poster_not_found.png'}
+          alt=""
+          sizes="100vw"
+          style={{ width: '100%', height: 'auto' }}
+          width={600}
+          height={900}
+        />
+      </Link>
+    </div>
+  );
+};
+
+interface BookRequestItemProps {
+  request: BookRequestData;
+  revalidateList: () => void;
+}
+
+const RequestedBy = ({
+  date,
+  user,
+}: {
+  date: Date | string;
+  user: BookRequestData['requestedBy'];
+}) => {
+  const intl = useIntl();
+
+  return (
+    <span className="flex truncate text-sm text-gray-300">
+      {intl.formatMessage(messages.modifieduserdate, {
+        date: (
+          <FormattedRelativeTime
+            value={Math.floor((new Date(date).getTime() - Date.now()) / 1000)}
+            updateIntervalInSeconds={1}
+            numeric="auto"
+          />
+        ),
+        user: (
+          <Link
+            href={`/users/${user.id}`}
+            className="group flex items-center truncate"
+          >
+            <span className="avatar-sm ml-1.5">
+              <CachedImage
+                type="avatar"
+                src={user.avatar}
+                alt=""
+                className="avatar-sm object-cover"
+                width={20}
+                height={20}
+              />
+            </span>
+            <span className="truncate text-sm font-semibold group-hover:text-white group-hover:underline">
+              {user.displayName}
+            </span>
+          </Link>
+        ),
+      })}
+    </span>
+  );
+};
+
+export const BookRequestItem = ({
+  request,
+  revalidateList,
+}: BookRequestItemProps) => {
+  const state = useBookRequest(request, revalidateList);
+  const { requestData, book } = state;
+  const intl = useIntl();
+  const { user, hasPermission } = useUser();
+  const canManage = hasPermission(Permission.MANAGE_REQUESTS);
+  const href = `/book/${requestData.media.hardcoverId}`;
+  const title = book?.title ?? intl.formatMessage(messages.unknowntitle);
+
+  if (!book && !state.error) {
+    return (
+      <div
+        className="h-64 w-full animate-pulse rounded-xl bg-gray-800 xl:h-28"
+        ref={state.ref}
+      />
+    );
+  }
+
+  return (
+    <div
+      ref={state.ref}
+      data-testid="book-request-item"
+      className="relative flex w-full flex-col justify-between overflow-hidden rounded-xl bg-gray-800 py-2 text-gray-400 shadow-md ring-1 ring-gray-700 xl:h-28 xl:flex-row"
+    >
+      <div className="relative flex w-full flex-col justify-between overflow-hidden sm:flex-row">
+        <div className="relative z-10 flex w-full items-center overflow-hidden pl-4 pr-4 sm:pr-0 xl:w-7/12 2xl:w-2/3">
+          <Link
+            href={href}
+            className="relative h-auto w-12 flex-shrink-0 scale-100 transform-gpu overflow-hidden rounded-md transition duration-300 hover:scale-105"
+          >
+            <CachedImage
+              type="hardcover"
+              src={book?.coverUrl || '/images/seerr_poster_not_found.png'}
+              alt=""
+              sizes="100vw"
+              style={{ width: '100%', height: 'auto', objectFit: 'cover' }}
+              width={600}
+              height={900}
+            />
+          </Link>
+          <div className="flex flex-col justify-center overflow-hidden pl-2 xl:pl-4">
+            <div className="pt-0.5 text-xs font-medium text-white sm:pt-1">
+              {book?.releaseYear}
+            </div>
+            <Link
+              href={href}
+              className="mr-2 min-w-0 truncate text-lg font-bold text-white hover:underline xl:text-xl"
+            >
+              {title}
+            </Link>
+            <FormatRow
+              request={requestData}
+              className="card-field"
+              nameClassName="card-field-name"
+              listClassName="hide-scrollbar flex flex-nowrap overflow-x-scroll"
+            />
+          </div>
+        </div>
+        <div className="z-10 ml-4 mt-4 flex w-full flex-col justify-center gap-1 overflow-hidden pr-4 text-sm sm:ml-2 sm:mt-0 xl:flex-1 xl:pr-0">
+          <div className="card-field">
+            <span className="card-field-name">
+              {intl.formatMessage(globalMessages.status)}
+            </span>
+            <RequestStatusBadge request={requestData} title={title} />
+          </div>
+          <div className="card-field">
+            {hasPermission(
+              [Permission.MANAGE_REQUESTS, Permission.REQUEST_VIEW],
+              { type: 'or' }
+            ) ? (
+              <>
+                <span className="card-field-name">
+                  {intl.formatMessage(messages.requested)}
+                </span>
+                <RequestedBy
+                  date={requestData.createdAt}
+                  user={requestData.requestedBy}
+                />
+              </>
+            ) : (
+              <>
+                <span className="card-field-name">
+                  {intl.formatMessage(messages.requesteddate)}
+                </span>
+                <span className="flex truncate text-sm text-gray-300">
+                  <FormattedRelativeTime
+                    value={Math.floor(
+                      (new Date(requestData.createdAt).getTime() - Date.now()) /
+                        1000
+                    )}
+                    updateIntervalInSeconds={1}
+                    numeric="auto"
+                  />
+                </span>
+              </>
+            )}
+          </div>
+          {requestData.modifiedBy && (
+            <div className="card-field">
+              <span className="card-field-name">
+                {intl.formatMessage(messages.modified)}
+              </span>
+              <RequestedBy
+                date={requestData.updatedAt}
+                user={requestData.modifiedBy}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="z-10 mt-4 flex w-full flex-col justify-center space-y-2 pl-4 pr-4 xl:mt-0 xl:w-96 xl:items-end xl:pl-0">
+        {requestData.status === MediaRequestStatus.FAILED && canManage && (
+          <Button
+            className="w-full"
+            buttonType="primary"
+            disabled={state.isRetrying}
+            onClick={() => state.retryRequest()}
+          >
+            <ArrowPathIcon
+              className={state.isRetrying ? 'animate-spin' : ''}
+              style={{ animationDirection: 'reverse' }}
+            />
+            <span>
+              {intl.formatMessage(
+                state.isRetrying
+                  ? globalMessages.retrying
+                  : globalMessages.retry
+              )}
+            </span>
+          </Button>
+        )}
+        {requestData.status !== MediaRequestStatus.PENDING && canManage && (
+          <ConfirmButton
+            onClick={() => state.deleteRequest()}
+            confirmText={intl.formatMessage(globalMessages.areyousure)}
+            className="w-full"
+          >
+            <TrashIcon />
+            <span>{intl.formatMessage(messages.deleterequest)}</span>
+          </ConfirmButton>
+        )}
+        {requestData.status === MediaRequestStatus.PENDING && canManage && (
+          <div className="flex w-full flex-row space-x-2">
+            <span className="w-full">
+              <Button
+                className="w-full"
+                buttonType="success"
+                onClick={() => state.modifyRequest('approve')}
+                disabled={state.updatingType !== null}
+              >
+                {state.updatingType === 'approve' ? <Spinner /> : <CheckIcon />}
+                <span>{intl.formatMessage(globalMessages.approve)}</span>
+              </Button>
+            </span>
+            <span className="w-full">
+              <Button
+                className="w-full"
+                buttonType="danger"
+                onClick={() => state.modifyRequest('decline')}
+                disabled={state.updatingType !== null}
+              >
+                {state.updatingType === 'decline' ? <Spinner /> : <XMarkIcon />}
+                <span>{intl.formatMessage(globalMessages.decline)}</span>
+              </Button>
+            </span>
+          </div>
+        )}
+        {requestData.status === MediaRequestStatus.PENDING &&
+          !canManage &&
+          requestData.requestedBy.id === user?.id && (
+            <ConfirmButton
+              onClick={() => state.deleteRequest()}
+              confirmText={intl.formatMessage(globalMessages.areyousure)}
+              className="w-full"
+            >
+              <XMarkIcon />
+              <span>{intl.formatMessage(messages.cancelrequest)}</span>
+            </ConfirmButton>
+          )}
+      </div>
     </div>
   );
 };
