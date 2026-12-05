@@ -142,31 +142,6 @@ const BookDetails = () => {
       }}
       data-testid="book-details"
     >
-      {data.coverUrl && (
-        <div className="media-page-bg-image">
-          <CachedImage
-            type="hardcover"
-            alt=""
-            src={data.coverUrl}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              filter: 'blur(24px) brightness(0.5)',
-              transform: 'scale(1.1)',
-            }}
-            fill
-            priority
-          />
-          <div
-            className="absolute inset-0"
-            style={{
-              backgroundImage:
-                'linear-gradient(180deg, rgba(17, 24, 39, 0.8) 0%, rgba(17, 24, 39, 1) 100%)',
-            }}
-          />
-        </div>
-      )}
       <PageTitle title={data.title} />
       <IssueModal
         onCancel={() => setShowIssueModal(false)}
