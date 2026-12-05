@@ -19,6 +19,7 @@ import useSWR, { mutate } from 'swr';
 import BookQuotaDisplay from './BookQuotaDisplay';
 import {
   buildRequestBody,
+  getAudioOptions,
   getDefaultEdition,
   getInitialSelection,
   getOptionId,
@@ -68,7 +69,7 @@ const describeEdition = (
   const runtime = getRuntimeParts(
     !isAudioChoice(edition)
       ? edition.audioSeconds
-      : typeof edition.runtimeMin === "number"
+      : typeof edition.runtimeMin === 'number'
         ? edition.runtimeMin * 60
         : edition.audioSeconds
   );
@@ -152,9 +153,14 @@ const FormatSection = ({
   onToggleExpanded,
 }: FormatSectionProps) => {
   const intl = useIntl();
-  const editions = book.editions[format] ?? [];
+  // Audiobooks are offered as Audible choices when the book has them; Hardcover editions otherwise. The list must
+  // match what the selection uses, or the section shows "all taken" while its box is ticked.
+  const editions: BookAudioOption[] =
+    format === 'audiobook'
+      ? getAudioOptions(book)
+      : (book.editions[format] ?? []);
   const defaultEdition = getDefaultEdition(book, format);
-  const allTaken = editions.every(isEditionTaken);
+  const allTaken = editions.length > 0 && editions.every(isEditionTaken);
   const checkboxId = `book-request-${format}`;
 
   return (
@@ -209,10 +215,7 @@ const FormatSection = ({
             const id = `book-request-edition-${optionId}`;
 
             return (
-              <li
-                key={optionId}
-                className="flex items-start gap-3 p-3 text-sm"
-              >
+              <li key={optionId} className="flex items-start gap-3 p-3 text-sm">
                 <input
                   id={id}
                   type="checkbox"
@@ -229,7 +232,9 @@ const FormatSection = ({
                 >
                   <div className="truncate">
                     {edition.title ??
-                      (!isAudioChoice(edition) ? edition.editionFormat : null) ??
+                      (!isAudioChoice(edition)
+                        ? edition.editionFormat
+                        : null) ??
                       intl.formatMessage(messages.untitledEdition, {
                         id: optionId,
                       })}
