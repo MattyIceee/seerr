@@ -576,16 +576,16 @@ export const BookRequestCard = ({ request }: BookRequestCardProps) => {
         </div>
         <Link
           href={href}
-          className="w-20 flex-shrink-0 scale-100 transform-gpu cursor-pointer overflow-hidden rounded-md shadow-sm transition duration-300 hover:scale-105 hover:shadow-md sm:w-28"
+          className="relative aspect-[2/3] w-20 flex-shrink-0 scale-100 transform-gpu cursor-pointer self-start overflow-hidden rounded-md shadow-sm transition duration-300 hover:scale-105 hover:shadow-md sm:w-28"
         >
+          {/* Book covers vary in shape; a fixed 2:3 frame keeps the card the same height as movie and series cards. */}
           <CachedImage
             type="hardcover"
             src={book?.coverUrl || '/images/seerr_poster_not_found.png'}
             alt=""
-            sizes="100vw"
-            style={{ width: '100%', height: 'auto' }}
-            width={600}
-            height={900}
+            sizes="(min-width: 640px) 112px, 80px"
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            fill
           />
         </Link>
       </div>
