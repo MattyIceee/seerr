@@ -18,6 +18,7 @@ import {
   getRequestDownloadStatus,
   refreshIntervalHelper,
 } from '@app/utils/refreshIntervalHelper';
+import { BookOpenIcon, SpeakerWaveIcon } from '@heroicons/react/24/outline';
 import {
   ArrowPathIcon,
   CheckIcon,
@@ -204,15 +205,24 @@ const FormatRow = ({
         {intl.formatMessage(messages.format)}
       </span>
       <div className={listClassName}>
-        {formats.map((format) => (
-          <span key={format} className="mr-2">
-            <Badge>
-              {intl.formatMessage(
-                format === 'audiobook' ? messages.audiobook : messages.ebook
-              )}
-            </Badge>
-          </span>
-        ))}
+        {formats.map((format) => {
+          const label = intl.formatMessage(
+            format === 'audiobook' ? messages.audiobook : messages.ebook
+          );
+          const Icon = format === 'audiobook' ? SpeakerWaveIcon : BookOpenIcon;
+
+          return (
+            <span key={format} className="mr-2" data-format={format}>
+              <Tooltip content={label}>
+                {/* Same round shape as the season-number badges on series requests. */}
+                <Badge className="h-5 w-5 items-center justify-center !px-0">
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="sr-only">{label}</span>
+                </Badge>
+              </Tooltip>
+            </span>
+          );
+        })}
       </div>
     </div>
   );
