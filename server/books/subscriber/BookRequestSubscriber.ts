@@ -70,8 +70,11 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
     const hasEditionId =
       Number.isInteger(editionRequest.hardcoverEditionId) &&
       (editionRequest.hardcoverEditionId ?? 0) > 0;
+    // nabus rejects an ASIN on an ebook; rows saved before that rule may still carry one.
     const hasAsin =
-      typeof editionRequest.asin === 'string' && editionRequest.asin.length > 0;
+      editionRequest.format === 'audiobook' &&
+      typeof editionRequest.asin === 'string' &&
+      editionRequest.asin.length > 0;
 
     if (
       !isNabusFormat(editionRequest.format) ||

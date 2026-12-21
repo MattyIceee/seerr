@@ -308,6 +308,27 @@ describe('book edition resolution', () => {
     );
   });
 
+  it('keeps the edition ASIN for audiobooks only', async () => {
+    const book = addBook(100);
+    book.editions.audiobook[0].asin = 'B0AUDIO001';
+    book.editions.ebook[0].asin = 'B0KINDLE01';
+    const user = await createUser();
+
+    const result = await requestBook(
+      requestBody(100, [{ format: 'audiobook' }, { format: 'ebook' }]),
+      user,
+      clientFactory
+    );
+
+    assert.deepEqual(
+      result.editionRequests.map((edition) => [edition.format, edition.asin]),
+      [
+        ['audiobook', 'B0AUDIO001'],
+        ['ebook', null],
+      ]
+    );
+  });
+
   it('uses an explicitly selected non-preferred edition', async () => {
     addBook(100);
     const user = await createUser();

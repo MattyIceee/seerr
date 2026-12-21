@@ -253,6 +253,30 @@ describe('BookRequestSubscriber', () => {
     }
   });
 
+  it('sends an ASIN for audiobooks but never for ebooks', async () => {
+    const request = await createBookRequest();
+    const editionRequests = await getRepository(EditionRequest).find({
+      where: { request: { id: request.id } },
+      order: { id: 'ASC' },
+    });
+    for (const editionRequest of editionRequests) {
+      editionRequest.asin =
+        editionRequest.format === 'audiobook' ? 'B0AUDIO001' : 'B0KINDLE01';
+    }
+    await getRepository(EditionRequest).save(editionRequests);
+
+    await approve(request);
+
+    assert.deepEqual(
+      dispatchedOptions().map((options) => [options.format, options.asin]),
+      [
+        ['audiobook', 'B0AUDIO001'],
+        ['audiobook', 'B0AUDIO001'],
+        ['ebook', undefined],
+      ]
+    );
+  });
+
   it('does not redispatch editions on repeated approved saves', async () => {
     const request = await approve(await createBookRequest());
     assert.equal(addRequestMock.callCount(), editionSeeds.length);

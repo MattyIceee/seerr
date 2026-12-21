@@ -146,10 +146,14 @@ const resolveEdition = (
     );
   }
 
+  // Only audiobooks carry an ASIN: a Kindle edition's ASIN must not reach nabus.
   return {
     format,
     hardcoverEditionId: edition.id,
-    asin: normalizedAsin ?? edition.asin ?? undefined,
+    asin:
+      format === 'audiobook'
+        ? (normalizedAsin ?? edition.asin ?? undefined)
+        : undefined,
   };
 };
 
