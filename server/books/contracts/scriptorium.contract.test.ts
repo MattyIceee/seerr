@@ -33,6 +33,8 @@ const REFS: Record<string, string[]> = {
   ScriptoriumSeries: ['Series'],
   ScriptoriumAudioCandidate: ['AudioCandidate'],
   ScriptoriumAudioBookCandidate: ['AudioBookCandidate'],
+  ScriptoriumVocabularyEntry: ['VocabularyEntry'],
+  ScriptoriumDiscoverVocabulary: ['DiscoverVocabulary'],
   // generic parameter of ScriptoriumPagedResponse
   T: ['BookSummary', 'SearchResult'],
 };
@@ -50,6 +52,8 @@ const PAIRS: [declared: string, schema: string][] = [
   ['ScriptoriumAudioBookCandidate', 'AudioBookCandidate'],
   ['ScriptoriumPagedResponse', 'PagedBooks'],
   ['ScriptoriumWhoami', 'WhoamiResponse'],
+  ['ScriptoriumVocabularyEntry', 'VocabularyEntry'],
+  ['ScriptoriumDiscoverVocabulary', 'DiscoverVocabulary'],
 ];
 
 /** Client endpoint -> schema its 200 response must use. */
@@ -65,6 +69,8 @@ const ENDPOINT_RESPONSES: Record<string, string> = {
   '/v1/series/{}': 'Series',
   '/v1/search': 'SearchResponse',
   '/v1/lookup': 'Lookup',
+  '/v1/discover': 'PagedBooks',
+  '/v1/discover/vocabulary': 'DiscoverVocabulary',
 };
 
 /**

@@ -2857,6 +2857,53 @@ components:
         - kind
         - formatScope
         - source
+    BookDiscoverResponse:
+      type: object
+      properties:
+        page:
+          type: number
+          example: 1
+        totalPages:
+          type: number
+          example: 3
+        totalResults:
+          type: number
+          example: 60
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookResult'
+      required:
+        - page
+        - totalPages
+        - totalResults
+        - results
+    BookDiscoverVocabularyEntry:
+      type: object
+      properties:
+        key:
+          type: string
+          example: fantasy
+        label:
+          type: string
+          example: Fantasy
+      required:
+        - key
+        - label
+    BookDiscoverVocabulary:
+      type: object
+      properties:
+        genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookDiscoverVocabularyEntry'
+        moods:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookDiscoverVocabularyEntry'
+      required:
+        - genres
+        - moods
     BookListResponse:
       type: object
       properties:
@@ -9776,6 +9823,138 @@ paths:
           description: Books are disabled or the list does not exist
         '500':
           description: Unable to retrieve the book list from scriptorium
+  /book/discover:
+    get:
+      summary: Browse the book catalogue with filters
+      description: Returns one page of books matching the filters, sorted, with local media information when present. Genre and mood keys come from `/book/discover/vocabulary`. Returns 404 while books are disabled.
+      tags:
+        - books
+      parameters:
+        - in: query
+          name: genres
+          description: Comma-separated genre keys; a book matching any of them is included.
+          schema:
+            type: string
+            pattern: '^[a-z0-9-]+(,[a-z0-9-]+)*$'
+          example: fantasy,science-fiction
+        - in: query
+          name: moods
+          description: Comma-separated mood keys; a book matching any of them is included.
+          schema:
+            type: string
+            pattern: '^[a-z0-9-]+(,[a-z0-9-]+)*$'
+          example: dark
+        - in: query
+          name: format
+          schema:
+            type: string
+            enum: [audiobook, ebook]
+        - in: query
+          name: yearFrom
+          schema:
+            type: integer
+            minimum: 1000
+            maximum: 2100
+        - in: query
+          name: yearTo
+          description: Defaults to the current year, which hides placeholder books.
+          schema:
+            type: integer
+            minimum: 1000
+            maximum: 2100
+        - in: query
+          name: ratingMin
+          description: Minimum rating, 0 to 5 in steps of 0.5.
+          schema:
+            type: number
+            minimum: 0
+            maximum: 5
+            multipleOf: 0.5
+        - in: query
+          name: ratingsMin
+          description: Minimum number of ratings (at least 25 when sorting by rating).
+          schema:
+            type: integer
+            minimum: 0
+        - in: query
+          name: pagesMin
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+        - in: query
+          name: pagesMax
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+        - in: query
+          name: audioHoursMin
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+        - in: query
+          name: audioHoursMax
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+        - in: query
+          name: includeComics
+          description: Include comics and manga (excluded by default; implied by the graphic-novels genre).
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - in: query
+          name: includeCompilations
+          description: Include compilations and box sets (excluded by default).
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [popular, rating, newest, read]
+            default: popular
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 400
+            default: 1
+      responses:
+        '200':
+          description: A page of matching books
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookDiscoverResponse'
+        '400':
+          description: Invalid book filters
+        '404':
+          description: Books are disabled
+        '500':
+          description: Unable to retrieve books from scriptorium
+  /book/discover/vocabulary:
+    get:
+      summary: Get the book genres and moods available as filters
+      description: Returns the genre and mood keys `/book/discover` accepts, with display labels. Returns 404 while books are disabled.
+      tags:
+        - books
+      responses:
+        '200':
+          description: Available genres and moods
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookDiscoverVocabulary'
+        '404':
+          description: Books are disabled
+        '500':
+          description: Unable to retrieve book filters from scriptorium
   /settings/books/nabus:
     get:
       summary: Get nabus settings

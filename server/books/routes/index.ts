@@ -1,6 +1,7 @@
 import { booksEnabled } from '@server/books/lib/switch';
 import { Router } from 'express';
 import bookDetailsRoutes from './details';
+import bookDiscoverRoutes from './discover';
 import bookListRoutes from './lists';
 import bookPermissionRoutes from './permissions';
 import bookRequestRoutes from './request';
@@ -23,6 +24,7 @@ export const createBookRoutes = (
   bookRoutes.use('/permissions', bookPermissionRoutes);
   // Before the details router, whose `/:hardcoverId` would otherwise match `/lists`.
   bookRoutes.use('/lists', bookListRoutes);
+  bookRoutes.use('/discover', bookDiscoverRoutes);
   bookRoutes.use('/search', bookSearchRoutes);
 
   bookRoutes.get('/status', (_req, res) => {

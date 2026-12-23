@@ -148,6 +148,35 @@ export interface ScriptoriumListPage
   extends ScriptoriumListSummary,
     ScriptoriumPagedResponse<ScriptoriumListEntry> {}
 
+/** Filters for `/v1/discover`; scriptorium validates every value. */
+export interface ScriptoriumDiscoverParams {
+  genres?: string[];
+  moods?: string[];
+  format?: 'audiobook' | 'ebook';
+  yearFrom?: number;
+  yearTo?: number;
+  ratingMin?: number;
+  ratingsMin?: number;
+  pagesMin?: number;
+  pagesMax?: number;
+  audioHoursMin?: number;
+  audioHoursMax?: number;
+  includeComics?: boolean;
+  includeCompilations?: boolean;
+  sort?: 'popular' | 'rating' | 'newest' | 'read';
+  page?: number;
+}
+
+export interface ScriptoriumVocabularyEntry {
+  key: string;
+  label: string;
+}
+
+export interface ScriptoriumDiscoverVocabulary {
+  genres: ScriptoriumVocabularyEntry[];
+  moods: ScriptoriumVocabularyEntry[];
+}
+
 export type ScriptoriumIdentifierScheme = 'isbn' | 'asin';
 
 /** One object whether or not the identifier matched; check `found`. */
@@ -348,6 +377,29 @@ class ScriptoriumAPI extends ExternalAPI {
       `/v1/lists/${encodeURIComponent(slug)}`,
       { params: { page } }
     );
+
+  public discover = async (
+    params: ScriptoriumDiscoverParams
+  ): Promise<ScriptoriumPagedResponse<ScriptoriumBookSummary>> =>
+    this.request<ScriptoriumPagedResponse<ScriptoriumBookSummary>>(
+      '/v1/discover',
+      {
+        params: Object.fromEntries(
+          Object.entries(params)
+            .filter(([, value]) =>
+              Array.isArray(value) ? value.length > 0 : value !== undefined
+            )
+            .map(([key, value]) => [
+              key,
+              Array.isArray(value) ? value.join(',') : value,
+            ])
+        ),
+      }
+    );
+
+  public getDiscoverVocabulary =
+    async (): Promise<ScriptoriumDiscoverVocabulary> =>
+      this.request<ScriptoriumDiscoverVocabulary>('/v1/discover/vocabulary');
 
   public getSimilar = async (
     id: number,

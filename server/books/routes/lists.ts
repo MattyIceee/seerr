@@ -24,7 +24,7 @@ const BookListPageSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
 });
 
-const getBookMedia = async (
+export const getBookMedia = async (
   user: User | undefined,
   books: ScriptoriumBookSummary[]
 ): Promise<Map<number, Media>> => {
