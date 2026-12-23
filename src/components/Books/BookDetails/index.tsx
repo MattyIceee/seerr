@@ -82,8 +82,8 @@ const BookDetails = () => {
   } = useSWR<BookDetailsType>(
     booksEnabled && bookId ? `/api/v1/book/${bookId}` : null
   );
-  // Loaded after the page: only the request button needs them.
-  const { audioChoices } = useAudioChoices(
+  // Loaded after the page, for the edition list and the request button.
+  const { audioChoices, isLoading: audiobooksLoading } = useAudioChoices(
     booksEnabled && typeof bookId === 'string' ? bookId : undefined
   );
   const { data: similar, error: similarError } =
@@ -344,7 +344,10 @@ const BookDetails = () => {
             </div>
           )}
           <div className="mt-6">
-            <EditionList book={data} />
+            <EditionList
+              book={{ ...data, audioChoices }}
+              audiobooksLoading={audiobooksLoading}
+            />
           </div>
         </div>
         <div className="media-overview-right">

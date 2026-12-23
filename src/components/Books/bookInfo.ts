@@ -1,8 +1,11 @@
-import type {
-  BookDetails,
-  BookEdition,
-} from '@server/books/interfaces/book';
+import type { BookDetails, BookEdition } from '@server/books/interfaces/book';
 import { MediaStatus } from '@server/constants/media';
+import {
+  getAudioOptions,
+  isAudioChoice,
+  type BookAudioOption,
+  type EditionSource,
+} from './BookRequestModal/requestSelection';
 
 export type BookEditionFormat = BookEdition['format'];
 
@@ -15,18 +18,19 @@ export const EDITION_FORMAT_ORDER: BookEditionFormat[] = [
 
 export interface EditionGroup {
   format: BookEditionFormat;
-  editions: BookEdition[];
+  editions: BookAudioOption[];
 }
 
 /**
  * Groups editions by format in a stable display order, skipping empty groups.
  * Within a group the preferred edition comes first.
  */
-export const groupEditions = (
-  book: Pick<BookDetails, 'editions' | 'preferredEditions'>
-): EditionGroup[] =>
+export const groupEditions = (book: EditionSource): EditionGroup[] =>
   EDITION_FORMAT_ORDER.flatMap((format) => {
-    const editions = book.editions[format] ?? [];
+    const editions: BookAudioOption[] =
+      format === 'audiobook'
+        ? getAudioOptions(book)
+        : (book.editions[format] ?? []);
 
     if (editions.length === 0) {
       return [];
@@ -42,8 +46,8 @@ export const groupEditions = (
         format,
         editions: [...editions].sort(
           (first, second) =>
-            Number(second.id === preferredId) -
-            Number(first.id === preferredId)
+            Number(!isAudioChoice(second) && second.id === preferredId) -
+            Number(!isAudioChoice(first) && first.id === preferredId)
         ),
       },
     ];

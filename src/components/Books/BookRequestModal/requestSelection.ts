@@ -21,7 +21,10 @@ export const REQUEST_FORMATS: RequestFormat[] = ['audiobook', 'ebook'];
 export type FormatSelection = Record<RequestFormat, string[]>;
 
 /** A book's editions, with its Audible choices once they are loaded. */
-type EditionSource = Pick<BookDetails, 'editions' | 'preferredEditions'> & {
+export type EditionSource = Pick<
+  BookDetails,
+  'editions' | 'preferredEditions'
+> & {
   audioChoices?: BookAudioChoice[];
 };
 
@@ -50,10 +53,32 @@ export const getOptionId = (option: BookAudioOption): string =>
 export const isEditionTaken = (option: Pick<BookEdition, 'status'>): boolean =>
   option.status !== undefined && TAKEN_STATUSES.has(option.status);
 
-export const getAudioOptions = (book: EditionSource): BookAudioOption[] =>
-  book.audioChoices && book.audioChoices.length > 0
-    ? book.audioChoices
-    : (book.editions.audiobook ?? []);
+/**
+ * The audiobooks to show for a book: Audible's when it has any, Hardcover's otherwise. Hardcover often lists the
+ * same recording again without an ASIN, so mixing both shows duplicates. A Hardcover edition that is already
+ * requested or available stays listed even when no Audible choice matches it.
+ */
+export const getAudioOptions = (book: EditionSource): BookAudioOption[] => {
+  const editions = book.editions.audiobook ?? [];
+  const choices = book.audioChoices ?? [];
+
+  if (choices.length === 0) {
+    return editions;
+  }
+
+  return [
+    ...choices,
+    ...editions.filter(
+      (edition) =>
+        isEditionTaken(edition) &&
+        !choices.some(
+          (choice) =>
+            choice.hardcoverEditionId === edition.id ||
+            choice.asin === edition.asin
+        )
+    ),
+  ];
+};
 
 export const getSelectableEditions = (
   book: EditionSource,

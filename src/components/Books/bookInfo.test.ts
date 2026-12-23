@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import type { BookEdition } from '@server/books/interfaces/book';
 import { MediaStatus } from '@server/constants/media';
+import { getOptionId } from './BookRequestModal/requestSelection';
 
 import {
   formatRating,
@@ -39,12 +40,40 @@ describe('groupEditions', () => {
     });
 
     assert.deepEqual(
-      groups.map((group) => [group.format, group.editions.map((e) => e.id)]),
+      groups.map((group) => [group.format, group.editions.map(getOptionId)]),
       [
-        ['audiobook', [2, 1]],
-        ['ebook', [3]],
+        ['audiobook', ['2', '1']],
+        ['ebook', ['3']],
       ]
     );
+  });
+
+  it("lists Audible's audiobooks instead of Hardcover's, keeping requested ones", () => {
+    const groups = groupEditions({
+      editions: {
+        audiobook: [
+          {
+            ...edition(1, 'audiobook', MediaStatus.AVAILABLE),
+            asin: 'B0LINKED',
+          },
+          edition(2, 'audiobook'),
+          edition(3, 'audiobook', MediaStatus.PENDING),
+        ],
+        ebook: [],
+      },
+      preferredEditions: { audiobook: 2 },
+      audioChoices: [
+        {
+          asin: 'B0LINKED',
+          title: 'Audible',
+          authors: [],
+          narrators: [],
+          status: MediaStatus.AVAILABLE,
+        },
+      ],
+    });
+
+    assert.deepEqual(groups[0].editions.map(getOptionId), ['B0LINKED', '3']);
   });
 
   it('omits empty formats for an ebook-only book', () => {
@@ -68,10 +97,7 @@ describe('groupEditions', () => {
       preferredEditions: { audiobook: null },
     });
 
-    assert.deepEqual(
-      groups[0].editions.map((e) => e.id),
-      [5, 4]
-    );
+    assert.deepEqual(groups[0].editions.map(getOptionId), ['5', '4']);
   });
 });
 
