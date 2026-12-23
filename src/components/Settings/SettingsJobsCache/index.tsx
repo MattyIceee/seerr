@@ -81,6 +81,8 @@ const messages: { [messageName: string]: MessageDescriptor } = defineMessages(
     'plex-full-scan': 'Plex Full Library Scan',
     'plex-audiobooks-recently-added': 'Plex Audiobooks Recently Added Scan',
     'plex-audiobooks-full-scan': 'Plex Audiobooks Full Library Scan',
+    'kavita-recently-added': 'Kavita Recently Added Scan',
+    'kavita-full-scan': 'Kavita Full Library Scan',
     'plex-watchlist-sync': 'Plex Watchlist Sync',
     'plex-refresh-token': 'Plex Refresh Token',
     'jellyfin-full-scan': 'Jellyfin Full Library Scan',
