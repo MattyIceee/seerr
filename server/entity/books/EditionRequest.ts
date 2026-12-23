@@ -24,6 +24,13 @@ class EditionRequest {
   @Column({ nullable: true, type: 'varchar' })
   public asin?: string | null;
 
+  /** The nabus request, for an audiobook requested by ASIN only. Others keep it on their Edition. */
+  @Column({ nullable: true, type: 'int' })
+  public externalServiceId?: number | null;
+
+  @Column({ nullable: true, type: 'int' })
+  public serviceId?: number | null;
+
   @Column({ type: 'int', default: MediaRequestStatus.PENDING })
   public status: MediaRequestStatus;
 

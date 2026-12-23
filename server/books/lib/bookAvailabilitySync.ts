@@ -127,6 +127,9 @@ class BookAvailabilitySync {
 
     const media = await edition.media;
     edition.status = MediaStatus.DELETED;
+    // Otherwise a new request for this edition looks already sent to nabus.
+    edition.externalServiceId = null;
+    edition.serviceId = null;
     await getRepository(Edition).save(edition);
 
     logger.info(

@@ -35,7 +35,8 @@ const isClosed = (status: MediaRequestStatus) =>
  * The status shown for a book request. Declined and failed requests keep their
  * own badges. Otherwise the requested editions decide: all available is
  * Available, some available is Partially Available, and none available is
- * Processing once approved or Pending (shown as Requested) before that.
+ * Processing once approved or Pending (shown as Requested) before that. A
+ * delivered request whose book has left the library is Deleted.
  */
 export const getBookRequestStatus = (
   request: BookRequestLike
@@ -66,6 +67,17 @@ export const getBookRequestStatus = (
 
   if (available > 0) {
     return { kind: 'status', status: MediaStatus.PARTIALLY_AVAILABLE };
+  }
+
+  if (
+    active.every(
+      (editionRequest) => editionRequest.status === MediaRequestStatus.COMPLETED
+    ) &&
+    active.some(
+      (editionRequest) => editionRequest.editionStatus === MediaStatus.DELETED
+    )
+  ) {
+    return { kind: 'status', status: MediaStatus.DELETED };
   }
 
   const processing =

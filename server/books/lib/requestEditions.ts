@@ -1,4 +1,5 @@
 import type { BookEditionRequest } from '@server/books/interfaces/book';
+import { getRequestedEditionStatus } from '@server/books/lib/fulfilment';
 import { MediaType } from '@server/constants/media';
 import dataSource from '@server/datasource';
 import type { MediaRequest } from '@server/entity/MediaRequest';
@@ -29,7 +30,7 @@ export const attachBookEditionRequests = async <
     relations: { request: true },
     order: { id: 'ASC' },
   });
-  const editionStatuses = new Map<string, Edition['status']>();
+  const editionsByMedia = new Map<number, Edition[]>();
 
   for (const mediaId of new Set(bookRequests.map((r) => r.media?.id))) {
     if (mediaId == null) {
@@ -40,15 +41,7 @@ export const attachBookEditionRequests = async <
       where: { media: { id: mediaId } },
     });
 
-    for (const edition of editions) {
-      if (edition.hardcoverEditionId == null) {
-        continue;
-      }
-      editionStatuses.set(
-        `${mediaId}:${edition.hardcoverEditionId}`,
-        edition.status
-      );
-    }
+    editionsByMedia.set(mediaId, editions);
   }
 
   return requests.map((request) => {
@@ -65,8 +58,9 @@ export const attachBookEditionRequests = async <
 
           return {
             ...(mapped as BookEditionRequest),
-            editionStatus: editionStatuses.get(
-              `${request.media?.id}:${editionRequest.hardcoverEditionId}`
+            editionStatus: getRequestedEditionStatus(
+              editionRequest,
+              editionsByMedia.get(request.media?.id) ?? []
             ),
           };
         }),

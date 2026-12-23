@@ -18,13 +18,16 @@ import type {
   RemoveEvent,
   UpdateEvent,
 } from 'typeorm';
-import { EventSubscriber } from 'typeorm';
+import { EventSubscriber, Not } from 'typeorm';
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 const isNabusFormat = (format: unknown): format is NabusFormat =>
   format === 'audiobook' || format === 'ebook';
+
+/** The nabus edition state for a file it has already imported. */
+const NABUS_ACQUIRED = 'acquired';
 
 @EventSubscriber()
 export class BookRequestSubscriber implements EntitySubscriberInterface<MediaRequest> {
@@ -49,7 +52,13 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
       where: { request: { id: request.id } },
     });
 
-    if (editionRequests.some((edition) => edition.status !== request.status)) {
+    if (
+      editionRequests.some(
+        (edition) =>
+          edition.status !== request.status &&
+          edition.status !== MediaRequestStatus.COMPLETED
+      )
+    ) {
       await updateBookRequestStatus(request, manager);
     }
   }
@@ -191,7 +200,7 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
           throw new Error('Local edition data not found');
         }
 
-        if (edition?.externalServiceId != null) {
+        if ((edition ?? editionRequest).externalServiceId != null) {
           continue;
         }
 
@@ -202,11 +211,17 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
           throw new Error('nabus returned an invalid request ID');
         }
 
-        if (edition) {
-          edition.externalServiceId = dispatched.id;
-          edition.serviceId = server.id;
-          await manager.save(edition);
+        const target = edition ?? editionRequest;
+        target.externalServiceId = dispatched.id;
+        target.serviceId = server.id;
+
+        if (dispatched.status === NABUS_ACQUIRED) {
+          // Already in the library: nothing will be downloaded for it.
+          editionRequest.status = MediaRequestStatus.COMPLETED;
+          await manager.save(editionRequest);
         }
+
+        await manager.save(target);
 
         logger.info('Sent book edition request to nabus', {
           label: 'Book Request',
@@ -222,6 +237,24 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
     }
   }
 
+  /** nabus answers two requests for one ASIN with the same edition. */
+  private async isSharedInNabus(
+    request: MediaRequest,
+    editionRequest: EditionRequest,
+    manager: EntityManager
+  ): Promise<boolean> {
+    const others = await manager.count(EditionRequest, {
+      where: {
+        externalServiceId: editionRequest.externalServiceId as number,
+        serviceId: editionRequest.serviceId as number,
+        status: Not(MediaRequestStatus.DECLINED),
+        request: { id: Not(request.id) },
+      },
+    });
+
+    return others > 0;
+  }
+
   private async cancel(
     request: MediaRequest,
     manager: EntityManager
@@ -234,31 +267,41 @@ export class BookRequestSubscriber implements EntitySubscriberInterface<MediaReq
 
     for (const editionRequest of editionRequests) {
       try {
-        const edition = await manager.findOne(Edition, {
-          where: {
-            media: { id: request.media.id },
-            hardcoverEditionId: editionRequest.hardcoverEditionId ?? 0,
-            format: editionRequest.format,
-          },
-        });
+        const target =
+          editionRequest.hardcoverEditionId != null
+            ? await manager.findOne(Edition, {
+                where: {
+                  media: { id: request.media.id },
+                  hardcoverEditionId: editionRequest.hardcoverEditionId,
+                  format: editionRequest.format,
+                },
+              })
+            : editionRequest;
 
-        if (!edition || edition.externalServiceId == null) {
+        if (!target || target.externalServiceId == null) {
           continue;
         }
 
-        const server = servers.find((nabus) => nabus.id === edition.serviceId);
+        if (
+          target === editionRequest &&
+          (await this.isSharedInNabus(request, editionRequest, manager))
+        ) {
+          continue;
+        }
+
+        const server = servers.find((nabus) => nabus.id === target.serviceId);
 
         if (!server) {
           throw new Error('The originating nabus server is not configured');
         }
 
         await this.createClient(server).cancelRequest(
-          edition.externalServiceId
+          target.externalServiceId
         );
 
-        edition.externalServiceId = null;
-        edition.serviceId = null;
-        await manager.save(edition);
+        target.externalServiceId = null;
+        target.serviceId = null;
+        await manager.save(target);
       } catch (error) {
         logger.error('Failed to cancel book edition request in nabus', {
           label: 'Book Request',

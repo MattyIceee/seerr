@@ -90,6 +90,21 @@ describe('getBookRequestStatus', () => {
     );
   });
 
+  it('shows a delivered book that left the library as deleted', () => {
+    assert.deepEqual(
+      getBookRequestStatus(
+        make(MediaRequestStatus.COMPLETED, [
+          {
+            format: 'ebook',
+            status: MediaRequestStatus.COMPLETED,
+            editionStatus: MediaStatus.DELETED,
+          },
+        ])
+      ),
+      { kind: 'status', status: MediaStatus.DELETED }
+    );
+  });
+
   it('keeps declined and failed requests', () => {
     assert.deepEqual(
       getBookRequestStatus(make(MediaRequestStatus.DECLINED, [])),

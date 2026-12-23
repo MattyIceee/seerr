@@ -224,6 +224,23 @@ const mapRequest = (
     editionRequests: mapEditionRequests(editionRequests),
   }) as BookMediaRequest;
 
+/** The request as stored: dispatching or refreshing may have moved it on. */
+const reloadRequest = async (
+  request: MediaRequest,
+  entityManager: EntityManager
+): Promise<BookMediaRequest> => {
+  const stored = await entityManager.findOneOrFail(MediaRequest, {
+    where: { id: request.id },
+  });
+  const editionRequests = await entityManager.find(EditionRequest, {
+    where: { request: { id: request.id } },
+    order: { id: 'ASC' },
+  });
+
+  request.status = stored.status;
+  return mapRequest(request, editionRequests);
+};
+
 const ensureEditions = async (
   entityManager: EntityManager,
   media: Media,
@@ -416,10 +433,7 @@ export const requestBook = async (
 
           await refreshBookStatusForRequest(existingRequest.id, entityManager);
 
-          return mapRequest(existingRequest, [
-            ...existingEditionRequests,
-            ...newEditionRequests,
-          ]);
+          return reloadRequest(existingRequest, entityManager);
         }
 
         const quota = await getBookQuota(user, entityManager);
@@ -442,6 +456,8 @@ export const requestBook = async (
             mediaType: MediaType.BOOK,
             status: MediaStatus.PENDING,
           });
+          // The column defaults to now, but nothing is in the library yet.
+          media.mediaAddedAt = null as unknown as Date;
           await mediaRepository.save(media);
         } else if (
           media.status === MediaStatus.UNKNOWN ||
@@ -489,13 +505,14 @@ export const requestBook = async (
 
         await refreshBookStatusForRequest(request.id, entityManager);
 
-        return mapRequest(request, editionRequests);
+        return reloadRequest(request, entityManager);
       })
     )
   );
 
 /**
- * Atomically applies a book request status to every edition request.
+ * Atomically applies a book request status to every edition request that is
+ * not already complete.
  * The generic request status and retry endpoints call this helper.
  */
 export const updateBookRequestStatus = async (
@@ -507,18 +524,16 @@ export const updateBookRequestStatus = async (
   ): Promise<BookMediaRequest> => {
     await manager.update(
       EditionRequest,
-      { request: { id: request.id } },
+      {
+        request: { id: request.id },
+        status: Not(MediaRequestStatus.COMPLETED),
+      },
       { status: request.status }
     );
     await manager.save(request);
     await refreshBookStatusForRequest(request.id, manager);
 
-    const editionRequests = await manager.find(EditionRequest, {
-      where: { request: { id: request.id } },
-      order: { id: 'ASC' },
-    });
-
-    return mapRequest(request, editionRequests);
+    return reloadRequest(request, manager);
   };
 
   return entityManager
@@ -674,7 +689,7 @@ export const editBookRequest = async (
             await entityManager.save(editionRequests);
             await refreshBookStatusForRequest(request.id, entityManager);
 
-            return mapRequest(request, editionRequests);
+            return reloadRequest(request, entityManager);
           })
       )
     );
