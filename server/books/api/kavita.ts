@@ -160,14 +160,25 @@ class KavitaAPI extends ExternalAPI {
       return new KavitaError(status, 'Kavita rejected the API key.');
     }
 
+    if (status > 0) {
+      return new KavitaError(
+        status,
+        `Kavita returned an error (HTTP ${status}).`
+      );
+    }
+
     return new KavitaError(status, 'Unable to communicate with Kavita.');
   }
 
-  /** Verifies the key and returns when it expires (null means never). */
+  /**
+   * Verifies the key and returns when it expires (null means never). Kavita
+   * reads the key from this request and answers 400 when only a JWT is sent.
+   */
   public async getAuthKeyExpiry(): Promise<KavitaAuthKeyExpiry> {
     return this.request<KavitaAuthKeyExpiry>({
       method: 'GET',
       url: '/api/plugin/authkey-expires',
+      headers: { 'x-api-key': this.apiKey },
     });
   }
 

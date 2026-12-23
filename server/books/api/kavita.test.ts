@@ -188,6 +188,20 @@ describe('KavitaAPI authentication', () => {
     );
   });
 
+  it('includes the HTTP status when Kavita answers with an error', async () => {
+    responder = respondWithToken('jwt-bad-request', (_req, res) =>
+      jsonResponse(res, 400, {})
+    );
+
+    await assert.rejects(
+      buildClient().getLibraries(),
+      (error: unknown) =>
+        error instanceof KavitaError &&
+        error.status === 400 &&
+        error.message === 'Kavita returned an error (HTTP 400).'
+    );
+  });
+
   it('fails when authentication returns no token', async () => {
     responder = (_req, res) => jsonResponse(res, 200, {});
 
@@ -202,8 +216,11 @@ describe('KavitaAPI authentication', () => {
 
 describe('KavitaAPI requests', () => {
   it('returns the auth key expiry', async () => {
-    responder = respondWithToken('jwt-expiry', (_req, res) =>
-      jsonResponse(res, 200, { expiresAt: '2026-12-31T00:00:00Z' })
+    // Kavita answers 400 here unless the request carries the key itself.
+    responder = respondWithToken('jwt-expiry', (req, res) =>
+      req.headers['x-api-key'] === API_KEY
+        ? jsonResponse(res, 200, { expiresAt: '2026-12-31T00:00:00Z' })
+        : jsonResponse(res, 400, {})
     );
 
     const expiry = await buildClient().getAuthKeyExpiry();
