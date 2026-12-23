@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
+import { IssueType } from '@server/constants/issue';
 import {
   MediaRequestStatus,
   MediaStatus,
   MediaType,
 } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
+import Issue from '@server/entity/Issue';
 import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
 import { User } from '@server/entity/User';
@@ -109,9 +111,29 @@ describe('getRelatedBookMedia', () => {
       ),
       [10, 20]
     );
+    // The manage panel reads the book's id from the request.
+    assert.equal(request.media.hardcoverId, 123);
+    assert.doesNotThrow(() => JSON.stringify(media[0]));
+    assert.equal(
+      request.editionRequests[0].editionStatus,
+      MediaStatus.AVAILABLE
+    );
     assert.equal('request' in request.editionRequests[0], false);
     assert.equal('email' in request.requestedBy, false);
     assert.equal('plexToken' in request.requestedBy, false);
+  });
+
+  it('includes issues and who reported them', async () => {
+    const { media } = await seedRequestedBook();
+    await getRepository(Issue).save(
+      new Issue({ issueType: IssueType.OTHER, media, createdBy: user })
+    );
+    const admin = await getRepository(User).findOneByOrFail({ id: 1 });
+
+    const [book] = await getRelatedBookMedia(admin, [123]);
+
+    assert.equal(book.issues.length, 1);
+    assert.equal(book.issues[0].createdBy.id, user.id);
   });
 
   it('does not return other media types or unrelated books', async () => {

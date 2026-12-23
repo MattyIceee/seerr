@@ -1,3 +1,4 @@
+import BookRequestFormats from '@app/components/Books/BookRequestFormats';
 import BookRequestModal from '@app/components/Books/BookRequestModal';
 import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
@@ -277,6 +278,11 @@ const RequestBlock = ({ request, onUpdate }: RequestBlockProps) => {
             </Tooltip>
           </div>
         </div>
+        {request.type === 'book' && (
+          <BookRequestFormats
+            editionRequests={(request as BookMediaRequest).editionRequests}
+          />
+        )}
         {(request.seasons ?? []).length > 0 && (
           <div className="mt-2 flex flex-col text-sm">
             <div className="mb-1 font-medium">

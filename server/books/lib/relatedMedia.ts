@@ -2,12 +2,29 @@ import type {
   BookEditionRequest,
   BookMedia,
 } from '@server/books/interfaces/book';
+import { getRequestedEditionStatus } from '@server/books/lib/fulfilment';
 import { MediaType } from '@server/constants/media';
+import { MediaServerType } from '@server/constants/server';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import type { User } from '@server/entity/User';
 import EditionRequest from '@server/entity/books/EditionRequest';
+import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
+
+/** Books keep Plex's key on the edition, so upstream's hook finds none. */
+const getTautulliUrl = (media: Media): string | undefined => {
+  const settings = getSettings();
+  const ratingKey = (media.editions ?? []).find(
+    (edition) => edition.format === 'audiobook' && edition.ratingKey
+  )?.ratingKey;
+
+  return ratingKey &&
+    settings.tautulli.externalUrl &&
+    settings.main.mediaServerType === MediaServerType.PLEX
+    ? `${settings.tautulli.externalUrl}/info?rating_key=${ratingKey}`
+    : undefined;
+};
 
 export const getRelatedBookMedia = async (
   user: User | undefined,
@@ -34,6 +51,9 @@ export const getRelatedBookMedia = async (
       .leftJoinAndSelect('request.requestedBy', 'requestedBy')
       .leftJoinAndSelect('request.modifiedBy', 'modifiedBy')
       .leftJoinAndSelect('request.seasons', 'season')
+      .leftJoinAndSelect('media.issues', 'issue')
+      .leftJoinAndSelect('issue.createdBy', 'issueCreatedBy')
+      .leftJoinAndSelect('issue.modifiedBy', 'issueModifiedBy')
       .where('media.mediaType = :mediaType', { mediaType: MediaType.BOOK })
       .andWhere('media.hardcoverId IN (:...hardcoverIds)', {
         hardcoverIds: uniqueIds,
@@ -67,9 +87,25 @@ export const getRelatedBookMedia = async (
       const filtered = item.filter(user) as BookMedia;
       filtered.requests = (filtered.requests ?? []).map((request) =>
         Object.assign(request, {
-          editionRequests: editionRequestsByRequest.get(request.id) ?? [],
+          // The query does not load it, and the whole item would be circular.
+          media: {
+            id: item.id,
+            mediaType: item.mediaType,
+            hardcoverId: item.hardcoverId,
+            status: item.status,
+          } as Media,
+          editionRequests: (editionRequestsByRequest.get(request.id) ?? []).map(
+            (editionRequest) => ({
+              ...editionRequest,
+              editionStatus: getRequestedEditionStatus(
+                editionRequest,
+                item.editions ?? []
+              ),
+            })
+          ),
         })
       );
+      filtered.tautulliUrl = getTautulliUrl(item);
       return filtered;
     });
   } catch (error) {
