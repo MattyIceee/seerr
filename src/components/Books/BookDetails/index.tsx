@@ -8,6 +8,7 @@ import {
   getRuntimeParts,
   hasRequestableFormat,
 } from '@app/components/Books/bookInfo';
+import useAudioChoices from '@app/components/Books/useAudioChoices';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
@@ -81,6 +82,10 @@ const BookDetails = () => {
   } = useSWR<BookDetailsType>(
     booksEnabled && bookId ? `/api/v1/book/${bookId}` : null
   );
+  // Loaded after the page: only the request button needs them.
+  const { audioChoices } = useAudioChoices(
+    booksEnabled && typeof bookId === 'string' ? bookId : undefined
+  );
   const { data: similar, error: similarError } =
     useSWR<BookAuthorBooksResponse>(
       booksEnabled && bookId ? `/api/v1/book/${bookId}/similar` : null
@@ -130,7 +135,8 @@ const BookDetails = () => {
   const canRequest =
     !!user &&
     (canRequestFormat(user, 'audiobook') || canRequestFormat(user, 'ebook'));
-  const hasFreeEdition = !!user && hasSelectableEdition(data, user);
+  const hasFreeEdition =
+    !!user && hasSelectableEdition({ ...data, audioChoices }, user);
   const genres = data.tags.filter((tag) => tag.type.toLowerCase() === 'genre');
   const otherTags = data.tags.filter(
     (tag) => tag.type.toLowerCase() !== 'genre'

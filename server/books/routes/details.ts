@@ -2,11 +2,13 @@ import ScriptoriumAPI, {
   ScriptoriumError,
 } from '@server/books/api/scriptorium';
 import type {
+  BookAudioChoice,
   BookAuthorBooksResponse,
   BookAuthorDetails,
   BookDetails,
 } from '@server/books/interfaces/book';
 import {
+  mapAudioChoices,
   mapBookDetails,
   mapBookSeries,
   mapBookSummary,
@@ -62,19 +64,32 @@ export const createBookDetailsRoutes = (
     '/:hardcoverId',
     async (req, res, next) => {
       try {
+        const book = await clientFactory().getBook(
+          Number(req.params.hardcoverId)
+        );
+
+        if (!book) {
+          return next({ status: 404, message: 'Book not found.' });
+        }
+
+        const media = await getRelatedBookMedia(req.user, [book.id]);
+        return res.status(200).json(mapBookDetails(book, media[0]));
+      } catch (error) {
+        return handleError(error, next, 'Book', req.params.hardcoverId);
+      }
+    }
+  );
+
+  // Separate from the book itself: Audible lookups are slow and only requesting needs them.
+  bookDetailsRoutes.get<{ hardcoverId: string }, BookAudioChoice[]>(
+    '/:hardcoverId/audiobooks',
+    async (req, res, next) => {
+      try {
         const client = clientFactory();
         const hardcoverId = Number(req.params.hardcoverId);
-        const [book, audioCandidates] = await Promise.all([
+        const [book, candidates] = await Promise.all([
           client.getBook(hardcoverId),
-          client.getBookAudiobooks(hardcoverId).catch((error) => {
-            logger.debug('Unable to retrieve audiobook candidates', {
-              label: 'API',
-              errorMessage:
-                error instanceof Error ? error.message : 'Unknown error',
-              hardcoverId,
-            });
-            return [];
-          }),
+          client.getBookAudiobooks(hardcoverId),
         ]);
 
         if (!book) {
@@ -82,27 +97,14 @@ export const createBookDetailsRoutes = (
         }
 
         const media = await getRelatedBookMedia(req.user, [book.id]);
-        return res.status(200).json(
-          mapBookDetails(book, media[0], {
-            audioCandidates,
-          })
-        );
+        return res
+          .status(200)
+          .json(mapAudioChoices(book, candidates, media[0]));
       } catch (error) {
         return handleError(error, next, 'Book', req.params.hardcoverId);
       }
     }
   );
-
-  bookDetailsRoutes.get('/:hardcoverId/audiobooks', async (req, res, next) => {
-    try {
-      const candidates = await clientFactory().getBookAudiobooks(
-        Number(req.params.hardcoverId)
-      );
-      return res.status(200).json(candidates);
-    } catch (error) {
-      return handleError(error, next, 'Book', req.params.hardcoverId);
-    }
-  });
 
   bookDetailsRoutes.get<{ hardcoverId: string }, BookAuthorBooksResponse>(
     '/:hardcoverId/similar',

@@ -14,7 +14,7 @@ import type {
   BookSeriesDetails,
   BookSummary,
 } from '@server/books/interfaces/book';
-import { MediaStatus, MediaType } from '@server/constants/media';
+import { MediaType } from '@server/constants/media';
 
 const findMedia = (media: BookMedia[], hardcoverId: number) =>
   media.find(
@@ -46,31 +46,6 @@ export const mapBookSummary = (
   mediaInfo: media,
 });
 
-const STATUS_RANK: Partial<Record<MediaStatus, number>> = {
-  [MediaStatus.UNKNOWN]: 0,
-  [MediaStatus.DELETED]: 0,
-  [MediaStatus.PENDING]: 1,
-  [MediaStatus.PROCESSING]: 2,
-  [MediaStatus.PARTIALLY_AVAILABLE]: 3,
-  [MediaStatus.AVAILABLE]: 4,
-  [MediaStatus.BLOCKLISTED]: 4,
-};
-
-const mergedChoiceStatus = (
-  ...statuses: (MediaStatus | undefined)[]
-): MediaStatus | undefined =>
-  statuses.reduce<MediaStatus | undefined>((best, status) => {
-    if (status === undefined) {
-      return best;
-    }
-    if (best === undefined) {
-      return status;
-    }
-    return (STATUS_RANK[status] ?? 0) >= (STATUS_RANK[best] ?? 0)
-      ? status
-      : best;
-  }, undefined);
-
 const audioChoiceFromCandidate = (
   candidate: ScriptoriumAudioBookCandidate,
   linkedEdition?: BookEdition
@@ -92,59 +67,32 @@ const audioChoiceFromCandidate = (
     abridged: candidate.abridged ?? null,
     hardcoverEditionId:
       candidate.hardcoverEditionId ?? linkedEdition?.id ?? null,
-    status: mergedChoiceStatus(linkedEdition?.status),
+    status: linkedEdition?.status,
   };
 };
 
-const mergeAudioChoices = (
-  audioCandidates: ScriptoriumAudioBookCandidate[],
-  audiobookEditions: BookEdition[]
-): { audioChoices?: BookAudioChoice[]; audiobook: BookEdition[] } => {
-  if (audioCandidates.length === 0) {
-    return { audiobook: audiobookEditions };
-  }
+/** Audible choices for a book, linked to the matching Hardcover audiobook editions. */
+export const mapAudioChoices = (
+  book: ScriptoriumBook,
+  candidates: ScriptoriumAudioBookCandidate[],
+  media?: BookMedia
+): BookAudioChoice[] => {
+  const editions = book.editions.audiobook.map((edition) =>
+    mapEdition(edition, media)
+  );
 
-  const byAsin = new Map<string, BookEdition>();
-  const byEditionId = new Map<number, BookEdition>();
-
-  for (const edition of audiobookEditions) {
-    if (edition.asin) {
-      byAsin.set(edition.asin, edition);
-    }
-    byEditionId.set(edition.id, edition);
-  }
-
-  const mergedAsins = new Set<string>();
-  const mergedEditionIds = new Set<number>();
-  const audioChoices = audioCandidates.map((candidate) => {
-    mergedAsins.add(candidate.asin);
-    const linkedEdition =
-      (candidate.hardcoverEditionId != null
-        ? byEditionId.get(candidate.hardcoverEditionId)
-        : undefined) ?? byAsin.get(candidate.asin);
-    if (linkedEdition) {
-      mergedEditionIds.add(linkedEdition.id);
-    }
-    return audioChoiceFromCandidate(candidate, linkedEdition);
-  });
-
-  const audiobook = audiobookEditions.filter((edition) => {
-    if (mergedEditionIds.has(edition.id)) {
-      return false;
-    }
-    if (edition.asin && mergedAsins.has(edition.asin)) {
-      return false;
-    }
-    return !edition.asin;
-  });
-
-  return { audioChoices, audiobook };
+  return candidates.map((candidate) =>
+    audioChoiceFromCandidate(
+      candidate,
+      editions.find((edition) => edition.id === candidate.hardcoverEditionId) ??
+        editions.find((edition) => edition.asin === candidate.asin)
+    )
+  );
 };
 
 export const mapBookDetails = (
   book: ScriptoriumBook,
-  media?: BookMedia,
-  options: { audioCandidates?: ScriptoriumAudioBookCandidate[] } = {}
+  media?: BookMedia
 ): BookDetails => {
   const editions: BookDetails['editions'] = {
     audiobook: [],
@@ -163,18 +111,9 @@ export const mapBookDetails = (
     }
   }
 
-  const mergedAudio = mergeAudioChoices(
-    options.audioCandidates ?? [],
-    editions.audiobook
-  );
-  editions.audiobook = mergedAudio.audiobook;
-
   return {
     ...book,
     editions,
-    ...(mergedAudio.audioChoices
-      ? { audioChoices: mergedAudio.audioChoices }
-      : {}),
     mediaInfo: media,
   };
 };

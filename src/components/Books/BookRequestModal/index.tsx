@@ -1,4 +1,7 @@
 import { getRuntimeParts } from '@app/components/Books/bookInfo';
+import useAudioChoices, {
+  audioChoicesKey,
+} from '@app/components/Books/useAudioChoices';
 import Alert from '@app/components/Common/Alert';
 import Modal from '@app/components/Common/Modal';
 import StatusBadge from '@app/components/StatusBadge';
@@ -8,6 +11,7 @@ import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition } from '@headlessui/react';
 import type {
+  BookAudioChoice,
   BookDetails,
   BookEditionRequest,
   BookQuotaResponse,
@@ -155,7 +159,7 @@ const describeEdition = (
 };
 
 interface FormatSectionProps {
-  book: BookDetails;
+  book: BookDetails & { audioChoices?: BookAudioChoice[] };
   format: RequestFormat;
   picked: string[];
   expanded: boolean;
@@ -332,10 +336,17 @@ const BookRequestModalContent = ({
     audiobook: false,
     ebook: false,
   });
-  const { data: fetchedBook, error } = useSWR<BookDetails>(
+  const { data: bookDetails, error } = useSWR<BookDetails>(
     `/api/v1/book/${hardcoverId}`,
     { revalidateOnMount: true }
   );
+  const { audioChoices, isLoading: audioChoicesLoading } =
+    useAudioChoices(hardcoverId);
+  // Wait for the choices: they decide the default selection.
+  const fetchedBook =
+    bookDetails && !audioChoicesLoading
+      ? { ...bookDetails, audioChoices }
+      : undefined;
   const initialEditSelection = editRequest
     ? getSelectionFromEditionRequests(
         editRequest.editionRequests ?? [],
@@ -387,6 +398,7 @@ const BookRequestModalContent = ({
       }
 
       mutate(`/api/v1/book/${hardcoverId}`);
+      mutate(audioChoicesKey(hardcoverId));
       mutate('/api/v1/book/quota');
       mutate('/api/v1/request?filter=all&take=10&sort=modified&skip=0');
       mutate('/api/v1/request/count');

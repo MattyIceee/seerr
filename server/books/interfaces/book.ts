@@ -71,7 +71,6 @@ export interface BookMedia extends Media {
 
 export interface BookDetails extends Omit<ScriptoriumBook, 'editions'> {
   editions: BookEditions;
-  audioChoices?: BookAudioChoice[];
   mediaInfo?: BookMedia;
 }
 

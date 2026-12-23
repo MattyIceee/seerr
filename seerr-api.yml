@@ -1260,11 +1260,6 @@ components:
               required:
                 - audiobook
                 - ebook
-            audioChoices:
-              type: array
-              description: Audible audiobook choices from scriptorium. Present when at least one candidate is returned.
-              items:
-                $ref: '#/components/schemas/BookAudioChoice'
             preferredEditions:
               type: object
               properties:
@@ -5431,7 +5426,7 @@ paths:
   /book/{hardcoverId}/audiobooks:
     get:
       summary: Get audiobook choices
-      description: Returns Audible audiobook candidates for a Hardcover book from scriptorium. Requires authentication and returns 404 while books are disabled.
+      description: Returns the Audible audiobook choices for a Hardcover book, linked to matching Hardcover editions and merged with local status. Slower than the book itself, so it is only fetched where a book can be requested. Requires authentication and returns 404 while books are disabled.
       tags:
         - books
       parameters:
@@ -5443,7 +5438,7 @@ paths:
             minimum: 1
       responses:
         '200':
-          description: Audiobook candidates
+          description: Audiobook choices, empty when Audible has none
           content:
             application/json:
               schema:

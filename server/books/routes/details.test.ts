@@ -305,49 +305,88 @@ describe('GET /api/v1/book/:hardcoverId/similar', () => {
   });
 });
 
-describe('GET /api/v1/book/:hardcoverId', () => {
-  it('returns audiobook choices and merges matching Hardcover editions', async () => {
-    client.getBookAudiobooks = mock.fn(async () => [
-      {
-        asin: 'B0MERGED',
-        title: 'Merged Audio',
-        authors: ['Author'],
-        narrators: ['Narrator'],
-        hardcoverEditionId: 10,
-      },
-      {
-        asin: 'B0ONLY',
-        title: 'Audible Only',
-        authors: ['Author'],
-        narrators: ['Narrator'],
-      },
-    ]);
+describe('GET /api/v1/book/:hardcoverId/audiobooks', () => {
+  const candidates = [
+    {
+      asin: 'B0MERGED',
+      title: 'Merged Audio',
+      authors: ['Author'],
+      narrators: ['Narrator'],
+      hardcoverEditionId: 10,
+    },
+    {
+      asin: 'B0ONLY',
+      title: 'Audible Only',
+      authors: ['Author'],
+      narrators: ['Narrator'],
+      runtimeMin: 90,
+    },
+  ];
 
-    const res = await get('/api/v1/book/123');
+  it('links choices to Hardcover editions and carries their local status', async () => {
+    await seedRequestedBook();
+    client.getBookAudiobooks = mock.fn(async () => candidates);
+
+    const res = await get('/api/v1/book/123/audiobooks');
 
     assert.equal(res.status, 200);
     assert.deepEqual(
-      res.body.audioChoices.map((choice: { asin: string }) => choice.asin),
-      ['B0MERGED', 'B0ONLY']
-    );
-    assert.equal(res.body.audioChoices[0].hardcoverEditionId, 10);
-    assert.deepEqual(
-      res.body.editions.audiobook.map((edition: { id: number }) => edition.id),
-      [11]
+      res.body.map(
+        (choice: {
+          asin: string;
+          hardcoverEditionId: number | null;
+          status?: number;
+          audioSeconds: number;
+        }) => [
+          choice.asin,
+          choice.hardcoverEditionId,
+          choice.status,
+          choice.audioSeconds,
+        ]
+      ),
+      [
+        ['B0MERGED', 10, MediaStatus.AVAILABLE, 3600],
+        ['B0ONLY', null, undefined, 5400],
+      ]
     );
   });
 
-  it('falls back to Hardcover audiobook editions when scriptorium has no candidates', async () => {
-    client.getBookAudiobooks = mock.fn(async () => []);
+  it('returns an empty list when Audible has no candidates', async () => {
+    const res = await get('/api/v1/book/123/audiobooks');
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, []);
+  });
+
+  it('returns 503 when the lookup fails', async () => {
+    client.getBookAudiobooks = mock.fn(async () => {
+      throw new ScriptoriumError(503, 'throttled');
+    });
+
+    const res = await get('/api/v1/book/123/audiobooks');
+
+    assert.equal(res.status, 503);
+  });
+
+  it('returns 404 for an unknown book', async () => {
+    getBookMock.mockImplementationOnce(async () => null);
+
+    const res = await get('/api/v1/book/123/audiobooks');
+
+    assert.equal(res.status, 404);
+  });
+});
+
+describe('GET /api/v1/book/:hardcoverId', () => {
+  it('never waits on Audible: the book is served without its audiobook choices', async () => {
+    const getBookAudiobooks = mock.fn(async () => []);
+    client.getBookAudiobooks = getBookAudiobooks;
 
     const res = await get('/api/v1/book/123');
 
     assert.equal(res.status, 200);
+    assert.equal(getBookAudiobooks.mock.callCount(), 0);
     assert.equal(res.body.audioChoices, undefined);
-    assert.deepEqual(
-      res.body.editions.audiobook.map((edition: { id: number }) => edition.id),
-      [10, 11]
-    );
   });
 
   it('returns grouped editions without local media', async () => {

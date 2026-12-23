@@ -20,10 +20,10 @@ export const REQUEST_FORMATS: RequestFormat[] = ['audiobook', 'ebook'];
 /** Picked option ids per format. Audiobooks may use Audible ASINs. */
 export type FormatSelection = Record<RequestFormat, string[]>;
 
-type EditionSource = Pick<
-  BookDetails,
-  'editions' | 'preferredEditions' | 'audioChoices'
->;
+/** A book's editions, with its Audible choices once they are loaded. */
+type EditionSource = Pick<BookDetails, 'editions' | 'preferredEditions'> & {
+  audioChoices?: BookAudioChoice[];
+};
 
 const TAKEN_STATUSES = new Set<MediaStatus>([
   MediaStatus.PENDING,
@@ -87,7 +87,7 @@ export const getDefaultEdition = (
 
 /** Formats the book has options for and the user may request. */
 export const getRequestableFormats = (
-  book: Pick<BookDetails, 'editions' | 'audioChoices' | 'preferredEditions'>,
+  book: EditionSource,
   user: PermissionExtUser
 ): RequestFormat[] =>
   REQUEST_FORMATS.filter((format) => {
@@ -246,7 +246,7 @@ type SelectionEditionRequest = Pick<
  */
 export const getSelectionFromEditionRequests = (
   editionRequests: SelectionEditionRequest[],
-  book?: Pick<BookDetails, 'audioChoices'>
+  book?: Pick<EditionSource, 'audioChoices'>
 ): FormatSelection => {
   const choiceAsins = new Set(
     (book?.audioChoices ?? []).map((choice) => choice.asin)
