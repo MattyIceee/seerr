@@ -1,8 +1,11 @@
 import ScriptoriumAPI from '@server/books/api/scriptorium';
 import JellyfinAPI from '@server/api/jellyfin';
-import type { JellyfinLibraryItem } from '@server/api/jellyfin';
+import type {
+  JellyfinLibraryItem,
+  JellyfinLibraryItemExtended,
+} from '@server/api/jellyfin';
 import { booksEnabled } from '@server/books/lib/switch';
-import { refreshBookStatus } from '@server/books/lib/status';
+import { recordBookAdded, refreshBookStatus } from '@server/books/lib/status';
 import { parsePlexAudiobookToken } from '@server/books/scanners/plexAudiobooks';
 import { MediaStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
@@ -48,6 +51,12 @@ export const getJellyfinAlbumFilePath = async (
   }
 
   return undefined;
+};
+
+/** Only some Jellyfin responses carry the date. */
+const getAddedAt = (album: JellyfinLibraryItem): Date | undefined => {
+  const { DateCreated } = album as Partial<JellyfinLibraryItemExtended>;
+  return DateCreated ? new Date(DateCreated) : undefined;
 };
 
 class JellyfinAudiobooksScanner {
@@ -306,6 +315,7 @@ class JellyfinAudiobooksScanner {
           hardcoverId: scriptoriumEdition.bookId,
           mediaType: MediaType.BOOK,
           status: MediaStatus.UNKNOWN,
+          mediaAddedAt: getAddedAt(album),
         });
         await mediaRepository.save(media);
       }
@@ -332,6 +342,7 @@ class JellyfinAudiobooksScanner {
       this.matched += 1;
     }
 
+    await recordBookAdded(media, getAddedAt(album));
     await refreshBookStatus(media.id);
   }
 
@@ -366,6 +377,7 @@ class JellyfinAudiobooksScanner {
         hardcoverId: hardcoverBookId,
         mediaType: MediaType.BOOK,
         status: MediaStatus.UNKNOWN,
+        mediaAddedAt: getAddedAt(album),
       });
       await mediaRepository.save(media);
     }
@@ -400,6 +412,7 @@ class JellyfinAudiobooksScanner {
       this.matched += 1;
     }
 
+    await recordBookAdded(media, getAddedAt(album));
     await refreshBookStatus(media.id);
   }
 

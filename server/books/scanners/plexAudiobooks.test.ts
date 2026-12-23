@@ -24,7 +24,7 @@ const originalForceDisabled = process.env.BOOKS_FORCE_DISABLED;
 
 let getLibraryContentsImpl: (
   id: string,
-  opts: { offset?: number; size?: number }
+  opts: { offset?: number; size?: number; type?: number }
 ) => Promise<{ totalSize: number; items: PlexLibraryItem[] }> = async () => ({
   totalSize: 0,
   items: [],
@@ -231,6 +231,40 @@ describe('getAlbumFilePath', () => {
 });
 
 describe('PlexAudiobooksScanner', () => {
+  it('asks Plex for albums and records when one was added', async () => {
+    let requestedType: number | undefined;
+    getLibraryContentsImpl = async (_id, { type }) => {
+      requestedType = type;
+      return {
+        totalSize: 1,
+        items: [
+          {
+            ratingKey: 'album-1',
+            title: 'Book',
+            addedAt: 1700000000,
+            type: 'album',
+            Media: [{ Part: [{ file: '/audio/A/Book [hc-77]/01.m4b' }] }],
+          } as unknown as PlexLibraryItem,
+        ],
+      };
+    };
+    getEditionImpl = async () => ({
+      id: 77,
+      bookId: 900,
+      format: 'audiobook',
+      narrators: [],
+      usersCount: 0,
+    });
+
+    await new PlexAudiobooksScanner(false, 'test').run();
+
+    const media = await getRepository(Media).findOneOrFail({
+      where: { hardcoverId: 900 },
+    });
+    assert.equal(requestedType, 9);
+    assert.equal(media.mediaAddedAt.getTime(), 1700000000 * 1000);
+  });
+
   it('creates missing media and marks edition available', async () => {
     getLibraryContentsImpl = async () => ({
       totalSize: 1,

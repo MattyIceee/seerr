@@ -1,5 +1,7 @@
+import BookTitleCard from '@app/components/Books/BookTitleCard';
 import Slider from '@app/components/Slider';
 import TmdbTitleCard from '@app/components/TitleCard/TmdbTitleCard';
+import useSettings from '@app/hooks/useSettings';
 import { Permission, useUser } from '@app/hooks/useUser';
 import defineMessages from '@app/utils/defineMessages';
 import type { MediaResultsResponse } from '@server/interfaces/api/mediaInterfaces';
@@ -13,6 +15,7 @@ const messages = defineMessages('components.Discover.RecentlyAddedSlider', {
 const RecentlyAddedSlider = () => {
   const intl = useIntl();
   const { hasPermission } = useUser();
+  const { booksEnabled } = useSettings().currentSettings;
   const { data: media, error: mediaError } = useSWR<MediaResultsResponse>(
     '/api/v1/media?filter=allavailable&take=20&sort=mediaAdded',
     { revalidateOnMount: true }
@@ -37,15 +40,24 @@ const RecentlyAddedSlider = () => {
       <Slider
         sliderKey="media"
         isLoading={!media}
-        items={(media?.results ?? []).map((item) => (
-          <TmdbTitleCard
-            key={`media-slider-item-${item.id}`}
-            id={item.id}
-            tmdbId={item.tmdbId}
-            tvdbId={item.tvdbId}
-            type={item.mediaType}
-          />
-        ))}
+        items={(media?.results ?? [])
+          .filter((item) => item.mediaType !== 'book' || booksEnabled)
+          .map((item) =>
+            item.mediaType === 'book' && item.hardcoverId ? (
+              <BookTitleCard
+                key={`media-slider-item-${item.id}`}
+                hardcoverId={item.hardcoverId}
+              />
+            ) : (
+              <TmdbTitleCard
+                key={`media-slider-item-${item.id}`}
+                id={item.id}
+                tmdbId={item.tmdbId}
+                tvdbId={item.tvdbId}
+                type={item.mediaType}
+              />
+            )
+          )}
       />
     </>
   );

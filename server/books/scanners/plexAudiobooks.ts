@@ -2,7 +2,7 @@ import ScriptoriumAPI from '@server/books/api/scriptorium';
 import type { PlexLibraryItem } from '@server/api/plexapi';
 import PlexAPI from '@server/api/plexapi';
 import { booksEnabled } from '@server/books/lib/switch';
-import { refreshBookStatus } from '@server/books/lib/status';
+import { recordBookAdded, refreshBookStatus } from '@server/books/lib/status';
 import { MediaStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
@@ -16,6 +16,8 @@ import { IsNull } from 'typeorm';
 
 const BUNDLE_SIZE = 50;
 const UPDATE_RATE = 4000;
+/** Without it Plex lists a music library's artists, not its albums. */
+const PLEX_ALBUM_TYPE = 9;
 
 export type PlexAudiobookScanStatus = {
   running: boolean;
@@ -86,6 +88,9 @@ export const getAlbumFilePath = (
 
   return undefined;
 };
+
+const getAddedAt = (album: PlexLibraryItem): Date | undefined =>
+  album.addedAt ? new Date(album.addedAt * 1000) : undefined;
 
 class PlexAudiobooksScanner {
   private running = false;
@@ -264,6 +269,7 @@ class PlexAudiobooksScanner {
       const response = await plexClient.getLibraryContents(library.id, {
         offset,
         size: BUNDLE_SIZE,
+        type: PLEX_ALBUM_TYPE,
       });
       this.total = response.totalSize;
       const albums = response.items.filter((item) => item.type === 'album');
@@ -371,6 +377,7 @@ class PlexAudiobooksScanner {
           hardcoverId: scriptoriumEdition.bookId,
           mediaType: MediaType.BOOK,
           status: MediaStatus.UNKNOWN,
+          mediaAddedAt: getAddedAt(album),
         });
         await mediaRepository.save(media);
       }
@@ -402,6 +409,7 @@ class PlexAudiobooksScanner {
       this.matched += 1;
     }
 
+    await recordBookAdded(media, getAddedAt(album));
     await refreshBookStatus(media.id);
   }
 
@@ -436,6 +444,7 @@ class PlexAudiobooksScanner {
         hardcoverId: hardcoverBookId,
         mediaType: MediaType.BOOK,
         status: MediaStatus.UNKNOWN,
+        mediaAddedAt: getAddedAt(album),
       });
       await mediaRepository.save(media);
     }
@@ -475,6 +484,7 @@ class PlexAudiobooksScanner {
       this.matched += 1;
     }
 
+    await recordBookAdded(media, getAddedAt(album));
     await refreshBookStatus(media.id);
   }
 

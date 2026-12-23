@@ -235,6 +235,19 @@ describe('ISBN helpers', () => {
 });
 
 describe('KavitaScanner', () => {
+  it('records when Kavita added the book, read as UTC', async () => {
+    fixture.librarySeries[2] = [
+      series(61, { lastChapterAddedUtc: '2024-05-01T10:00:00' }),
+    ];
+
+    await scanner().run();
+
+    const media = await getRepository(Media).findOneOrFail({
+      where: { mediaType: MediaType.BOOK },
+    });
+    assert.equal(media.mediaAddedAt.toISOString(), '2024-05-01T10:00:00.000Z');
+  });
+
   it('matches a [hcb-] token and marks the book ebook availability', async () => {
     fixture.librarySeries[2] = [series(60, { folderPath: '/b/A/T [hcb-777]' })];
     fixture.books = { 777: { id: 777 } };

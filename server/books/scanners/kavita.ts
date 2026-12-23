@@ -10,7 +10,7 @@ import {
   filterBookLibraries,
   kavitaConfigured,
 } from '@server/books/lib/kavitaSettings';
-import { refreshBookStatus } from '@server/books/lib/status';
+import { recordBookAdded, refreshBookStatus } from '@server/books/lib/status';
 import { booksEnabled } from '@server/books/lib/switch';
 import { MediaStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
@@ -130,6 +130,17 @@ export const findSeriesIsbn = (volumes: KavitaVolume[]): string | undefined => {
   }
 
   return undefined;
+};
+
+/** Kavita sends UTC times, sometimes without saying so. */
+const getAddedAt = (series: KavitaSeries): Date | undefined => {
+  const value = series.lastChapterAddedUtc;
+  if (!value) {
+    return undefined;
+  }
+
+  const added = new Date(/(Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`);
+  return added.getTime() > 0 ? added : undefined;
 };
 
 class KavitaScanner {
@@ -430,6 +441,7 @@ class KavitaScanner {
           hardcoverId: scriptoriumEdition.bookId,
           mediaType: MediaType.BOOK,
           status: MediaStatus.UNKNOWN,
+          mediaAddedAt: getAddedAt(series),
         });
         await mediaRepository.save(media);
       }
@@ -460,6 +472,7 @@ class KavitaScanner {
     }
 
     this.matched += 1;
+    await recordBookAdded(media, getAddedAt(series));
     await refreshBookStatus(media.id);
   }
 
@@ -489,6 +502,7 @@ class KavitaScanner {
         hardcoverId: hardcoverBookId,
         mediaType: MediaType.BOOK,
         status: MediaStatus.UNKNOWN,
+        mediaAddedAt: getAddedAt(series),
       });
       await mediaRepository.save(media);
     }
@@ -527,6 +541,7 @@ class KavitaScanner {
     }
 
     this.matched += 1;
+    await recordBookAdded(media, getAddedAt(series));
     await refreshBookStatus(media.id);
   }
 }

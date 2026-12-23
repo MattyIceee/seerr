@@ -204,10 +204,14 @@ class PlexAPI extends ExternalAPI {
 
   public async getLibraryContents(
     id: string,
-    { offset = 0, size = 50 }: { offset?: number; size?: number } = {}
+    {
+      offset = 0,
+      size = 50,
+      type,
+    }: { offset?: number; size?: number; type?: number } = {}
   ): Promise<{ totalSize: number; items: PlexLibraryItem[] }> {
     const response = await this.get<PlexLibraryResponse>(
-      `/library/sections/${id}/all?includeGuids=1`,
+      `/library/sections/${id}/all?includeGuids=1${type ? `&type=${type}` : ''}`,
       {
         headers: {
           'X-Plex-Container-Start': `${offset}`,
