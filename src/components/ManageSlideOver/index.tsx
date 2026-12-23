@@ -117,18 +117,19 @@ const ManageSlideOver = ({
   | ManageSlideOverMovieProps
   | ManageSlideOverTvProps
   | ManageSlideOverBookProps) => {
-  // Books have no Radarr, Sonarr or Plex entry, so only the generic sections apply.
+  // Books have no Radarr or Sonarr entry; their plays come from their Plex audiobook.
   const isBook = mediaType === 'book';
   const { user: currentUser, hasPermission } = useUser();
   const intl = useIntl();
   const { addToast } = useToasts();
   const settings = useSettings();
   const { data: watchData } = useSWR<MediaWatchDataResponse>(
-    !isBook &&
-      settings.currentSettings.mediaServerType === MediaServerType.PLEX &&
+    settings.currentSettings.mediaServerType === MediaServerType.PLEX &&
       data.mediaInfo &&
       hasPermission(Permission.ADMIN)
-      ? `/api/v1/media/${data.mediaInfo.id}/watch_data`
+      ? isBook
+        ? `/api/v1/book/${data.id}/watch_data`
+        : `/api/v1/media/${data.mediaInfo.id}/watch_data`
       : null
   );
   const { data: radarrData } = useSWR<RadarrSettings[]>(
@@ -370,8 +371,7 @@ const ManageSlideOver = ({
             </div>
           </div>
         )}
-        {!isBook &&
-          hasPermission(Permission.ADMIN) &&
+        {hasPermission(Permission.ADMIN) &&
           (data.mediaInfo?.serviceUrl ||
             data.mediaInfo?.tautulliUrl ||
             watchData?.data) && (

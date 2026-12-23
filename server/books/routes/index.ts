@@ -6,6 +6,7 @@ import bookListRoutes from './lists';
 import bookPermissionRoutes from './permissions';
 import bookRequestRoutes from './request';
 import bookSearchRoutes from './search';
+import bookWatchDataRoutes from './watchData';
 
 export const createBookRoutes = (
   detailsRouter = bookDetailsRoutes,
@@ -32,6 +33,7 @@ export const createBookRoutes = (
   });
 
   bookRoutes.use(requestRouter);
+  bookRoutes.use(bookWatchDataRoutes);
   bookRoutes.use(detailsRouter);
 
   return bookRoutes;

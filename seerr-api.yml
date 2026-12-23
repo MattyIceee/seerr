@@ -1418,6 +1418,16 @@ components:
           nullable: true
         status:
           type: integer
+        editionStatus:
+          type: integer
+          description: Availability of the requested edition
+        externalServiceId:
+          type: integer
+          nullable: true
+          description: The nabus request, for an audiobook requested by ASIN only
+        serviceId:
+          type: integer
+          nullable: true
         createdAt:
           type: string
         updatedAt:
@@ -5451,6 +5461,47 @@ paths:
           description: Book not found or books are disabled
         '503':
           description: Scriptorium is unavailable
+  /book/{hardcoverId}/watch_data:
+    get:
+      summary: Get audiobook watch data
+      description: |
+        Returns play counts from Tautulli, summed over the audiobook editions Plex has, and the users who played them. Empty when Plex has no audiobook edition. Ebooks are not counted. Returns 404 while books are disabled.
+
+        Requires the `ADMIN` permission.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: hardcoverId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Play counts and users
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      playCount7Days:
+                        type: number
+                      playCount30Days:
+                        type: number
+                      playCount:
+                        type: number
+                      users:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/User'
+        '404':
+          description: Book not found, Tautulli is not configured, or books are disabled
+        '500':
+          description: Tautulli is unavailable
   /book/{hardcoverId}/similar:
     get:
       summary: Get similar books
