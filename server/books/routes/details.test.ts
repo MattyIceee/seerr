@@ -351,6 +351,70 @@ describe('GET /api/v1/book/:hardcoverId/audiobooks', () => {
     );
   });
 
+  const seedAudiobooks = async (
+    editions: { hardcoverEditionId: number | null; asin?: string }[]
+  ) => {
+    const media = await getRepository(Media).save(
+      new Media({
+        mediaType: MediaType.BOOK,
+        hardcoverId: BOOK.id,
+        status: MediaStatus.AVAILABLE,
+      })
+    );
+    await getRepository(Edition).save(
+      editions.map(
+        (edition) =>
+          new Edition({
+            ...edition,
+            media: Promise.resolve(media),
+            format: 'audiobook',
+            status: MediaStatus.AVAILABLE,
+          })
+      )
+    );
+    client.getBookAudiobooks = mock.fn(async () => candidates);
+    const res = await get('/api/v1/book/123/audiobooks');
+
+    return res.body.map(
+      (choice: {
+        asin: string;
+        hardcoverEditionId: number | null;
+        status?: number;
+      }) => [choice.asin, choice.hardcoverEditionId, choice.status]
+    );
+  };
+
+  it('marks the recording the library has, not the edition it is filed under', async () => {
+    // Filed under edition 10, which Hardcover links to another recording.
+    assert.deepEqual(
+      await seedAudiobooks([{ hardcoverEditionId: 10, asin: 'B0ONLY' }]),
+      [
+        ['B0MERGED', 10, undefined],
+        ['B0ONLY', 10, MediaStatus.AVAILABLE],
+      ]
+    );
+  });
+
+  it('marks a recording Hardcover does not list at all', async () => {
+    assert.deepEqual(
+      await seedAudiobooks([{ hardcoverEditionId: null, asin: 'B0ONLY' }]),
+      [
+        ['B0MERGED', 10, undefined],
+        ['B0ONLY', null, MediaStatus.AVAILABLE],
+      ]
+    );
+  });
+
+  it('falls back to the Hardcover edition when its recording is not listed', async () => {
+    assert.deepEqual(
+      await seedAudiobooks([{ hardcoverEditionId: 10, asin: 'B0DELISTED' }]),
+      [
+        ['B0MERGED', 10, MediaStatus.AVAILABLE],
+        ['B0ONLY', null, undefined],
+      ]
+    );
+  });
+
   it('returns an empty list when Audible has no candidates', async () => {
     const res = await get('/api/v1/book/123/audiobooks');
 

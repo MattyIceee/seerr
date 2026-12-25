@@ -1,3 +1,4 @@
+import NabusAPI from '@server/books/api/nabus';
 import ScriptoriumAPI from '@server/books/api/scriptorium';
 import PlexAPI, { type PlexLibraryItem, type PlexMetadata } from '@server/api/plexapi';
 import { MediaStatus, MediaType } from '@server/constants/media';
@@ -493,5 +494,189 @@ describe('PlexAudiobooksScanner', () => {
     await scanner.run();
 
     assert.equal(scanner.status().running, false);
+  });
+
+  it('scans the other libraries when one is gone from Plex', async () => {
+    settings.books.plexAudiobookLibraryIds = ['lib-gone', 'lib-audio'];
+    settings.plex.libraries = [
+      { id: 'lib-gone', name: 'Old test', enabled: false, type: 'artist' },
+      { id: 'lib-audio', name: 'Audiobooks', enabled: true, type: 'artist' },
+    ];
+    getLibraryContentsImpl = async (id) => {
+      if (id === 'lib-gone') {
+        throw new Error('Request failed with status code 404');
+      }
+      return {
+        totalSize: 1,
+        items: [
+          {
+            ratingKey: 'album-9',
+            title: 'Book',
+            addedAt: 1700000000,
+            type: 'album',
+            Media: [{ Part: [{ file: '/audio/A/Book [hc-78]/01.m4b' }] }],
+          } as unknown as PlexLibraryItem,
+        ],
+      };
+    };
+    getEditionImpl = async () => ({
+      id: 78,
+      bookId: 901,
+      format: 'audiobook',
+      narrators: [],
+      usersCount: 0,
+    });
+
+    const scanner = new PlexAudiobooksScanner(false, 'test');
+    await scanner.run();
+
+    assert.equal(scanner.status().matched, 1);
+    assert.equal(scanner.status().running, false);
+    const [gone, audio] = settings.plex.libraries;
+    assert.equal(gone.lastScan, undefined, 'a failed library was not scanned');
+    assert.ok(audio.lastScan);
+  });
+
+  it('pauses once per 20 albums, across pages, and not at the end', async () => {
+    const albums = Array.from(
+      { length: 60 },
+      (_, index) =>
+        ({
+          ratingKey: `album-${index}`,
+          title: `Book ${index}`,
+          type: 'album',
+          Media: [{ Part: [{ file: `/audio/A/Book ${index}/01.m4b` }] }],
+        }) as unknown as PlexLibraryItem
+    );
+    getLibraryContentsImpl = async (_id, { offset = 0, size = 50 }) => ({
+      totalSize: albums.length,
+      items: albums.slice(offset, offset + size),
+    });
+    const pausedAt: number[] = [];
+    class CountingScanner extends PlexAudiobooksScanner {
+      protected async sleep(): Promise<void> {
+        pausedAt.push(this.status().progress);
+      }
+    }
+
+    const scanner = new CountingScanner(false, 'test');
+    await scanner.run();
+
+    assert.deepEqual(pausedAt, [20, 40]);
+    assert.equal(scanner.status().unrecognized, 60);
+  });
+
+  describe('with nabus', () => {
+    const nabusServer = {
+      id: 0,
+      name: 'nabus',
+      hostname: 'localhost',
+      port: 8780,
+      useSsl: false,
+      apiKey: 'key',
+      isDefault: true,
+      syncEnabled: true,
+      audiobookProfileId: 1,
+      audiobookRootFolder: '/data/audio',
+      ebookProfileId: 2,
+      ebookRootFolder: '/data/books',
+    };
+    const album = (ratingKey: string, file: string) =>
+      ({
+        ratingKey,
+        title: 'Book',
+        type: 'album',
+        Media: [{ Part: [{ file }] }],
+      }) as unknown as PlexLibraryItem;
+    const asins = async () =>
+      (
+        await getRepository(Edition).find({ order: { ratingKey: 'ASC' } })
+      ).map(({ hardcoverEditionId, asin }) => [hardcoverEditionId, asin]);
+
+    beforeEach(() => {
+      settings.books.nabus = [nabusServer];
+      getLibraryContentsImpl = async () => ({
+        totalSize: 2,
+        items: [
+          album('1', '/plex/audio/A/2024 - Book [hc-32]/Book (2024).m4b'),
+          album('2', '/plex/audio/B/2021 - Other [hcb-55]/Other (2021).m4b'),
+        ],
+      });
+      getEditionImpl = async (id) => ({
+        id,
+        bookId: 900,
+        format: 'audiobook',
+        narrators: [],
+        usersCount: 0,
+      });
+      getBookImpl = async (id) =>
+        ({ id }) as Awaited<ReturnType<ScriptoriumAPI['getBook']>>;
+    });
+
+    it('saves which recording each file is, also on editions it already knew', async () => {
+      const library = mock.method(
+        NabusAPI.prototype,
+        'getLibraryAudiobooks',
+        async () => []
+      );
+      await new PlexAudiobooksScanner(false, 'test').run();
+      assert.deepEqual(await asins(), [
+        [32, null],
+        [null, null],
+      ]);
+
+      library.mock.mockImplementation(async () => [
+        {
+          hardcoverBookId: 900,
+          hardcoverEditionId: 32,
+          asin: 'B0FRY',
+          path: '/data/media/audio/A/2024 - Book [hc-32]/Book (2024).m4b',
+        },
+        {
+          hardcoverBookId: 55,
+          hardcoverEditionId: null,
+          asin: 'B0JACK',
+          path: '/data/media/audio/B/2021 - Other [hcb-55]/Other (2021).m4b',
+        },
+      ]);
+      await new PlexAudiobooksScanner(false, 'test').run();
+      assert.deepEqual(await asins(), [
+        [32, 'B0FRY'],
+        [null, 'B0JACK'],
+      ]);
+      assert.equal(library.mock.callCount(), 2, 'asked once per scan');
+    });
+
+    it('scans without nabus and keeps the recordings it knows', async () => {
+      const media = await getRepository(Media).save(
+        new Media({
+          mediaType: MediaType.BOOK,
+          hardcoverId: 900,
+          status: MediaStatus.AVAILABLE,
+        })
+      );
+      await getRepository(Edition).save(
+        new Edition({
+          media: Promise.resolve(media),
+          hardcoverEditionId: 32,
+          asin: 'B0FRY',
+          format: 'audiobook',
+          status: MediaStatus.AVAILABLE,
+          ratingKey: '1',
+        })
+      );
+      mock.method(NabusAPI.prototype, 'getLibraryAudiobooks', async () => {
+        throw new Error('connect ECONNREFUSED');
+      });
+
+      const scanner = new PlexAudiobooksScanner(false, 'test');
+      await scanner.run();
+
+      assert.equal(scanner.status().matched, 2);
+      assert.deepEqual(await asins(), [
+        [32, 'B0FRY'],
+        [null, null],
+      ]);
+    });
   });
 });

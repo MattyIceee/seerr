@@ -51,6 +51,14 @@ export interface NabusQueueItem {
   downloadId: string | null;
 }
 
+export interface NabusLibraryAudiobook {
+  hardcoverBookId: number;
+  /** Can be the closest Hardcover edition instead of the recording itself. */
+  hardcoverEditionId: number | null;
+  asin: string;
+  path: string;
+}
+
 export interface NabusClientConfig {
   url: string;
   apiKey: string;
@@ -139,6 +147,19 @@ class NabusAPI extends ExternalAPI {
       throw new Error(`[nabus] Failed to cancel request: ${error.message}`, {
         cause: error,
       });
+    }
+  }
+
+  public async getLibraryAudiobooks(): Promise<NabusLibraryAudiobook[]> {
+    try {
+      const response =
+        await this.axios.get<NabusLibraryAudiobook[]>('/library/audiobooks');
+      return response.data;
+    } catch (error) {
+      throw new Error(
+        `[nabus] Failed to retrieve library audiobooks: ${error.message}`,
+        { cause: error }
+      );
     }
   }
 

@@ -23,6 +23,10 @@ class Edition {
   @Column({ nullable: true, type: 'int' })
   public hardcoverEditionId?: number | null;
 
+  /** The Audible recording the file is, when nabus knows it. */
+  @Column({ nullable: true, type: 'varchar' })
+  public asin?: string | null;
+
   @Column({ type: 'varchar' })
   public format: 'audiobook' | 'ebook';
 

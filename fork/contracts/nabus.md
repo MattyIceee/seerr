@@ -27,7 +27,8 @@ client declares them: `string`, `number`, `boolean`, string literals, `|` for un
     { "method": "GET", "path": "/profiles", "client": "getProfiles", "response": "NabusProfile[]" },
     { "method": "POST", "path": "/requests", "client": "addRequest", "request": "NabusRequestOptions", "response": "NabusRequest" },
     { "method": "DELETE", "path": "/requests/{id}", "client": "cancelRequest" },
-    { "method": "GET", "path": "/queue", "client": "getQueue", "response": "NabusQueueItem[]" }
+    { "method": "GET", "path": "/queue", "client": "getQueue", "response": "NabusQueueItem[]" },
+    { "method": "GET", "path": "/library/audiobooks", "client": "getLibraryAudiobooks", "response": "NabusLibraryAudiobook[]" }
   ],
   "types": {
     "NabusSystemStatus": { "version": "string", "healthy": "boolean" },
@@ -54,6 +55,12 @@ client declares them: `string`, `number`, `boolean`, string literals, `|` for un
       "estimatedCompletionTime": "string|null",
       "title": "string",
       "downloadId": "string|null"
+    },
+    "NabusLibraryAudiobook": {
+      "hardcoverBookId": "number",
+      "hardcoverEditionId": "null|number",
+      "asin": "string",
+      "path": "string"
     }
   }
 }

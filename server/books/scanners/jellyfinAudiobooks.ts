@@ -1,4 +1,9 @@
 import ScriptoriumAPI from '@server/books/api/scriptorium';
+import { isNotFound } from '@server/books/lib/bookAvailabilitySync';
+import {
+  loadOwnedAsins,
+  type AsinLookup,
+} from '@server/books/lib/ownedAudiobooks';
 import JellyfinAPI from '@server/api/jellyfin';
 import type {
   JellyfinLibraryItem,
@@ -20,6 +25,8 @@ import { randomUUID } from 'crypto';
 import { IsNull } from 'typeorm';
 
 const UPDATE_RATE = 4000;
+/** Albums between two pauses, as in the movie and TV scanners. */
+const ALBUMS_PER_PAUSE = 20;
 
 export type JellyfinAudiobookScanStatus = {
   running: boolean;
@@ -66,6 +73,7 @@ class JellyfinAudiobooksScanner {
   private total = 0;
   private matched = 0;
   private unrecognized = 0;
+  private ownedAsins?: Promise<AsinLookup>;
   private libraries: Library[] = [];
   private currentLibrary: Library = {
     id: '',
@@ -143,6 +151,7 @@ class JellyfinAudiobooksScanner {
     this.total = 0;
     this.matched = 0;
     this.unrecognized = 0;
+    this.ownedAsins = undefined;
     const sessionId = this.sessionId;
     const jfClient = new JellyfinAPI(
       getHostname(),
@@ -152,6 +161,8 @@ class JellyfinAudiobooksScanner {
     jfClient.setUserId(admin.jellyfinUserId);
     const scriptorium = new ScriptoriumAPI(settings.books.scriptorium);
 
+    const failedLibraries: string[] = [];
+
     try {
       for (const library of this.libraries) {
         if (!this.shouldContinue(sessionId)) {
@@ -159,10 +170,16 @@ class JellyfinAudiobooksScanner {
         }
 
         this.currentLibrary = library;
-        if (this.isRecentOnly) {
-          await this.scanRecentlyAdded(library, jfClient, scriptorium, sessionId);
-        } else {
-          await this.scanFull(library, jfClient, scriptorium, sessionId);
+        try {
+          if (this.isRecentOnly) {
+            await this.scanRecentlyAdded(library, jfClient, scriptorium, sessionId);
+          } else {
+            await this.scanFull(library, jfClient, scriptorium, sessionId);
+          }
+        } catch (e) {
+          failedLibraries.push(library.name);
+          this.logLibraryFailure(library, e);
+          continue;
         }
 
         const newLibraries = getSettings().jellyfin.libraries.map((lib) =>
@@ -175,6 +192,7 @@ class JellyfinAudiobooksScanner {
         label: 'Jellyfin Audiobooks Scanner',
         matched: this.matched,
         unrecognized: this.unrecognized,
+        ...(failedLibraries.length > 0 && { failedLibraries }),
       });
     } catch (e) {
       logger.error(`${this.scannerName} failed`, {
@@ -184,6 +202,23 @@ class JellyfinAudiobooksScanner {
     } finally {
       this.running = false;
     }
+  }
+
+  /** One library that cannot be read must not keep the others from a scan. */
+  private logLibraryFailure(library: Library, error: Error): void {
+    if (isNotFound(error)) {
+      logger.warn(
+        `Jellyfin has no library "${library.name}" any more; skipped. Turn it off in Settings > Books.`,
+        { label: 'Jellyfin Audiobooks Scanner', libraryId: library.id }
+      );
+      return;
+    }
+
+    logger.error(`${this.scannerName} could not scan "${library.name}"`, {
+      label: 'Jellyfin Audiobooks Scanner',
+      libraryId: library.id,
+      errorMessage: error.message,
+    });
   }
 
   private shouldContinue(sessionId: string): boolean {
@@ -204,12 +239,12 @@ class JellyfinAudiobooksScanner {
     this.progress = 0;
 
     for (const album of albums) {
+      await this.pace();
       if (!this.shouldContinue(sessionId)) {
         return;
       }
       await this.processAlbum(album, jfClient, scriptorium);
       this.progress += 1;
-      await this.sleep();
     }
   }
 
@@ -224,12 +259,12 @@ class JellyfinAudiobooksScanner {
     this.progress = 0;
 
     for (const album of response) {
+      await this.pace();
       if (!this.shouldContinue(sessionId)) {
         return;
       }
       await this.processAlbum(album, jfClient, scriptorium);
       this.progress += 1;
-      await this.sleep();
     }
   }
 
@@ -256,10 +291,24 @@ class JellyfinAudiobooksScanner {
         return;
       }
 
+      // Asked once per scan, and only when there is a book to ask about.
+      this.ownedAsins ??= loadOwnedAsins();
+      const asin = (await this.ownedAsins)(filePath);
+
       if (token.kind === 'edition') {
-        await this.markEditionAvailable(album, token.editionId, scriptorium);
+        await this.markEditionAvailable(
+          album,
+          token.editionId,
+          asin,
+          scriptorium
+        );
       } else {
-        await this.markBookAvailable(album, token.bookId, scriptorium);
+        await this.markBookAvailable(
+          album,
+          token.bookId,
+          asin,
+          scriptorium
+        );
       }
     } catch (e) {
       logger.error('Failed to process Jellyfin audiobook album', {
@@ -274,6 +323,7 @@ class JellyfinAudiobooksScanner {
   private async markEditionAvailable(
     album: JellyfinLibraryItem,
     hardcoverEditionId: number,
+    asin: string | undefined,
     scriptorium: ScriptoriumAPI
   ): Promise<void> {
     const mediaRepository = getRepository(Media);
@@ -325,6 +375,7 @@ class JellyfinAudiobooksScanner {
       edition = new Edition({
         media: Promise.resolve(media),
         hardcoverEditionId,
+        asin,
         format: 'audiobook',
         status: MediaStatus.AVAILABLE,
       });
@@ -334,6 +385,10 @@ class JellyfinAudiobooksScanner {
       let changed = false;
       if (edition.status !== MediaStatus.AVAILABLE) {
         edition.status = MediaStatus.AVAILABLE;
+        changed = true;
+      }
+      if (asin && edition.asin !== asin) {
+        edition.asin = asin;
         changed = true;
       }
       if (changed) {
@@ -349,6 +404,7 @@ class JellyfinAudiobooksScanner {
   private async markBookAvailable(
     album: JellyfinLibraryItem,
     hardcoverBookId: number,
+    asin: string | undefined,
     scriptorium: ScriptoriumAPI
   ): Promise<void> {
     const book = await scriptorium.getBook(hardcoverBookId);
@@ -395,6 +451,7 @@ class JellyfinAudiobooksScanner {
       edition = new Edition({
         media: Promise.resolve(media),
         hardcoverEditionId: null,
+        asin,
         format: 'audiobook',
         status: MediaStatus.AVAILABLE,
       });
@@ -404,6 +461,10 @@ class JellyfinAudiobooksScanner {
       let changed = false;
       if (edition.status !== MediaStatus.AVAILABLE) {
         edition.status = MediaStatus.AVAILABLE;
+        changed = true;
+      }
+      if (asin && edition.asin !== asin) {
+        edition.asin = asin;
         changed = true;
       }
       if (changed) {
@@ -416,7 +477,17 @@ class JellyfinAudiobooksScanner {
     await refreshBookStatus(media.id);
   }
 
-  private async sleep(): Promise<void> {
+  /**
+   * Pauses before every bundle but the first. Albums stay one after another:
+   * two editions of a book scanned at once could both create its media.
+   */
+  private async pace(): Promise<void> {
+    if (this.progress > 0 && this.progress % ALBUMS_PER_PAUSE === 0) {
+      await this.sleep();
+    }
+  }
+
+  protected async sleep(): Promise<void> {
     await new Promise<void>((resolve) => setTimeout(resolve, UPDATE_RATE));
   }
 }

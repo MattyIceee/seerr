@@ -1,6 +1,10 @@
 import BookCard from '@app/components/Books/BookCard';
 import BookRequestModal from '@app/components/Books/BookRequestModal';
-import { hasSelectableEdition } from '@app/components/Books/BookRequestModal/requestSelection';
+import {
+  getAudioOptions,
+  hasSelectableEdition,
+  type BookAudioOption,
+} from '@app/components/Books/BookRequestModal/requestSelection';
 import {
   formatRating,
   formatSeriesPosition,
@@ -137,6 +141,7 @@ const BookDetails = () => {
     (canRequestFormat(user, 'audiobook') || canRequestFormat(user, 'ebook'));
   const hasFreeEdition =
     !!user && hasSelectableEdition({ ...data, audioChoices }, user);
+  const audioOptions = getAudioOptions({ ...data, audioChoices });
   const genres = data.tags.filter((tag) => tag.type.toLowerCase() === 'genre');
   const otherTags = data.tags.filter(
     (tag) => tag.type.toLowerCase() !== 'genre'
@@ -144,7 +149,7 @@ const BookDetails = () => {
 
   const formatAvailability = (
     format: 'audiobook' | 'ebook',
-    editions: BookDetailsType['editions']['audiobook']
+    editions: BookAudioOption[]
   ) =>
     editions.length > 0 && (
       <div className="media-fact" key={format}>
@@ -362,10 +367,10 @@ const BookDetails = () => {
                 </div>
               </div>
             )}
-            {(data.editions.audiobook.length > 0 ||
+            {(audioOptions.length > 0 ||
               data.editions.ebook.length > 0) && (
               <>
-                {formatAvailability('audiobook', data.editions.audiobook)}
+                {formatAvailability('audiobook', audioOptions)}
                 {formatAvailability('ebook', data.editions.ebook)}
               </>
             )}

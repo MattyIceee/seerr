@@ -15,6 +15,7 @@ import type {
   BookSummary,
 } from '@server/books/interfaces/book';
 import { MediaType } from '@server/constants/media';
+import type Edition from '@server/entity/books/Edition';
 
 const findMedia = (media: BookMedia[], hardcoverId: number) =>
   media.find(
@@ -48,7 +49,8 @@ export const mapBookSummary = (
 
 const audioChoiceFromCandidate = (
   candidate: ScriptoriumAudioBookCandidate,
-  linkedEdition?: BookEdition
+  linkedEdition?: BookEdition,
+  localEdition?: Edition
 ): BookAudioChoice => {
   const runtimeSeconds =
     typeof candidate.runtimeMin === 'number' ? candidate.runtimeMin * 60 : null;
@@ -65,9 +67,14 @@ const audioChoiceFromCandidate = (
     audioSeconds: linkedEdition?.audioSeconds ?? runtimeSeconds,
     language: candidate.language ?? linkedEdition?.language ?? null,
     abridged: candidate.abridged ?? null,
+    // The library's edition first: the Hardcover edition it is filed under is
+    // then this choice and not listed again.
     hardcoverEditionId:
-      candidate.hardcoverEditionId ?? linkedEdition?.id ?? null,
-    status: linkedEdition?.status,
+      localEdition?.hardcoverEditionId ??
+      candidate.hardcoverEditionId ??
+      linkedEdition?.id ??
+      null,
+    status: localEdition ? localEdition.status : linkedEdition?.status,
   };
 };
 
@@ -81,13 +88,34 @@ export const mapAudioChoices = (
     mapEdition(edition, media)
   );
 
-  return candidates.map((candidate) =>
-    audioChoiceFromCandidate(
-      candidate,
-      editions.find((edition) => edition.id === candidate.hardcoverEditionId) ??
-        editions.find((edition) => edition.asin === candidate.asin)
-    )
+  const localEditions = (media?.editions ?? []).filter(
+    (edition) => edition.format === 'audiobook'
   );
+  const asins = new Set(candidates.map((candidate) => candidate.asin));
+  // Editions whose own recording is listed: their status belongs to that one,
+  // whatever Hardcover edition they are filed under.
+  const claimed = new Set(
+    localEditions
+      .filter((edition) => edition.asin && asins.has(edition.asin))
+      .map((edition) => edition.hardcoverEditionId)
+  );
+
+  return candidates.map((candidate) => {
+    const localEdition = localEditions.find(
+      (edition) => edition.asin === candidate.asin
+    );
+    const linkedEdition =
+      editions.find((edition) => edition.id === candidate.hardcoverEditionId) ??
+      editions.find((edition) => edition.asin === candidate.asin);
+
+    return audioChoiceFromCandidate(
+      candidate,
+      linkedEdition && !localEdition && claimed.has(linkedEdition.id)
+        ? { ...linkedEdition, status: undefined }
+        : linkedEdition,
+      localEdition
+    );
+  });
 };
 
 export const mapBookDetails = (

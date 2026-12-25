@@ -347,4 +347,41 @@ describe('JellyfinAudiobooksScanner', () => {
 
     assert.equal(scanner.status().running, false);
   });
+
+  it('skips a library that is gone and pauses once per 20 albums', async () => {
+    const [library] = settings.jellyfin.libraries;
+    settings.jellyfin.libraries = [
+      { ...library, id: 'lib-gone', name: 'Old test' },
+      library,
+    ];
+    settings.books.jellyfinAudiobookLibraryIds = ['lib-gone', library.id];
+    getMusicAlbumsImpl = async (id) => {
+      if (id === 'lib-gone') {
+        throw new Error('Request failed with status code 404');
+      }
+      return Array.from(
+        { length: 41 },
+        (_, index) =>
+          ({
+            Id: `album-${index}`,
+            Name: `Book ${index}`,
+            Type: 'MusicAlbum',
+            LocationType: 'FileSystem',
+          }) as JellyfinLibraryItem
+      );
+    };
+    const pausedAt: number[] = [];
+    class CountingScanner extends JellyfinAudiobooksScanner {
+      protected async sleep(): Promise<void> {
+        pausedAt.push(this.status().progress);
+      }
+    }
+
+    const scanner = new CountingScanner(false, 'test');
+    await scanner.run();
+
+    assert.deepEqual(pausedAt, [20, 40]);
+    assert.equal(scanner.status().unrecognized, 41);
+    assert.equal(scanner.status().running, false);
+  });
 });

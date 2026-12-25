@@ -1446,6 +1446,10 @@ components:
       properties:
         id:
           type: integer
+        asin:
+          type: string
+          nullable: true
+          description: The Audible recording the file is, when nabus knows it.
         hardcoverEditionId:
           type: integer
         format:

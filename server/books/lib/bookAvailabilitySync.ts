@@ -13,7 +13,7 @@ import logger from '@server/logger';
 
 type CheckResult = 'exists' | 'missing' | 'unreachable';
 
-const isNotFound = (error: unknown): boolean => {
+export const isNotFound = (error: unknown): boolean => {
   const message = error instanceof Error ? error.message : String(error);
   const status =
     typeof (error as { statusCode?: unknown })?.statusCode === 'number'
