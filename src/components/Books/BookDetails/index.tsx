@@ -1,3 +1,5 @@
+import AudibleLogo from '@app/assets/services/audible.svg';
+import HardcoverLogo from '@app/assets/services/hardcover.svg';
 import BookCard from '@app/components/Books/BookCard';
 import BookRequestModal from '@app/components/Books/BookRequestModal';
 import {
@@ -10,6 +12,7 @@ import {
   formatSeriesPosition,
   getFormatStatus,
   getRuntimeParts,
+  getTopRatedChoice,
   hasRequestableFormat,
 } from '@app/components/Books/bookInfo';
 import useAudioChoices from '@app/components/Books/useAudioChoices';
@@ -57,7 +60,10 @@ const messages = defineMessages('components.Books.BookDetails', {
     'Every audiobook and ebook edition is already requested or available.',
   noRequestableEditions: 'No audiobook or ebook editions are available.',
   seriesPosition: '{series} #{position}',
-  rating: '{rating} / 5 ({count, number} ratings)',
+  hardcoverUserScore:
+    'Hardcover User Score ({count, plural, one {# rating} other {# ratings}})',
+  audibleUserScore:
+    'Audible User Score ({count, plural, one {# rating} other {# ratings}})',
   pages: '{count, number} pages',
   runtime: '{hours}h {minutes}m',
   runtimeMinutes: '{minutes}m',
@@ -135,6 +141,7 @@ const BookDetails = () => {
     </Link>
   ));
   const rating = formatRating(data.rating);
+  const audibleChoice = getTopRatedChoice(audioChoices);
   const runtime = getRuntimeParts(data.audioSeconds);
   const canRequest =
     !!user &&
@@ -350,6 +357,7 @@ const BookDetails = () => {
           )}
           <div className="mt-6">
             <EditionList
+              key={data.id}
               book={{ ...data, audioChoices }}
               audiobooksLoading={audiobooksLoading}
             />
@@ -357,18 +365,40 @@ const BookDetails = () => {
         </div>
         <div className="media-overview-right">
           <div className="media-facts">
-            {rating && (
-              <div className="media-ratings">
-                <div className="media-rating">
-                  {intl.formatMessage(messages.rating, {
-                    rating,
-                    count: data.ratingsCount,
-                  })}
-                </div>
+            {(rating || audibleChoice) && (
+              <div className="media-ratings" data-testid="book-ratings">
+                {rating && (
+                  <Tooltip
+                    content={intl.formatMessage(messages.hardcoverUserScore, {
+                      count: data.ratingsCount,
+                    })}
+                  >
+                    <div className="media-rating">
+                      <HardcoverLogo className="w-6" />
+                      <span>{rating}</span>
+                    </div>
+                  </Tooltip>
+                )}
+                {audibleChoice && (
+                  <Tooltip
+                    content={intl.formatMessage(messages.audibleUserScore, {
+                      count: audibleChoice.ratingsCount ?? 0,
+                    })}
+                  >
+                    <a
+                      href={`https://www.audible.com/pd/${audibleChoice.asin}`}
+                      className="media-rating"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <AudibleLogo className="w-6" />
+                      <span>{formatRating(audibleChoice.rating)}</span>
+                    </a>
+                  </Tooltip>
+                )}
               </div>
             )}
-            {(audioOptions.length > 0 ||
-              data.editions.ebook.length > 0) && (
+            {(audioOptions.length > 0 || data.editions.ebook.length > 0) && (
               <>
                 {formatAvailability('audiobook', audioOptions)}
                 {formatAvailability('ebook', data.editions.ebook)}

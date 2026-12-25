@@ -63,11 +63,14 @@ export interface ScriptoriumAudioCandidate {
   runtimeMin?: number | null;
   language?: string | null;
   abridged?: boolean | null;
+  /** Absent from scriptorium versions that do not ask Audible for ratings. */
+  rating?: number | null;
+  ratingsCount?: number;
 }
 
-export interface ScriptoriumAudioBookCandidate
-  extends ScriptoriumAudioCandidate {
+export interface ScriptoriumAudioBookCandidate extends ScriptoriumAudioCandidate {
   hardcoverEditionId?: number | null;
+  titleMatch?: boolean;
 }
 
 export interface ScriptoriumBook extends ScriptoriumBookSummary {
@@ -145,7 +148,8 @@ export interface ScriptoriumListSummary {
 export type ScriptoriumListEntry = ScriptoriumBookSummary & { rank: number };
 
 export interface ScriptoriumListPage
-  extends ScriptoriumListSummary,
+  extends
+    ScriptoriumListSummary,
     ScriptoriumPagedResponse<ScriptoriumListEntry> {}
 
 /** Filters for `/v1/discover`; scriptorium validates every value. */

@@ -1309,6 +1309,13 @@ components:
         abridged:
           type: boolean
           nullable: true
+        rating:
+          type: number
+          nullable: true
+        ratingsCount:
+          type: integer
+        titleMatch:
+          type: boolean
         hardcoverEditionId:
           type: integer
           nullable: true

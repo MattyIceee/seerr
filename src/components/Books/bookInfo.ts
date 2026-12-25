@@ -1,8 +1,13 @@
-import type { BookDetails, BookEdition } from '@server/books/interfaces/book';
+import type {
+  BookAudioChoice,
+  BookDetails,
+  BookEdition,
+} from '@server/books/interfaces/book';
 import { MediaStatus } from '@server/constants/media';
 import {
   getAudioOptions,
   isAudioChoice,
+  isEditionTaken,
   type BookAudioOption,
   type EditionSource,
 } from './BookRequestModal/requestSelection';
@@ -52,6 +57,85 @@ export const groupEditions = (book: EditionSource): EditionGroup[] =>
       },
     ];
   });
+
+/** Formats left out of the book page. Empty this to list physical editions again. */
+const BOOK_PAGE_HIDDEN_FORMATS: BookEditionFormat[] = ['physical'];
+
+/** Editions listed per format before "Show more". */
+export const EDITION_PREVIEW_LIMIT = 3;
+
+export interface EditionPreview extends EditionGroup {
+  /** The editions to list right away. */
+  preview: BookAudioOption[];
+  /** The rest, listed on demand. */
+  more: BookAudioOption[];
+}
+
+/**
+ * The edition groups of the book page, each cut down to a few editions.
+ * Requested and available editions are always in the preview. The remaining
+ * places go to the preferred edition, then to the most popular ones: Audible
+ * choices by number of ratings, Hardcover editions by readers and only in the
+ * preferred edition's language.
+ */
+export const getEditionPreviews = (
+  book: EditionSource,
+  limit = EDITION_PREVIEW_LIMIT
+): EditionPreview[] =>
+  groupEditions(book)
+    .filter(({ format }) => !BOOK_PAGE_HIDDEN_FORMATS.includes(format))
+    .map(({ format, editions }) => {
+      const preferredId =
+        format === 'audiobook' || format === 'ebook'
+          ? book.preferredEditions?.[format]
+          : undefined;
+      const isPreferred = (option: BookAudioOption) =>
+        !isAudioChoice(option) && option.id === preferredId;
+      const language = editions.find(isPreferred)?.language;
+      const popularity = (option: BookAudioOption) =>
+        isAudioChoice(option) ? (option.ratingsCount ?? 0) : option.usersCount;
+
+      // Audible choices stay ahead: their ratings do not compare with readers.
+      const ranked = [...editions].sort(
+        (first, second) =>
+          Number(isAudioChoice(second)) - Number(isAudioChoice(first)) ||
+          Number(isPreferred(second)) - Number(isPreferred(first)) ||
+          popularity(second) - popularity(first)
+      );
+      const taken = ranked.filter(isEditionTaken);
+      const picked = new Set([
+        ...taken,
+        ...ranked
+          .filter(
+            (option) =>
+              !isEditionTaken(option) &&
+              (isAudioChoice(option) ||
+                !language ||
+                option.language === language)
+          )
+          .slice(0, Math.max(0, limit - taken.length)),
+      ]);
+
+      return {
+        format,
+        editions,
+        preview: ranked.filter((option) => picked.has(option)),
+        more: ranked.filter((option) => !picked.has(option)),
+      };
+    });
+
+/**
+ * The Audible choice whose rating stands for the book: the one most listeners
+ * rated, among those that carry the book's own title.
+ */
+export const getTopRatedChoice = (
+  choices?: BookAudioChoice[]
+): BookAudioChoice | undefined =>
+  (choices ?? [])
+    .filter((choice) => choice.titleMatch && formatRating(choice.rating))
+    .reduce<
+      BookAudioChoice | undefined
+    >((best, choice) => (!best || (choice.ratingsCount ?? 0) > (best.ratingsCount ?? 0) ? choice : best), undefined);
 
 export const isPreferredEdition = (
   book: Pick<BookDetails, 'preferredEditions'>,

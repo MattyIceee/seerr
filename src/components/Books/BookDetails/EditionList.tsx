@@ -4,15 +4,16 @@ import {
   type EditionSource,
 } from '@app/components/Books/BookRequestModal/requestSelection';
 import {
+  getEditionPreviews,
   getFormatStatus,
   getRuntimeParts,
-  groupEditions,
   isPreferredEdition,
 } from '@app/components/Books/bookInfo';
 import Badge from '@app/components/Common/Badge';
 import StatusBadge from '@app/components/StatusBadge';
 import defineMessages from '@app/utils/defineMessages';
 import { BookOpenIcon, SpeakerWaveIcon } from '@heroicons/react/24/outline';
+import { useState } from 'react';
 import { useIntl } from 'react-intl';
 
 const messages = defineMessages('components.Books.BookDetails', {
@@ -28,7 +29,9 @@ const messages = defineMessages('components.Books.BookDetails', {
   pages: '{count} pages',
   publisher: 'Publisher: {publisher}',
   released: 'Released {date}',
-  noEditions: 'No editions available.',
+  noEditions: 'No audiobook or ebook editions available.',
+  showMore: 'Show {count, number} more',
+  showLess: 'Show less',
   notRequested: 'Not requested',
 });
 
@@ -40,7 +43,15 @@ interface EditionListProps {
 
 const EditionList = ({ book, audiobooksLoading }: EditionListProps) => {
   const intl = useIntl();
-  const groups = groupEditions(book);
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const groups = getEditionPreviews(book);
+
+  const toggleExpanded = (format: string) =>
+    setExpanded((current) =>
+      current.includes(format)
+        ? current.filter((item) => item !== format)
+        : [...current, format]
+    );
 
   const formatLabel = (format: string) =>
     format in messages
@@ -53,6 +64,10 @@ const EditionList = ({ book, audiobooksLoading }: EditionListProps) => {
       {groups.length === 0 && <p>{intl.formatMessage(messages.noEditions)}</p>}
       {groups.map((group) => {
         const groupStatus = getFormatStatus(group.editions);
+        const isExpanded = expanded.includes(group.format);
+        const editions = isExpanded
+          ? [...group.preview, ...group.more]
+          : group.preview;
 
         return (
           <div
@@ -73,7 +88,7 @@ const EditionList = ({ book, audiobooksLoading }: EditionListProps) => {
               <div className="h-16 animate-pulse rounded-lg bg-gray-800 ring-1 ring-gray-700" />
             ) : (
               <ul className="divide-y divide-gray-700 overflow-hidden rounded-lg bg-gray-800 ring-1 ring-gray-700">
-                {group.editions.map((edition) => {
+                {editions.map((edition) => {
                   const hardcoverEdition = isAudioChoice(edition)
                     ? undefined
                     : edition;
@@ -152,6 +167,23 @@ const EditionList = ({ book, audiobooksLoading }: EditionListProps) => {
                     </li>
                   );
                 })}
+                {group.more.length > 0 && (
+                  <li>
+                    <button
+                      type="button"
+                      className="w-full p-3 text-center text-sm font-medium text-gray-300 transition hover:bg-gray-700 hover:text-white"
+                      aria-expanded={isExpanded}
+                      onClick={() => toggleExpanded(group.format)}
+                      data-testid={`book-editions-more-${group.format}`}
+                    >
+                      {isExpanded
+                        ? intl.formatMessage(messages.showLess)
+                        : intl.formatMessage(messages.showMore, {
+                            count: group.more.length,
+                          })}
+                    </button>
+                  </li>
+                )}
               </ul>
             )}
           </div>

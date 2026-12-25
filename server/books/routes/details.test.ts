@@ -351,6 +351,30 @@ describe('GET /api/v1/book/:hardcoverId/audiobooks', () => {
     );
   });
 
+  it("passes on Audible's rating, and copes with a scriptorium without ratings", async () => {
+    client.getBookAudiobooks = mock.fn(async () => [
+      { ...candidates[0], rating: 4.8, ratingsCount: 98923, titleMatch: true },
+      candidates[1],
+    ]);
+
+    const res = await get('/api/v1/book/123/audiobooks');
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(
+      res.body.map(
+        (choice: {
+          rating: number | null;
+          ratingsCount: number;
+          titleMatch: boolean;
+        }) => [choice.rating, choice.ratingsCount, choice.titleMatch]
+      ),
+      [
+        [4.8, 98923, true],
+        [null, 0, false],
+      ]
+    );
+  });
+
   const seedAudiobooks = async (
     editions: { hardcoverEditionId: number | null; asin?: string }[]
   ) => {

@@ -67,6 +67,9 @@ const audioChoiceFromCandidate = (
     audioSeconds: linkedEdition?.audioSeconds ?? runtimeSeconds,
     language: candidate.language ?? linkedEdition?.language ?? null,
     abridged: candidate.abridged ?? null,
+    rating: candidate.rating ?? null,
+    ratingsCount: candidate.ratingsCount ?? 0,
+    titleMatch: candidate.titleMatch ?? false,
     // The library's edition first: the Hardcover edition it is filed under is
     // then this choice and not listed again.
     hardcoverEditionId:

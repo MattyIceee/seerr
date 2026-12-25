@@ -27,6 +27,11 @@ export interface BookAudioChoice {
   audioSeconds?: number | null;
   language?: string | null;
   abridged?: boolean | null;
+  /** Audible listeners' rating, 0-5. */
+  rating?: number | null;
+  ratingsCount?: number;
+  /** Whether the title is the book's own, not another title by the author. */
+  titleMatch?: boolean;
   hardcoverEditionId?: number | null;
   status?: MediaStatus;
 }

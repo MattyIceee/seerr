@@ -1,16 +1,21 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import type { BookEdition } from '@server/books/interfaces/book';
+import type {
+  BookAudioChoice,
+  BookEdition,
+} from '@server/books/interfaces/book';
 import { MediaStatus } from '@server/constants/media';
 import { getOptionId } from './BookRequestModal/requestSelection';
 
 import {
   formatRating,
   formatSeriesPosition,
+  getEditionPreviews,
   getFormatStatus,
   getLifespan,
   getRuntimeParts,
+  getTopRatedChoice,
   groupEditions,
   hasRequestableFormat,
   isPreferredEdition,
@@ -98,6 +103,136 @@ describe('groupEditions', () => {
     });
 
     assert.deepEqual(groups[0].editions.map(getOptionId), ['5', '4']);
+  });
+});
+
+const choice = (
+  asin: string,
+  ratingsCount: number,
+  extra: Partial<BookAudioChoice> = {}
+): BookAudioChoice => ({
+  asin,
+  title: 'Book',
+  authors: [],
+  narrators: [],
+  rating: 4.5,
+  ratingsCount,
+  titleMatch: true,
+  ...extra,
+});
+
+describe('getEditionPreviews', () => {
+  const ebook = (
+    id: number,
+    usersCount: number,
+    language: string | null,
+    status?: MediaStatus
+  ): BookEdition => ({ ...edition(id, 'ebook', status), usersCount, language });
+  const ids = (editions: Parameters<typeof getOptionId>[0][]) =>
+    editions.map(getOptionId);
+
+  it('leaves physical editions out', () => {
+    const previews = getEditionPreviews({
+      editions: {
+        audiobook: [],
+        ebook: [edition(1, 'ebook')],
+        physical: [edition(2, 'physical')],
+      },
+      preferredEditions: {},
+    });
+
+    assert.deepEqual(
+      previews.map((group) => group.format),
+      ['ebook']
+    );
+  });
+
+  it('starts with the preferred ebook, then the most read in its language', () => {
+    const [group] = getEditionPreviews({
+      editions: {
+        audiobook: [],
+        ebook: [
+          ebook(1, 900, 'spa'),
+          ebook(2, 5, 'eng'),
+          ebook(3, 50, 'eng'),
+          ebook(4, 10, 'eng'),
+          ebook(5, 70, 'eng'),
+          ebook(6, 1, null),
+        ],
+      },
+      preferredEditions: { ebook: 4 },
+    });
+
+    assert.deepEqual(ids(group.preview), ['4', '5', '3']);
+    assert.deepEqual(ids(group.more), ['1', '2', '6']);
+  });
+
+  it('always lists requested and available editions, even past the limit', () => {
+    const [group] = getEditionPreviews({
+      editions: {
+        audiobook: [],
+        ebook: [
+          ebook(1, 90, 'eng'),
+          ebook(2, 4, 'spa', MediaStatus.AVAILABLE),
+          ebook(3, 3, 'eng', MediaStatus.PENDING),
+          ebook(4, 2, 'eng', MediaStatus.PROCESSING),
+          ebook(5, 1, 'eng', MediaStatus.AVAILABLE),
+        ],
+      },
+      preferredEditions: { ebook: 1 },
+    });
+
+    assert.deepEqual(ids(group.preview), ['2', '3', '4', '5']);
+    assert.deepEqual(ids(group.more), ['1']);
+  });
+
+  it('lists the most rated Audible choices first', () => {
+    const [group] = getEditionPreviews({
+      editions: { audiobook: [], ebook: [] },
+      preferredEditions: {},
+      audioChoices: [
+        choice('B0NEW', 3),
+        choice('B0TOP', 900),
+        choice('B0MID', 40),
+        choice('B0NONE', 0, { rating: null }),
+      ],
+    });
+
+    assert.deepEqual(ids(group.preview), ['B0TOP', 'B0MID', 'B0NEW']);
+    assert.deepEqual(ids(group.more), ['B0NONE']);
+  });
+
+  it('keeps short lists whole', () => {
+    const [group] = getEditionPreviews({
+      editions: { audiobook: [], ebook: [edition(1, 'ebook')] },
+      preferredEditions: {},
+    });
+
+    assert.deepEqual(ids(group.preview), ['1']);
+    assert.deepEqual(group.more, []);
+  });
+});
+
+describe('getTopRatedChoice', () => {
+  it('picks the choice with the most ratings, not the best score', () => {
+    assert.equal(
+      getTopRatedChoice([
+        choice('B0FEW', 6, { rating: 4.9 }),
+        choice('B0MANY', 67050, { rating: 4.8 }),
+      ])?.asin,
+      'B0MANY'
+    );
+  });
+
+  it('ignores other titles and unrated choices', () => {
+    assert.equal(
+      getTopRatedChoice([
+        choice('B0OTHER', 500, { titleMatch: false }),
+        choice('B0UNRATED', 0, { rating: null }),
+      ]),
+      undefined
+    );
+    assert.equal(getTopRatedChoice(undefined), undefined);
   });
 });
 

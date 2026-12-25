@@ -12,11 +12,54 @@
             },
             "type": "array"
           },
+          "categories": {
+            "description": "The categories Audible files the product under, each from the broadest name to the narrowest.",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "coverUrl": {
+            "description": "The largest cover on record (1000 px, else 500 px).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "The publisher's summary as Audible sends it; usually contains HTML.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "formatType": {
+            "description": "Audible's format type: `unabridged`, `abridged`, `original_recording`, ...",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "narrators": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "publisher": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "releaseDate": {
             "format": "date",
@@ -32,6 +75,13 @@
               "null"
             ]
           },
+          "series": {
+            "description": "Every series Audible lists the product in; the order carries no meaning.",
+            "items": {
+              "$ref": "#/components/schemas/AudibleSeries"
+            },
+            "type": "array"
+          },
           "subtitle": {
             "type": [
               "string",
@@ -46,7 +96,27 @@
           "asin",
           "title",
           "authors",
-          "narrators"
+          "narrators",
+          "series",
+          "categories"
+        ],
+        "type": "object"
+      },
+      "AudibleSeries": {
+        "properties": {
+          "sequence": {
+            "description": "The book's place in the series as Audible writes it (\"3\", \"3.5\"); null when unnumbered.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
         ],
         "type": "object"
       },
@@ -63,8 +133,15 @@
                   "integer",
                   "null"
                 ]
+              },
+              "titleMatch": {
+                "description": "Whether the title is the book's own. Without any such match the candidates are the author's other titles.",
+                "type": "boolean"
               }
             },
+            "required": [
+              "titleMatch"
+            ],
             "type": "object"
           }
         ]
@@ -104,6 +181,18 @@
             },
             "type": "array"
           },
+          "rating": {
+            "description": "Audible listeners' overall rating, 0-5; null when nobody has rated it.",
+            "format": "float",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ratingsCount": {
+            "format": "int32",
+            "type": "integer"
+          },
           "releaseDate": {
             "format": "date",
             "type": [
@@ -132,7 +221,8 @@
           "asin",
           "title",
           "authors",
-          "narrators"
+          "narrators",
+          "ratingsCount"
         ],
         "type": "object"
       },
@@ -1241,6 +1331,14 @@
       },
       "Tag": {
         "properties": {
+          "count": {
+            "description": "How many Hardcover users gave the book this tag; null when unknown.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
