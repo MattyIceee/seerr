@@ -20,7 +20,7 @@ import {
   MediaStatus,
   MediaType,
 } from '@server/constants/media';
-import dataSource from '@server/datasource';
+import dataSource, { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import {
   MediaRequest,
@@ -30,8 +30,10 @@ import {
 import type { User } from '@server/entity/User';
 import Edition from '@server/entity/books/Edition';
 import EditionRequest from '@server/entity/books/EditionRequest';
+import { Notification } from '@server/lib/notifications';
 import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
+import logger from '@server/logger';
 import { AfterDate } from '@server/utils/dateHelpers';
 import requestLock, {
   mediaKey,
@@ -325,12 +327,47 @@ const dispatchEditions = async (
   await dispatchApprovedBookEditions(request, manager);
 };
 
+/**
+ * The new-request notification of a book request. Sent after the transaction has
+ * committed: the notification reads the media and edition rows on another
+ * connection, which on Postgres cannot see them any earlier.
+ */
+const notifyBookRequestCreated = async (
+  request: MediaRequest,
+  autoApproved: boolean
+): Promise<void> => {
+  try {
+    const media = await getRepository(Media).findOneOrFail({
+      where: { id: request.media.id },
+    });
+
+    MediaRequest.sendNotification(
+      request,
+      media,
+      !autoApproved
+        ? Notification.MEDIA_PENDING
+        : media.status === MediaStatus.AVAILABLE
+          ? Notification.MEDIA_AVAILABLE
+          : Notification.MEDIA_AUTO_APPROVED
+    );
+  } catch (e) {
+    // The request itself is saved; a failed notification must not fail it.
+    logger.error('Failed to send the notification for a new book request', {
+      label: 'Book Request',
+      requestId: request.id,
+      errorMessage: e.message,
+    });
+  }
+};
+
 export const requestBook = async (
   body: BookRequestBody,
   user: User,
   clientFactory: () => BookRequestClient = createClient
-): Promise<BookMediaRequest> =>
-  requestLock.dispatch(userKey(user.id), () =>
+): Promise<BookMediaRequest> => {
+  const created: { request: MediaRequest; autoApproved: boolean }[] = [];
+
+  const result = await requestLock.dispatch(userKey(user.id), () =>
     mediaLock.dispatch(mediaKey(MediaType.BOOK, body?.hardcoverId ?? 0), () =>
       dataSource.transaction(async (entityManager) => {
         if (!booksEnabled()) {
@@ -483,6 +520,7 @@ export const requestBook = async (
         });
 
         await entityManager.save(request);
+        created.push({ request, autoApproved: autoApprove });
 
         const editionRequests = resolvedEditions.map(
           (edition) =>
@@ -509,6 +547,13 @@ export const requestBook = async (
       })
     )
   );
+
+  for (const { request, autoApproved } of created) {
+    await notifyBookRequestCreated(request, autoApproved);
+  }
+
+  return result;
+};
 
 /**
  * Atomically applies a book request status to every edition request that is

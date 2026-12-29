@@ -623,6 +623,11 @@ export class MediaRequest {
 
   @AfterInsert()
   public async notifyNewRequest(): Promise<void> {
+    // Sent by requestBook once its transaction has committed.
+    if (this.type === MediaType.BOOK) {
+      return;
+    }
+
     if (this.status === MediaRequestStatus.PENDING) {
       const mediaRepository = getRepository(Media);
       const media = await mediaRepository.findOne({
@@ -716,6 +721,11 @@ export class MediaRequest {
 
   @AfterInsert()
   public async autoapprovalNotification(): Promise<void> {
+    // Sent by requestBook once its transaction has committed.
+    if (this.type === MediaType.BOOK) {
+      return;
+    }
+
     if (this.status === MediaRequestStatus.APPROVED) {
       this.notifyApprovedOrDeclined(true);
     }

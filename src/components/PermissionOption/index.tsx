@@ -1,6 +1,6 @@
 import useSettings from '@app/hooks/useSettings';
-import type { User } from '@app/hooks/useUser';
-import { Permission, PermissionExt } from '@app/hooks/useUser';
+import type { PermissionExt, User } from '@app/hooks/useUser';
+import { Permission } from '@app/hooks/useUser';
 import { hasPermissionExt } from '@server/books/lib/permissionsExt';
 import { hasPermission } from '@server/lib/permissions';
 
@@ -51,10 +51,6 @@ const PermissionOption = ({
     Permission.AUTO_APPROVE_4K_MOVIE,
     Permission.AUTO_APPROVE_4K_TV,
   ];
-  const autoApprovePermissionsExt = [
-    PermissionExt.AUTO_APPROVE_AUDIOBOOK,
-    PermissionExt.AUTO_APPROVE_EBOOK,
-  ];
 
   let disabled = false;
   let checked =
@@ -69,12 +65,12 @@ const PermissionOption = ({
     (option.permission !== Permission.ADMIN &&
       hasPermission(Permission.ADMIN, currentPermission)) ||
     // Manage Requests permission automatically grants all Auto-Approve permissions
-    ((autoApprovePermissions.includes(option.permission) ||
-      (option.permissionExt !== undefined &&
-        autoApprovePermissionsExt.includes(option.permissionExt))) &&
+    (autoApprovePermissions.includes(option.permission) &&
       hasPermission(Permission.MANAGE_REQUESTS, currentPermission)) ||
-    // Selecting a parent permission automatically selects all children
-    (!!parent?.permission &&
+    // Selecting a parent permission automatically selects all children, except
+    // the book permissions: they are stored apart and the parent does not grant them
+    (option.permissionExt === undefined &&
+      !!parent?.permission &&
       hasPermission(parent.permission, currentPermission))
   ) {
     disabled = true;

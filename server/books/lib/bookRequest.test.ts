@@ -31,11 +31,16 @@ import {
 import { User } from '@server/entity/User';
 import Edition from '@server/entity/books/Edition';
 import EditionRequest from '@server/entity/books/EditionRequest';
+import { Notification } from '@server/lib/notifications';
 import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import { setupTestDb } from '@server/test/db';
 
-mock.method(MediaRequest, 'sendNotification', async () => undefined);
+const sendNotificationMock = mock.method(
+  MediaRequest,
+  'sendNotification',
+  async () => undefined
+);
 
 const settings = getSettings();
 const originalEnabled = settings.books.enabled;
@@ -164,6 +169,7 @@ setupTestDb();
 beforeEach(() => {
   books.clear();
   getBookMock.mock.resetCalls();
+  sendNotificationMock.mock.resetCalls();
   settings.books.enabled = true;
   setDefaultQuota({});
 });
@@ -1059,6 +1065,77 @@ describe('book request auto-approval and media status', () => {
     );
 
     assert.equal(result.media.status, MediaStatus.PENDING);
+  });
+});
+
+describe('book request notifications', () => {
+  const recordOrder = (events: string[]) => {
+    const transaction = dataSource.transaction.bind(dataSource);
+    const transactionMock = mock.method(
+      dataSource,
+      'transaction',
+      async (...args: Parameters<typeof transaction>) => {
+        const result = await transaction(...args);
+        events.push('commit');
+        return result;
+      }
+    );
+    sendNotificationMock.mock.mockImplementation(async () => {
+      events.push('notify');
+    });
+
+    return () => {
+      transactionMock.mock.restore();
+      sendNotificationMock.mock.mockImplementation(async () => undefined);
+    };
+  };
+
+  for (const { name, permissionsExt, type } of [
+    {
+      name: 'a pending request',
+      permissionsExt: PermissionExt.REQUEST_EBOOK,
+      type: Notification.MEDIA_PENDING,
+    },
+    {
+      name: 'an auto-approved request',
+      permissionsExt:
+        PermissionExt.REQUEST_EBOOK | PermissionExt.AUTO_APPROVE_EBOOK,
+      type: Notification.MEDIA_AUTO_APPROVED,
+    },
+  ]) {
+    it(`announces ${name} for a new book once, after the commit`, async () => {
+      addBook(9001);
+      const user = await createUser(permissionsExt);
+      const events: string[] = [];
+      const restore = recordOrder(events);
+
+      try {
+        await requestBook(
+          requestBody(9001, [{ format: 'ebook' }]),
+          user,
+          clientFactory
+        );
+      } finally {
+        restore();
+      }
+
+      assert.deepEqual(events, ['commit', 'notify']);
+      const [request, media, sentType] = sendNotificationMock.mock.calls[0]
+        .arguments as unknown as [MediaRequest, Media, Notification];
+      assert.equal(sentType, type);
+      assert.equal(media.hardcoverId, 9001);
+      assert.equal(request.requestedBy.id, user.id);
+    });
+  }
+
+  it('sends nothing when the request fails', async () => {
+    const user = await createUser();
+
+    await assert.rejects(
+      requestBook(requestBody(9002, [{ format: 'ebook' }]), user, clientFactory)
+    );
+
+    assert.equal(sendNotificationMock.mock.callCount(), 0);
   });
 });
 

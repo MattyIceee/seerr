@@ -262,7 +262,7 @@ export const PermissionEdit = ({
                 permissionExt: PermissionExt.AUTO_APPROVE_AUDIOBOOK,
                 requires: [
                   {
-                    permissions: [Permission.REQUEST],
+                    permissions: [],
                     permissionsExt: [PermissionExt.REQUEST_AUDIOBOOK],
                     type: 'or' as const,
                   },
@@ -280,7 +280,7 @@ export const PermissionEdit = ({
                 permissionExt: PermissionExt.AUTO_APPROVE_EBOOK,
                 requires: [
                   {
-                    permissions: [Permission.REQUEST],
+                    permissions: [],
                     permissionsExt: [PermissionExt.REQUEST_EBOOK],
                     type: 'or' as const,
                   },
