@@ -8011,11 +8011,14 @@ paths:
             example: 1
         - in: query
           name: mediaType
+          description: |
+            Omitted, a session gets every type, and a caller using the API key gets movies and series only, because
+            apps written for upstream Seerr cannot read books. Send `all` or `book` to include books. No `default`
+            here: the validator would fill it in, and the two callers could not be told apart.
           schema:
             type: string
             enum: [movie, tv, book, all]
             nullable: true
-            default: all
       responses:
         '200':
           description: Requests returned
@@ -8098,6 +8101,16 @@ paths:
         Returns the number of requests by status including pending, approved, available, and completed requests.
       tags:
         - request
+      parameters:
+        - in: query
+          name: mediaType
+          description: |
+            Counts one type only. Omitted, a session counts every type, and a caller using the API key counts movies
+            and series only, as `/request` lists them. Send `all` to include books.
+          schema:
+            type: string
+            enum: [movie, tv, book, all]
+            nullable: true
       responses:
         '200':
           description: Request counts returned
@@ -8112,6 +8125,8 @@ paths:
                     type: number
                   tv:
                     type: number
+                  book:
+                    type: number
                   pending:
                     type: number
                   approved:
@@ -8124,6 +8139,102 @@ paths:
                     type: number
                   completed:
                     type: number
+  /widget/requests:
+    get:
+      summary: Get requests for a dashboard widget
+      description: |
+        Returns up to `take` pending requests, then up to `take` others, newest first, each with its title, poster and
+        link. Books are included unless they are disabled. Without the `MANAGE_REQUESTS` or `REQUEST_VIEW` permission,
+        only the user's own requests are returned.
+      tags:
+        - request
+      parameters:
+        - in: query
+          name: take
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - in: query
+          name: mediaType
+          schema:
+            type: string
+            enum: [movie, tv, book, all]
+            default: all
+      responses:
+        '200':
+          description: Requests returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: number
+                        type:
+                          type: string
+                          enum: [movie, tv, book]
+                        status:
+                          type: string
+                          enum: [pending, approved, declined, failed, completed]
+                        availability:
+                          type: string
+                          example: available
+                        downloading:
+                          type: boolean
+                        is4k:
+                          type: boolean
+                        title:
+                          type: string
+                          nullable: true
+                        subtitle:
+                          type: string
+                          nullable: true
+                          description: The authors of a book
+                        year:
+                          type: number
+                          nullable: true
+                        posterUrl:
+                          type: string
+                          nullable: true
+                        backdropUrl:
+                          type: string
+                          nullable: true
+                        url:
+                          type: string
+                        createdAt:
+                          type: string
+                        updatedAt:
+                          type: string
+                        requestedBy:
+                          type: object
+                          nullable: true
+                          properties:
+                            id:
+                              type: number
+                            displayName:
+                              type: string
+                            avatar:
+                              type: string
+                        formats:
+                          type: array
+                          description: The requested editions of a book
+                          items:
+                            type: object
+                            properties:
+                              format:
+                                type: string
+                                enum: [audiobook, ebook]
+                              status:
+                                type: string
+                              availability:
+                                type: string
   /request/{requestId}:
     get:
       summary: Get MediaRequest

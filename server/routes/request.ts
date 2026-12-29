@@ -1,5 +1,6 @@
 import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
+import { hidesBooks, requestCountCondition } from '@server/books/lib/apiCompat';
 import { updateBookRequestStatus } from '@server/books/lib/bookRequest';
 import { attachBookEditionRequests } from '@server/books/lib/requestEditions';
 import { refreshBookStatus } from '@server/books/lib/status';
@@ -192,6 +193,12 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
           break;
       }
 
+      if (hidesBooks(req)) {
+        query = query.andWhere('request.type != :hiddenType', {
+          hiddenType: MediaType.BOOK,
+        });
+      }
+
       const [requests, requestCount] = await query
         .orderBy(sortFilter, sortDirection)
         .addOrderBy('request.id', sortDirection)
@@ -363,13 +370,17 @@ requestRoutes.post<never, MediaRequest, MediaRequestBody>(
   }
 );
 
-requestRoutes.get('/count', async (_req, res, next) => {
+requestRoutes.get('/count', async (req, res, next) => {
   const requestRepository = getRepository(MediaRequest);
 
   try {
     const query = requestRepository
       .createQueryBuilder('request')
-      .innerJoinAndSelect('request.media', 'media');
+      .innerJoinAndSelect(
+        'request.media',
+        'media',
+        ...requestCountCondition(req)
+      );
 
     const totalCount = await query.getCount();
 
@@ -382,6 +393,12 @@ requestRoutes.get('/count', async (_req, res, next) => {
     const tvCount = await query
       .where('request.type = :requestType', {
         requestType: MediaType.TV,
+      })
+      .getCount();
+
+    const bookCount = await query
+      .where('request.type = :requestType', {
+        requestType: MediaType.BOOK,
       })
       .getCount();
 
@@ -437,6 +454,7 @@ requestRoutes.get('/count', async (_req, res, next) => {
       total: totalCount,
       movie: movieCount,
       tv: tvCount,
+      book: bookCount,
       pending: pendingCount,
       approved: approvedCount,
       declined: declinedCount,
