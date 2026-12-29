@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { DiscoverSliderType } from './discover';
+import { defaultSliders, DiscoverSliderType } from './discover';
 
 describe('DiscoverSliderType', () => {
   it('keeps the existing streaming service ids unchanged', () => {
@@ -11,5 +11,15 @@ describe('DiscoverSliderType', () => {
 
   it('appends BOOK_LIST after every upstream slider type', () => {
     assert.equal(DiscoverSliderType.BOOK_LIST, 22);
+    assert.equal(DiscoverSliderType.BOOK_GENRES, 23);
+  });
+
+  it('adds the book genres slider after the upstream built-in sliders', () => {
+    assert.deepEqual(defaultSliders.at(-1), {
+      type: DiscoverSliderType.BOOK_GENRES,
+      enabled: true,
+      isBuiltIn: true,
+      order: 12,
+    });
   });
 });

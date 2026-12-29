@@ -68,7 +68,7 @@ If verification fails, stop Seerr and restore the database backup and original s
 ## What is removed and retained
 
 Removed: book media, editions (including book-level editions with no Hardcover edition id), edition requests, book media requests and their dependents, book watchlist and
-blocklist entries, book issues and comments, the `edition`/`edition_request` tables (and with them the partial unique index and the `asin` column added by later fork migrations), Hardcover columns and
+blocklist entries, book issues and comments, the book list and book genre Discover sliders, the `edition`/`edition_request` tables (and with them the partial unique index and the `asin` column added by later fork migrations), Hardcover columns and
 constraints, book user permission/quota columns, every recorded `Books` fork migration, and the top-level `books`
 settings key.
 

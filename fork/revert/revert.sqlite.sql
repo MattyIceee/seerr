@@ -60,6 +60,9 @@ WHERE "mediaId" IN (SELECT "id" FROM "media" WHERE "mediaType" = 'book');
 
 DELETE FROM "media" WHERE "mediaType" = 'book';
 
+-- Fork Discover sliders: BOOK_LIST (22) and BOOK_GENRES (23).
+DELETE FROM "discover_slider" WHERE "type" IN (22, 23);
+
 -- Dropping these tables also removes everything later fork migrations added to
 -- them (the edition.hardcoverEditionId nullability, the partial unique index
 -- IDX_edition_media_book_level_format and edition_request.asin). Rows with a

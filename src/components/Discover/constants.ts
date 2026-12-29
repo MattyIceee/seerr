@@ -89,6 +89,7 @@ export const sliderTitles = defineMessages('components.Discover', {
   tmdbmoviestreamingservices: 'TMDB Movie Streaming Services',
   tmdbtvstreamingservices: 'TMDB TV Streaming Services',
   booklist: 'Book List',
+  bookgenres: 'Book Genres',
 });
 
 export const QueryFilterOptions = z.object({

@@ -80,7 +80,7 @@ const SidebarLinks: SidebarLinkProps[] = [
     href: '/discover/books',
     messagesKey: 'browsebooks',
     svgIcon: <BookOpenIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/discover\/books$/,
+    activeRegExp: /^\/discover\/books/,
     booksOnly: true,
     dataTestId: 'sidebar-menu-books',
   },

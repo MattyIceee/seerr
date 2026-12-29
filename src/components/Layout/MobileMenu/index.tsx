@@ -104,7 +104,7 @@ const MobileMenu = ({
       content: intl.formatMessage(menuMessages.browsebooks),
       svgIcon: <BookOpenIcon className="h-6 w-6" />,
       svgIconSelected: <FilledBookOpenIcon className="h-6 w-6" />,
-      activeRegExp: /^\/discover\/books$/,
+      activeRegExp: /^\/discover\/books/,
       booksOnly: true,
     },
     {

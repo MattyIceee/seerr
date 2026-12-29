@@ -1,3 +1,4 @@
+import BookGenreSlider from '@app/components/Books/BookGenreSlider';
 import BookListSlider from '@app/components/Books/BookListSlider';
 import Button from '@app/components/Common/Button';
 import ConfirmButton from '@app/components/Common/ConfirmButton';
@@ -219,6 +220,13 @@ const Discover = () => {
           return null;
         }
 
+        if (
+          slider.type === DiscoverSliderType.BOOK_GENRES &&
+          !settings.currentSettings.booksEnabled
+        ) {
+          return null;
+        }
+
         let sliderComponent: React.ReactNode;
 
         switch (slider.type) {
@@ -407,6 +415,9 @@ const Discover = () => {
                 }&watchProviders=${slider.data?.split(',')[1]}`}
               />
             );
+            break;
+          case DiscoverSliderType.BOOK_GENRES:
+            sliderComponent = <BookGenreSlider />;
             break;
           case DiscoverSliderType.BOOK_LIST:
             sliderComponent = (

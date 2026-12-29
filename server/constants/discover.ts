@@ -23,6 +23,7 @@ export enum DiscoverSliderType {
   TMDB_MOVIE_STREAMING_SERVICES,
   TMDB_TV_STREAMING_SERVICES,
   BOOK_LIST,
+  BOOK_GENRES,
 }
 
 export const defaultSliders: Partial<DiscoverSlider>[] = [
@@ -97,5 +98,11 @@ export const defaultSliders: Partial<DiscoverSlider>[] = [
     enabled: true,
     isBuiltIn: true,
     order: 11,
+  },
+  {
+    type: DiscoverSliderType.BOOK_GENRES,
+    enabled: true,
+    isBuiltIn: true,
+    order: 12,
   },
 ];

@@ -171,6 +171,8 @@ const DiscoverSliderEdit = ({
         return intl.formatMessage(sliderTitles.tmdbtvstreamingservices);
       case DiscoverSliderType.BOOK_LIST:
         return slider.title || intl.formatMessage(sliderTitles.booklist);
+      case DiscoverSliderType.BOOK_GENRES:
+        return intl.formatMessage(sliderTitles.bookgenres);
       default:
         return 'Unknown Slider';
     }

@@ -359,6 +359,10 @@ const bookSeed = `
   INSERT INTO "issue_comment" ("id", "message", "userId", "issueId")
   VALUES (1001, 'Example book issue', 2, 1001);
 
+  INSERT INTO "discover_slider" ("type", "order", "isBuiltIn", "enabled", "title", "data")
+  VALUES (22, 12, false, true, 'Example Book List', 'example-list'),
+         (23, 13, true, true, NULL, NULL);
+
   UPDATE "user"
   SET "permissionsExt" = 15, "bookQuotaLimit" = 2, "bookQuotaDays" = 7
   WHERE "id" = 1;
@@ -430,6 +434,10 @@ const assertNoBookRows = async (database, databaseFile) => {
       `SELECT COUNT(*) AS "count" FROM "issue"
        INNER JOIN "media" ON "media"."id" = "issue"."mediaId"
        WHERE "media"."mediaType" = 'book'`,
+    ],
+    [
+      'discover_slider',
+      `SELECT COUNT(*) AS "count" FROM "discover_slider" WHERE "type" IN (22, 23)`,
     ],
   ];
   for (const [table, sql] of checks) {
