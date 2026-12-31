@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - books
+      - comics
     tags:
       - 'v*-books.*'
   pull_request:
@@ -217,7 +218,8 @@ jobs:
           images: ghcr.io/${{ steps.repository.outputs.owner }}/seerr
           tags: |
             type=raw,value=books,enable=${{ github.ref == 'refs/heads/books' }}
-            type=sha,prefix=books-
+            type=sha,prefix=books-,enable=${{ github.ref != 'refs/heads/comics' }}
+            type=sha,prefix=comics-,enable=${{ github.ref == 'refs/heads/comics' }}
             type=ref,event=tag
 
       - name: Build and push image
