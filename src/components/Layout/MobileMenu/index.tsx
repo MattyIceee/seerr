@@ -13,6 +13,8 @@ import {
   ExclamationTriangleIcon,
   EyeSlashIcon,
   FilmIcon,
+  NewspaperIcon,
+  RectangleStackIcon,
   SparklesIcon,
   TvIcon,
   UsersIcon,
@@ -24,6 +26,8 @@ import {
   ExclamationTriangleIcon as FilledExclamationTriangleIcon,
   EyeSlashIcon as FilledEyeSlashIcon,
   FilmIcon as FilledFilmIcon,
+  NewspaperIcon as FilledNewspaperIcon,
+  RectangleStackIcon as FilledRectangleStackIcon,
   SparklesIcon as FilledSparklesIcon,
   TvIcon as FilledTvIcon,
   UsersIcon as FilledUsersIcon,
@@ -52,6 +56,7 @@ interface MenuLink {
   permissionType?: 'and' | 'or';
   dataTestId?: string;
   booksOnly?: boolean;
+  serials?: 'manga' | 'comics';
 }
 
 const MobileMenu = ({
@@ -108,6 +113,22 @@ const MobileMenu = ({
       booksOnly: true,
     },
     {
+      href: '/discover/manga',
+      content: intl.formatMessage(menuMessages.browsemanga),
+      svgIcon: <RectangleStackIcon className="h-6 w-6" />,
+      svgIconSelected: <FilledRectangleStackIcon className="h-6 w-6" />,
+      activeRegExp: /^\/(discover\/)?manga/,
+      serials: 'manga',
+    },
+    {
+      href: '/discover/comics',
+      content: intl.formatMessage(menuMessages.browsecomics),
+      svgIcon: <NewspaperIcon className="h-6 w-6" />,
+      svgIconSelected: <FilledNewspaperIcon className="h-6 w-6" />,
+      activeRegExp: /^\/(discover\/)?comics/,
+      serials: 'comics',
+    },
+    {
       href: '/requests',
       content: intl.formatMessage(menuMessages.requests),
       svgIcon: <ClockIcon className="h-6 w-6" />,
@@ -162,6 +183,8 @@ const MobileMenu = ({
   const filteredLinks = menuLinks.filter(
     (link) =>
       (!link.booksOnly || showBooks) &&
+      (link.serials !== 'manga' || settings.currentSettings.mangaEnabled) &&
+      (link.serials !== 'comics' || settings.currentSettings.comicsEnabled) &&
       (!link.requiredPermission ||
         hasPermission(link.requiredPermission, {
           type: link.permissionType ?? 'and',

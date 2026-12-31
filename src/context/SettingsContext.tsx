@@ -25,6 +25,8 @@ const defaultSettings = {
   mediaServerType: MediaServerType.NOT_CONFIGURED,
   partialRequestsEnabled: true,
   booksEnabled: false,
+  mangaEnabled: false,
+  comicsEnabled: false,
   enableSpecialEpisodes: false,
   cacheImages: false,
   vapidPublic: '',

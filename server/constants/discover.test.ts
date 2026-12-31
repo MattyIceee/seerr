@@ -15,11 +15,40 @@ describe('DiscoverSliderType', () => {
   });
 
   it('adds the book genres slider after the upstream built-in sliders', () => {
-    assert.deepEqual(defaultSliders.at(-1), {
-      type: DiscoverSliderType.BOOK_GENRES,
-      enabled: true,
-      isBuiltIn: true,
-      order: 12,
-    });
+    assert.deepEqual(
+      defaultSliders.find(
+        (slider) => slider.type === DiscoverSliderType.BOOK_GENRES
+      ),
+      {
+        type: DiscoverSliderType.BOOK_GENRES,
+        enabled: true,
+        isBuiltIn: true,
+        order: 12,
+      }
+    );
+  });
+
+  it('appends the manga and comic list sliders after the book ones', () => {
+    assert.equal(DiscoverSliderType.MANGA_LIST, 24);
+    assert.equal(DiscoverSliderType.COMIC_LIST, 25);
+    assert.deepEqual(
+      defaultSliders.slice(-2).map(({ type, order, data }) => ({
+        type,
+        order,
+        data,
+      })),
+      [
+        {
+          type: DiscoverSliderType.MANGA_LIST,
+          order: 13,
+          data: 'anilist-trending-manga',
+        },
+        {
+          type: DiscoverSliderType.COMIC_LIST,
+          order: 14,
+          data: 'metron-new-this-week',
+        },
+      ]
+    );
   });
 });

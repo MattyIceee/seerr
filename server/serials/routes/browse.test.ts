@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+
+import { ScriptoriumError } from '@server/books/api/scriptorium';
+import { getSettings } from '@server/lib/settings';
+import type {
+  ComicListEntry,
+  MangaSummary,
+  SerialsClient,
+} from '@server/serials/api/scriptorium';
+import express from 'express';
+import request from 'supertest';
+import { createComicRoutes, createMangaRoutes } from './browse';
+
+const ONE_PIECE: MangaSummary = {
+  id: 377,
+  title: 'One Piece',
+  nativeTitle: 'ワンピース',
+  format: 'manga',
+  status: 'releasing',
+  year: 1997,
+  authors: ['Oda Eiichiro'],
+  cover: null,
+  licensedEn: true,
+};
+
+const ABSOLUTE_BATMAN: ComicListEntry = {
+  series: {
+    cvId: 160294,
+    metronId: 8477,
+    name: 'Absolute Batman',
+    displayName: 'Absolute Batman (2024)',
+    yearBegan: 2024,
+    seriesType: 'single_issue',
+    publisher: 'DC Comics',
+    image: null,
+  },
+  issues: [{ metronIssueId: 1, number: '14', storeDate: '2026-12-30' }],
+};
+
+const settings = getSettings();
+const original = {
+  serials: structuredClone(settings.serials),
+  books: structuredClone(settings.books),
+};
+let calls: { method: string; args: unknown[] }[];
+let failure: Error | undefined;
+
+const page = <T>(results: T[]) => ({
+  page: 1,
+  totalPages: 1,
+  totalResults: results.length,
+  results,
+});
+
+const record =
+  <T>(method: string, value: T) =>
+  async (...args: unknown[]): Promise<T> => {
+    calls.push({ method, args });
+    if (failure) {
+      throw failure;
+    }
+    return structuredClone(value);
+  };
+
+const client: SerialsClient = {
+  getMangaLists: record('getMangaLists', []),
+  getMangaList: record('getMangaList', {
+    ...page([ONE_PIECE]),
+    list: {
+      slug: 'anilist-trending-manga',
+      name: 'Trending Manga',
+      media: 'manga' as const,
+      kind: 'trending',
+      source: 'anilist',
+    },
+  }),
+  discoverManga: record('discoverManga', page([ONE_PIECE])),
+  searchManga: record('searchManga', page([ONE_PIECE])),
+  getMangaGenres: record('getMangaGenres', [{ id: 39, name: 'Action' }]),
+  getMangaSeries: record('getMangaSeries', null),
+  getMangaVolumes: record('getMangaVolumes', {
+    mode: 'volumes' as const,
+    volumes: [{ volume: 1, chapters: [1, 8] as [number, number] }],
+    loose: { from: 1191, to: 1202 },
+  }),
+  getComicLists: record('getComicLists', []),
+  getComicList: record('getComicList', {
+    ...page([ABSOLUTE_BATMAN]),
+    list: {
+      slug: 'metron-new-this-week',
+      name: 'New This Week',
+      media: 'comic' as const,
+      kind: 'new',
+      source: 'metron',
+    },
+  }),
+  discoverComics: record('discoverComics', page([ABSOLUTE_BATMAN.series])),
+  searchComics: record('searchComics', page([ABSOLUTE_BATMAN.series])),
+  getComicSeries: record('getComicSeries', {
+    ...ABSOLUTE_BATMAN.series,
+    status: 'ongoing',
+  }),
+  getComicIssues: record('getComicIssues', { issues: [] }),
+};
+
+const app = express();
+app.use(
+  '/api/v1/manga',
+  createMangaRoutes(() => client)
+);
+app.use(
+  '/api/v1/comics',
+  createComicRoutes(() => client)
+);
+app.use(
+  (
+    err: { status?: number; message?: string },
+    _req: express.Request,
+    res: express.Response,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    _next: express.NextFunction
+  ) => {
+    res.status(err.status ?? 500).json({ message: err.message });
+  }
+);
+
+beforeEach(() => {
+  settings.serials = { mangaEnabled: true, comicsEnabled: true };
+  settings.books = {
+    ...structuredClone(original.books),
+    scriptorium: { url: 'http://scriptorium.test', apiKey: 'test-key' },
+  };
+  delete process.env.MANGA_FORCE_DISABLED;
+  calls = [];
+  failure = undefined;
+});
+
+afterEach(() => {
+  settings.serials = structuredClone(original.serials);
+  settings.books = structuredClone(original.books);
+  delete process.env.MANGA_FORCE_DISABLED;
+});
+
+describe('manga and comics browse routes', () => {
+  it('labels list, discover and search cards with their media type', async () => {
+    const list = await request(app).get(
+      '/api/v1/manga/lists/anilist-trending-manga?page=2'
+    );
+    assert.equal(list.status, 200);
+    assert.equal(list.body.results[0].mediaType, 'manga');
+    assert.deepEqual(calls[0], {
+      method: 'getMangaList',
+      args: ['anilist-trending-manga', 2],
+    });
+
+    const search = await request(app).get('/api/v1/comics/search?query=batman');
+    assert.equal(search.status, 200);
+    assert.equal(search.body.results[0].mediaType, 'comic');
+    assert.equal(search.body.results[0].cvId, 160294);
+  });
+
+  it('flattens comic list entries into series cards with their new issues', async () => {
+    const response = await request(app).get(
+      '/api/v1/comics/lists/metron-new-this-week'
+    );
+    assert.equal(response.status, 200);
+    const [card] = response.body.results;
+    assert.equal(card.displayName, 'Absolute Batman (2024)');
+    assert.equal(card.mediaType, 'comic');
+    assert.equal(card.newIssues[0].number, '14');
+  });
+
+  it('passes discover filters through and rejects invalid ones', async () => {
+    const ok = await request(app).get(
+      '/api/v1/manga/discover?genre=39&status=releasing&sort=rating&page=3'
+    );
+    assert.equal(ok.status, 200);
+    assert.deepEqual(calls[0].args[0], {
+      page: 3,
+      genre: '39',
+      status: 'releasing',
+      sort: 'rating',
+    });
+    const bad = await request(app).get('/api/v1/manga/discover?sort=random');
+    assert.equal(bad.status, 400);
+    const badSearch = await request(app).get('/api/v1/manga/search?query=%20');
+    assert.equal(badSearch.status, 400);
+  });
+
+  it('maps missing series to 404, scriptorium 400s to 400 and failures to 500', async () => {
+    assert.equal(
+      (await request(app).get('/api/v1/manga/series/1')).status,
+      404
+    );
+    assert.equal(
+      (await request(app).get('/api/v1/manga/series/x')).status,
+      400
+    );
+    failure = new ScriptoriumError(400, 'invalid genre');
+    assert.equal(
+      (await request(app).get('/api/v1/manga/discover')).status,
+      400
+    );
+    failure = new ScriptoriumError(503, 'upstream down');
+    assert.equal((await request(app).get('/api/v1/comics/lists')).status, 500);
+  });
+
+  it('answers 404 while a section is off, forced off or without scriptorium', async () => {
+    settings.serials = { mangaEnabled: false, comicsEnabled: true };
+    assert.equal((await request(app).get('/api/v1/manga/lists')).status, 404);
+    assert.equal((await request(app).get('/api/v1/comics/lists')).status, 200);
+    settings.serials = { mangaEnabled: true, comicsEnabled: true };
+    process.env.MANGA_FORCE_DISABLED = 'true';
+    assert.equal((await request(app).get('/api/v1/manga/lists')).status, 404);
+    delete process.env.MANGA_FORCE_DISABLED;
+    settings.books = {
+      ...settings.books,
+      scriptorium: { url: '', apiKey: '' },
+    };
+    assert.equal((await request(app).get('/api/v1/comics/lists')).status, 404);
+    assert.equal(calls.length, 1);
+  });
+});

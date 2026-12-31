@@ -6,7 +6,7 @@ const imageLoader: ImageLoader = ({ src }) => src;
 
 export type CachedImageProps = ImageProps & {
   src: string;
-  type: 'tmdb' | 'avatar' | 'tvdb' | 'hardcover';
+  type: 'tmdb' | 'avatar' | 'tvdb' | 'hardcover' | 'serial';
 };
 
 /**
@@ -40,6 +40,9 @@ const CachedImage = ({ src, type, ...props }: CachedImageProps) => {
             '/imageproxy/hardcover/'
           )
         : src;
+  } else if (type === 'serial') {
+    // Manga and comic covers (fork) are not proxied.
+    imageUrl = src;
   } else if (type === 'avatar') {
     // jellyfin avatar (if any)
     imageUrl = src;

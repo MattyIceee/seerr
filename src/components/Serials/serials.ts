@@ -1,0 +1,59 @@
+import type {
+  ComicSummary,
+  MangaCover,
+  MangaSummary,
+} from '@server/serials/api/scriptorium';
+
+/** Manga and comic cards (fork) as Seerr's manga/comics routes return them. */
+export type MangaCardItem = MangaSummary & { mediaType: 'manga' };
+export type ComicCardItem = ComicSummary & {
+  id: number;
+  mediaType: 'comic';
+  newIssues?: { number: string; storeDate?: string | null }[];
+};
+export type SerialCardItem = MangaCardItem | ComicCardItem;
+
+export type SerialMedia = 'manga' | 'comics';
+
+export const serialBase = (media: SerialMedia) => `/api/v1/${media}`;
+
+export const mangaCoverUrl = (cover?: MangaCover | null): string | null =>
+  cover?.large ?? cover?.medium ?? cover?.original ?? cover?.small ?? null;
+
+/** Filters each section reads from the query string. Any of them switches from the list to discover. */
+export const SERIAL_FILTER_KEYS: Record<SerialMedia, string[]> = {
+  manga: ['format', 'genre', 'status', 'yearFrom', 'yearTo', 'ratingMin'],
+  comics: ['publisher', 'year'],
+};
+
+export const MANGA_SORTS = ['popular', 'rating', 'newest', 'updated'] as const;
+
+const first = (value: string | string[] | undefined) =>
+  Array.isArray(value) ? value[0] : value;
+
+export const readSerialFilters = (
+  media: SerialMedia,
+  query: Record<string, string | string[] | undefined>
+): Record<string, string> =>
+  Object.fromEntries(
+    [...SERIAL_FILTER_KEYS[media], ...(media === 'manga' ? ['sort'] : [])]
+      .map((key) => [key, first(query[key])?.trim()])
+      .filter((entry): entry is [string, string] => !!entry[1])
+  );
+
+export const countSerialFilters = (
+  media: SerialMedia,
+  filters: Record<string, string>
+): number => SERIAL_FILTER_KEYS[media].filter((key) => filters[key]).length;
+
+export const cardSubtitle = (item: SerialCardItem): string =>
+  item.mediaType === 'manga' ? item.authors.join(', ') : (item.publisher ?? '');
+
+export const cardYear = (item: SerialCardItem): number | null | undefined =>
+  item.mediaType === 'manga' ? item.year : item.yearBegan;
+
+export const cardHref = (item: SerialCardItem): string =>
+  item.mediaType === 'manga' ? `/manga/${item.id}` : `/comics/${item.cvId}`;
+
+export const cardImage = (item: SerialCardItem): string | null =>
+  item.mediaType === 'manga' ? mangaCoverUrl(item.cover) : (item.image ?? null);

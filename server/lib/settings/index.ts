@@ -2,6 +2,7 @@ import { booksEnabled } from '@server/books/lib/switch';
 import { MediaServerType } from '@server/constants/server';
 import { Permission } from '@server/lib/permissions';
 import { runMigrations } from '@server/lib/settings/migrator';
+import { comicsEnabled, mangaEnabled } from '@server/serials/lib/switch';
 import type { AvailableLocale } from '@server/types/languages';
 import { randomBytes, randomUUID } from 'crypto';
 import fs from 'fs/promises';
@@ -118,6 +119,12 @@ export interface NabusSettings {
   audiobookRootFolder: string;
   ebookProfileId: number;
   ebookRootFolder: string;
+}
+
+/** Manga and comics sections (fork); they reuse the books scriptorium connection. */
+export interface SerialsSettings {
+  mangaEnabled: boolean;
+  comicsEnabled: boolean;
 }
 
 export interface BooksSettings {
@@ -239,6 +246,8 @@ interface FullPublicSettings extends PublicSettings {
   partialRequestsEnabled: boolean;
   enableSpecialEpisodes: boolean;
   booksEnabled: boolean;
+  mangaEnabled: boolean;
+  comicsEnabled: boolean;
   cacheImages: boolean;
   vapidPublic: string;
   enablePushRegistration: boolean;
@@ -422,6 +431,7 @@ export interface AllSettings {
   radarr: RadarrSettings[];
   sonarr: SonarrSettings[];
   books: BooksSettings;
+  serials: SerialsSettings;
   public: PublicSettings;
   notifications: NotificationSettings;
   jobs: Record<JobId, JobSettings>;
@@ -510,6 +520,10 @@ class Settings {
         defaultQuota: {},
         defaultPermissionsExt: 0,
         bulkGrantDone: false,
+      },
+      serials: {
+        mangaEnabled: false,
+        comicsEnabled: false,
       },
       public: {
         initialized: false,
@@ -768,6 +782,14 @@ class Settings {
     this.data.sonarr = data;
   }
 
+  get serials(): SerialsSettings {
+    return this.data.serials;
+  }
+
+  set serials(data: SerialsSettings) {
+    this.data.serials = mergeSettings(this.data.serials, data);
+  }
+
   get books(): BooksSettings {
     return this.data.books;
   }
@@ -809,6 +831,8 @@ class Settings {
       partialRequestsEnabled: this.data.main.partialRequestsEnabled,
       enableSpecialEpisodes: this.data.main.enableSpecialEpisodes,
       booksEnabled: booksEnabled(),
+      mangaEnabled: mangaEnabled(),
+      comicsEnabled: comicsEnabled(),
       cacheImages: this.data.main.cacheImages,
       vapidPublic: this.vapidPublic,
       enablePushRegistration: this.data.notifications.agents.webpush.enabled,

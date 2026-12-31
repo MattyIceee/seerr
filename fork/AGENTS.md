@@ -10,7 +10,8 @@ This is a downstream fork of seerr-team/seerr that adds books (audiobooks and eb
 - Additive changes only. Add files, columns, enum members, settings keys, routes. Never rename, retype, or
   remove anything upstream owns. The single exception is making `tmdbId` nullable.
 - Put fork code in fork locations: `server/books/`, `server/entity/books/`, `src/components/Books/`,
-  `src/pages/book/`, `fork/`. Edits to upstream files must be the smallest possible hook into fork code.
+  `src/pages/book/`, `server/serials/` and `src/components/Serials/` (manga and comics),
+  `src/pages/manga/`, `src/pages/comics/`, `fork/`. Edits to upstream files must be the smallest possible hook into fork code.
 - Every new database migration ships for BOTH Postgres and SQLite, with timestamps of 1900000000000 or
   later, named `<timestamp>-Books<Description>.ts`.
 - All book behavior sits behind the books switch (`booksEnabled()`). With books off, behavior must be

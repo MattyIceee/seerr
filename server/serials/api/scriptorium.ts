@@ -1,0 +1,216 @@
+import ScriptoriumAPI from '@server/books/api/scriptorium';
+import { getSettings } from '@server/lib/settings';
+
+/** scriptorium's manga and comic shapes (its `openapi.json`), only the fields Seerr reads. */
+export interface MangaCover {
+  small?: string | null;
+  medium?: string | null;
+  large?: string | null;
+  original?: string | null;
+}
+
+export interface MangaSummary {
+  id: number;
+  title: string;
+  nativeTitle?: string | null;
+  format: string;
+  status: string;
+  contentRating?: string | null;
+  year?: number | null;
+  authors: string[];
+  cover?: MangaCover | null;
+  rating?: number | null;
+  finalVolume?: number | null;
+  totalChapters?: number | null;
+  licensedEn: boolean;
+}
+
+export interface MangaSeries extends MangaSummary {
+  alternativeTitles?: string[];
+  description?: string | null;
+  artists?: string[];
+  genres?: string[];
+  tags?: { id: number; name: string }[];
+  publishers?: {
+    name: string;
+    language?: string | null;
+    note?: string | null;
+  }[];
+  links?: { url: string; name?: string | null; type?: string | null }[];
+  credits?: { name: string; url: string; license?: string | null }[];
+}
+
+export interface ChapterRange {
+  from: number;
+  to: number;
+}
+
+export interface MangaVolume {
+  volume: number;
+  chapters?: [number, number] | null;
+  jpDate?: string | null;
+  enDate?: string | null;
+}
+
+export interface MangaVolumeMap {
+  mode: 'volumes' | 'chapters';
+  volumes: MangaVolume[];
+  loose?: ChapterRange | null;
+}
+
+export interface MangaTag {
+  id: number;
+  name: string;
+}
+
+export interface SerialPage<T> {
+  page: number;
+  totalPages: number;
+  totalResults: number;
+  results: T[];
+}
+
+export interface SerialListSummary {
+  slug: string;
+  name: string;
+  media: 'manga' | 'comic';
+  kind: string;
+  source: string;
+  refreshedAt?: string | null;
+}
+
+export interface SerialListPage<T> extends SerialPage<T> {
+  list: SerialListSummary;
+}
+
+export interface ComicSummary {
+  cvId: number;
+  metronId?: number | null;
+  name: string;
+  displayName: string;
+  yearBegan?: number | null;
+  yearEnd?: number | null;
+  seriesType?: string | null;
+  publisher?: string | null;
+  issueCount?: number | null;
+  image?: string | null;
+}
+
+export interface ComicSeries extends ComicSummary {
+  status: string;
+  imprint?: string | null;
+  description?: string | null;
+  genres?: string[];
+  links?: { site: string; url: string }[];
+  credits?: { name: string; url?: string | null }[];
+}
+
+export interface ComicIssue {
+  cvIssueId?: number | null;
+  metronIssueId?: number | null;
+  number: string;
+  title?: string | null;
+  coverDate?: string | null;
+  storeDate?: string | null;
+  image?: string | null;
+}
+
+export interface ComicIssueList {
+  issues: ComicIssue[];
+}
+
+export interface ComicListEntry {
+  series: ComicSummary;
+  issues: {
+    metronIssueId: number;
+    number: string;
+    storeDate?: string | null;
+    image?: string | null;
+  }[];
+}
+
+type Params = Record<string, string | number | undefined>;
+
+const clean = (params: Params) =>
+  Object.fromEntries(
+    Object.entries(params).filter(
+      ([, value]) => value !== undefined && value !== ''
+    )
+  );
+
+/** `/v1/manga/*` and `/v1/comics/*` on the books scriptorium connection. `null` = scriptorium's 404. */
+class SerialsAPI extends ScriptoriumAPI {
+  public getMangaLists = () =>
+    this.request<SerialListSummary[]>('/v1/manga/lists');
+
+  public getMangaList = (slug: string, page: number) =>
+    this.getResource<SerialListPage<MangaSummary>>(
+      `/v1/manga/lists/${encodeURIComponent(slug)}`,
+      { params: { page } }
+    );
+
+  public discoverManga = (params: Params) =>
+    this.request<SerialPage<MangaSummary>>('/v1/manga/discover', {
+      params: clean(params),
+    });
+
+  public searchManga = (q: string, page: number) =>
+    this.request<SerialPage<MangaSummary>>('/v1/manga/search', {
+      params: { q, page },
+    });
+
+  public getMangaGenres = () => this.request<MangaTag[]>('/v1/manga/genres');
+
+  public getMangaSeries = (id: number) =>
+    this.getResource<MangaSeries>(`/v1/manga/series/${id}`);
+
+  public getMangaVolumes = (id: number) =>
+    this.getResource<MangaVolumeMap>(`/v1/manga/series/${id}/volumes`);
+
+  public getComicLists = () =>
+    this.request<SerialListSummary[]>('/v1/comics/lists');
+
+  public getComicList = (slug: string, page: number) =>
+    this.getResource<SerialListPage<ComicListEntry>>(
+      `/v1/comics/lists/${encodeURIComponent(slug)}`,
+      { params: { page } }
+    );
+
+  public discoverComics = (params: Params) =>
+    this.request<SerialPage<ComicSummary>>('/v1/comics/discover', {
+      params: clean(params),
+    });
+
+  public searchComics = (q: string, page: number) =>
+    this.request<SerialPage<ComicSummary>>('/v1/comics/search', {
+      params: { q, page },
+    });
+
+  public getComicSeries = (cvId: number) =>
+    this.getResource<ComicSeries>(`/v1/comics/series/${cvId}`);
+
+  public getComicIssues = (cvId: number) =>
+    this.getResource<ComicIssueList>(`/v1/comics/series/${cvId}/issues`);
+}
+
+export const createSerialsClient = (): SerialsAPI =>
+  new SerialsAPI(getSettings().books.scriptorium);
+
+export type SerialsClient = Pick<
+  SerialsAPI,
+  | 'getMangaLists'
+  | 'getMangaList'
+  | 'discoverManga'
+  | 'searchManga'
+  | 'getMangaGenres'
+  | 'getMangaSeries'
+  | 'getMangaVolumes'
+  | 'getComicLists'
+  | 'getComicList'
+  | 'discoverComics'
+  | 'searchComics'
+  | 'getComicSeries'
+  | 'getComicIssues'
+>;
+
+export default SerialsAPI;

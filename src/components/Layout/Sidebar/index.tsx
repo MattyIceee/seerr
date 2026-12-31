@@ -13,6 +13,8 @@ import {
   ExclamationTriangleIcon,
   EyeSlashIcon,
   FilmIcon,
+  NewspaperIcon,
+  RectangleStackIcon,
   SparklesIcon,
   TvIcon,
   UsersIcon,
@@ -29,6 +31,8 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   browsemovies: 'Movies',
   browsetv: 'Series',
   browsebooks: 'Books',
+  browsemanga: 'Manga',
+  browsecomics: 'Comics',
   requests: 'Requests',
   blocklist: 'Blocklist',
   issues: 'Issues',
@@ -55,6 +59,7 @@ interface SidebarLinkProps {
   permissionType?: 'and' | 'or';
   dataTestId?: string;
   booksOnly?: boolean;
+  serials?: 'manga' | 'comics';
 }
 
 const SidebarLinks: SidebarLinkProps[] = [
@@ -83,6 +88,22 @@ const SidebarLinks: SidebarLinkProps[] = [
     activeRegExp: /^\/discover\/books/,
     booksOnly: true,
     dataTestId: 'sidebar-menu-books',
+  },
+  {
+    href: '/discover/manga',
+    messagesKey: 'browsemanga',
+    svgIcon: <RectangleStackIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/(discover\/)?manga/,
+    serials: 'manga',
+    dataTestId: 'sidebar-menu-manga',
+  },
+  {
+    href: '/discover/comics',
+    messagesKey: 'browsecomics',
+    svgIcon: <NewspaperIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/(discover\/)?comics/,
+    serials: 'comics',
+    dataTestId: 'sidebar-menu-comics',
   },
   {
     href: '/requests',
@@ -147,6 +168,8 @@ const Sidebar = ({
   const showBooks = canBrowseBooks(settings.currentSettings.booksEnabled, user);
   const isVisible = (link: SidebarLinkProps) =>
     (!link.booksOnly || showBooks) &&
+    (link.serials !== 'manga' || settings.currentSettings.mangaEnabled) &&
+    (link.serials !== 'comics' || settings.currentSettings.comicsEnabled) &&
     (link.requiredPermission
       ? hasPermission(link.requiredPermission, {
           type: link.permissionType ?? 'and',

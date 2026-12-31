@@ -3,6 +3,7 @@ import { interleave } from '@app/components/Books/interleave';
 import Header from '@app/components/Common/Header';
 import ListView from '@app/components/Common/ListView';
 import PageTitle from '@app/components/Common/PageTitle';
+import type { SerialCardItem } from '@app/components/Serials/serials';
 import useDiscover from '@app/hooks/useDiscover';
 import useSettings from '@app/hooks/useSettings';
 import ErrorPage from '@app/pages/_error';
@@ -35,6 +36,19 @@ const Search = () => {
   // A failed request simply leaves the media results as they are.
   const books = useSWR<BookSearchResponse>(booksKey('book'), swrOptions);
   const related = useSWR<BookSearchResponse>(booksKey('related'), swrOptions);
+  // Fork: the first page of manga and comic matches, loaded the same way.
+  const serialKey = (media: 'manga' | 'comics', enabled: boolean) =>
+    enabled && rawQuery
+      ? `/api/v1/${media}/search?query=${encodeURIComponent(rawQuery)}`
+      : null;
+  const manga = useSWR<{ results: SerialCardItem[] }>(
+    serialKey('manga', settings.currentSettings.mangaEnabled),
+    swrOptions
+  );
+  const comics = useSWR<{ results: SerialCardItem[] }>(
+    serialKey('comics', settings.currentSettings.comicsEnabled),
+    swrOptions
+  );
 
   const {
     isLoadingInitialData,
@@ -60,9 +74,13 @@ const Search = () => {
     ...(books.data?.results ?? []),
     ...(related.data?.results ?? []),
   ];
+  const serialItems = [
+    ...(manga.data?.results ?? []),
+    ...(comics.data?.results ?? []),
+  ];
   const items = interleave<
-    BookSearchResponse['results'][number] | BookCardItem
-  >(titles ?? [], bookItems);
+    BookSearchResponse['results'][number] | BookCardItem | SerialCardItem
+  >(titles ?? [], [...bookItems, ...serialItems]);
 
   return (
     <>
@@ -75,8 +93,11 @@ const Search = () => {
         isEmpty={
           isEmpty &&
           bookItems.length === 0 &&
+          serialItems.length === 0 &&
           !books.isLoading &&
-          !related.isLoading
+          !related.isLoading &&
+          !manga.isLoading &&
+          !comics.isLoading
         }
         isLoading={
           isLoadingInitialData || (isLoadingMore && (titles?.length ?? 0) > 0)

@@ -42,6 +42,8 @@ export interface PublicSettingsResponse {
   mediaServerType: number;
   partialRequestsEnabled: boolean;
   booksEnabled: boolean;
+  mangaEnabled: boolean;
+  comicsEnabled: boolean;
   enableSpecialEpisodes: boolean;
   cacheImages: boolean;
   vapidPublic: string;
