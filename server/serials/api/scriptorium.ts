@@ -55,17 +55,26 @@ export interface ChapterRange {
   to: number;
 }
 
+export interface MangaChapterTitle {
+  chapter: number;
+  title: string;
+}
+
 export interface MangaVolume {
   volume: number;
   chapters?: [number, number] | null;
+  extraChapters?: number[];
   jpDate?: string | null;
   enDate?: string | null;
+  /** From Wikipedia's chapter list (scriptorium 0.1.20). */
+  chapterTitles?: MangaChapterTitle[];
 }
 
 export interface MangaVolumeMap {
   mode: 'volumes' | 'chapters';
   volumes: MangaVolume[];
   loose?: ChapterRange | null;
+  looseChapterTitles?: MangaChapterTitle[];
 }
 
 export interface MangaTag {

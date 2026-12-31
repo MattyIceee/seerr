@@ -7,18 +7,23 @@ import Tag from '@app/components/Common/Tag';
 import SerialRequestModal from '@app/components/Serials/SerialRequestModal';
 import SourceRatings from '@app/components/Serials/SourceRatings';
 import { takenUnits } from '@app/components/Serials/requestUnits';
-import { mangaCoverUrl } from '@app/components/Serials/serials';
+import { chapterRows, mangaCoverUrl } from '@app/components/Serials/serials';
 import useSettings from '@app/hooks/useSettings';
 import { useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
-import { ArrowDownTrayIcon, BookOpenIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowDownTrayIcon,
+  BookOpenIcon,
+  ChevronDownIcon,
+} from '@heroicons/react/24/outline';
 import { canRequestSerial } from '@server/books/lib/permissionsExt';
 import { MediaStatus } from '@server/constants/media';
 import type {
   ComicIssueList,
   ComicSeries,
+  MangaChapterTitle,
   MangaSeries,
   MangaVolumeMap,
 } from '@server/serials/api/scriptorium';
@@ -49,6 +54,8 @@ const messages = defineMessages('components.Serials.SerialDetails', {
   chapterRange: 'Chapters {from}–{to}',
   tbdVolume: 'TBD volume',
   tbd: 'TBD',
+  chapterNumber: 'Chapter {number}',
+  showChapters: 'Show chapters',
   chaptersOnly: 'This series is tracked by chapter: it has no volumes.',
   volumesUnavailable: 'The volume list is not available right now.',
   issuesUnavailable: 'The issue list is not available right now.',
@@ -280,38 +287,79 @@ const useSeriesId = () => {
 const VolumeTile = ({
   title,
   chapters,
+  titles,
+  extras,
   date,
   muted,
 }: {
   title: string;
   chapters?: [number, number] | null;
+  titles?: MangaChapterTitle[];
+  extras?: number[];
   date?: string;
   muted?: boolean;
 }) => {
   const intl = useIntl();
+  const [open, setOpen] = useState(false);
   return (
     <li
-      className={`flex items-center space-x-3 rounded-lg px-3 py-3 text-sm ${
+      className={`rounded-lg text-sm ${open ? 'col-span-full' : ''} ${
         muted
           ? 'border border-dashed border-gray-600 bg-gray-800/50'
           : 'bg-gray-800 ring-1 ring-gray-700'
       }`}
     >
-      <BookOpenIcon className="h-8 w-8 flex-shrink-0 text-gray-500" />
-      <div className="min-w-0">
-        <div className="truncate font-semibold text-white">{title}</div>
+      <button
+        type="button"
+        className="flex w-full items-center space-x-3 px-3 py-3 text-left disabled:cursor-default"
+        aria-expanded={open}
+        aria-label={`${title}: ${intl.formatMessage(messages.showChapters)}`}
+        disabled={!chapters}
+        onClick={() => setOpen(!open)}
+      >
+        <BookOpenIcon className="h-8 w-8 flex-shrink-0 text-gray-500" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-semibold text-white">{title}</div>
+          {chapters && (
+            <div className="text-gray-300">
+              {intl.formatMessage(messages.chapterCount, {
+                count: chapters[1] - chapters[0] + 1,
+              })}{' '}
+              <span className="text-gray-400">
+                ({chapters[0]}–{chapters[1]})
+              </span>
+            </div>
+          )}
+          {date && <div className="text-xs text-gray-400">{date}</div>}
+        </div>
         {chapters && (
-          <div className="text-gray-300">
-            {intl.formatMessage(messages.chapterCount, {
-              count: chapters[1] - chapters[0] + 1,
-            })}{' '}
-            <span className="text-gray-400">
-              ({chapters[0]}–{chapters[1]})
-            </span>
-          </div>
+          <ChevronDownIcon
+            className={`h-5 w-5 flex-shrink-0 text-gray-400 transition-transform ${
+              open ? 'rotate-180' : ''
+            }`}
+          />
         )}
-        {date && <div className="text-xs text-gray-400">{date}</div>}
-      </div>
+      </button>
+      {open && chapters && (
+        <ol
+          className="divide-y divide-gray-700 border-t border-gray-700"
+          data-testid="volume-chapters"
+        >
+          {chapterRows(chapters, titles, extras).map((row) => (
+            <li key={row.chapter} className="flex px-3 py-2">
+              <span className="w-12 flex-shrink-0 text-gray-400">
+                {row.chapter}
+              </span>
+              <span className={row.title ? 'text-gray-200' : 'text-gray-500'}>
+                {row.title ??
+                  intl.formatMessage(messages.chapterNumber, {
+                    number: row.chapter,
+                  })}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
     </li>
   );
 };
@@ -445,6 +493,8 @@ export const MangaDetails = () => {
                   volume: volume.volume,
                 })}
                 chapters={volume.chapters}
+                titles={volume.chapterTitles}
+                extras={volume.extraChapters}
                 date={
                   volume.enDate
                     ? intl.formatMessage(messages.enDate, {
@@ -462,6 +512,7 @@ export const MangaDetails = () => {
               <VolumeTile
                 title={intl.formatMessage(messages.tbdVolume)}
                 chapters={[map.loose.from, map.loose.to]}
+                titles={map.looseChapterTitles}
                 muted
               />
             )}
