@@ -42,6 +42,10 @@ const RecentlyAddedSlider = () => {
         isLoading={!media}
         items={(media?.results ?? [])
           .filter((item) => item.mediaType !== 'book' || booksEnabled)
+          // Fork: manga and comics have no card here yet.
+          .filter(
+            (item) => item.mediaType !== 'manga' && item.mediaType !== 'comic'
+          )
           .map((item) =>
             item.mediaType === 'book' && item.hardcoverId ? (
               <BookTitleCard

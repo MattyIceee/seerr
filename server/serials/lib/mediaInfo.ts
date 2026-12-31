@@ -1,0 +1,102 @@
+import { MediaType } from '@server/constants/media';
+import { getRepository } from '@server/datasource';
+import Media from '@server/entity/Media';
+import { MediaRequest } from '@server/entity/MediaRequest';
+import SerialRequest from '@server/entity/serials/SerialRequest';
+import {
+  externalSourceOf,
+  type SerialMediaType,
+} from '@server/serials/lib/serialRequest';
+import { In } from 'typeorm';
+
+export interface SerialRequestInfo {
+  id: number;
+  status: number;
+  createdAt: Date;
+  requestedBy: { id: number; displayName: string };
+  serialRequest: Pick<
+    SerialRequest,
+    'unitKind' | 'fromUnit' | 'toUnit' | 'extraUnits' | 'isLoose'
+  > | null;
+}
+
+export interface SerialMediaInfo {
+  id: number;
+  status: number;
+  requests: SerialRequestInfo[];
+}
+
+const unitsOf = (serial?: SerialRequest) =>
+  serial
+    ? {
+        unitKind: serial.unitKind,
+        fromUnit: serial.fromUnit,
+        toUnit: serial.toUnit,
+        extraUnits: serial.extraUnits,
+        isLoose: serial.isLoose,
+      }
+    : null;
+
+/** Adds each manga/comic request's units (`serialRequest`) to a request list; others are returned untouched. */
+export const attachSerialRequests = async <
+  T extends Pick<MediaRequest, 'id' | 'type'>,
+>(
+  requests: T[]
+): Promise<
+  (T | (T & { serialRequest: SerialRequestInfo['serialRequest'] }))[]
+> => {
+  const ids = requests
+    .filter((r) => r.type === MediaType.MANGA || r.type === MediaType.COMIC)
+    .map((r) => r.id);
+  if (ids.length === 0) {
+    return requests;
+  }
+  const serials = await getRepository(SerialRequest).find({
+    where: { request: { id: In(ids) } },
+    relations: { request: true },
+  });
+  const byRequest = new Map(serials.map((s) => [s.request.id, s]));
+  return requests.map((request) =>
+    ids.includes(request.id)
+      ? Object.assign(request, {
+          serialRequest: unitsOf(byRequest.get(request.id)),
+        })
+      : request
+  );
+};
+
+/** Seerr's media row for a series and its requests, for the detail page. `undefined` before the first request. */
+export const serialMediaInfo = async (
+  type: SerialMediaType,
+  seriesId: number
+): Promise<SerialMediaInfo | undefined> => {
+  const media = await getRepository(Media).findOne({
+    where: {
+      externalSource: externalSourceOf(type),
+      externalId: String(seriesId),
+    },
+  });
+  if (!media) {
+    return undefined;
+  }
+  const requests = await getRepository(MediaRequest).find({
+    where: { media: { id: media.id } },
+    relations: { requestedBy: true },
+    order: { id: 'ASC' },
+  });
+  const withUnits = await attachSerialRequests(requests);
+  return {
+    id: media.id,
+    status: media.status,
+    requests: withUnits.map((request) => ({
+      id: request.id,
+      status: request.status,
+      createdAt: request.createdAt,
+      requestedBy: {
+        id: request.requestedBy.id,
+        displayName: request.requestedBy.displayName,
+      },
+      serialRequest: 'serialRequest' in request ? request.serialRequest : null,
+    })),
+  };
+};

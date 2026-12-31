@@ -6,6 +6,11 @@ export enum PermissionExt {
   REQUEST_EBOOK = 2,
   AUTO_APPROVE_AUDIOBOOK = 4,
   AUTO_APPROVE_EBOOK = 8,
+  // Manga (light novels included) and comics (fork, design §8.1).
+  REQUEST_MANGA = 16,
+  REQUEST_COMIC = 32,
+  AUTO_APPROVE_MANGA = 64,
+  AUTO_APPROVE_COMIC = 128,
 }
 
 export type BookFormat = 'audiobook' | 'ebook';
@@ -58,6 +63,31 @@ export function autoApprovesFormat(
     format === 'audiobook'
       ? PermissionExt.AUTO_APPROVE_AUDIOBOOK
       : PermissionExt.AUTO_APPROVE_EBOOK,
+    user
+  );
+}
+
+/** Manga (light novels included) or comic requests (fork). */
+export function canRequestSerial(
+  user: PermissionExtUser,
+  type: 'manga' | 'comic'
+): boolean {
+  return hasPermissionExt(
+    type === 'manga'
+      ? PermissionExt.REQUEST_MANGA
+      : PermissionExt.REQUEST_COMIC,
+    user
+  );
+}
+
+export function autoApprovesSerial(
+  user: PermissionExtUser,
+  type: 'manga' | 'comic'
+): boolean {
+  return hasPermissionExt(
+    type === 'manga'
+      ? PermissionExt.AUTO_APPROVE_MANGA
+      : PermissionExt.AUTO_APPROVE_COMIC,
     user
   );
 }

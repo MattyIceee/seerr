@@ -15,6 +15,8 @@ import { UserSettings } from '@server/entity/UserSettings';
 import { Watchlist } from '@server/entity/Watchlist';
 import Edition from '@server/entity/books/Edition';
 import EditionRequest from '@server/entity/books/EditionRequest';
+import SerialRequest from '@server/entity/serials/SerialRequest';
+import { SerialRequestSubscriber } from '@server/serials/subscriber/SerialRequestSubscriber';
 import { IssueCommentSubscriber } from '@server/subscriber/IssueCommentSubscriber';
 import { IssueSubscriber } from '@server/subscriber/IssueSubscriber';
 import { MediaRequestSubscriber } from '@server/subscriber/MediaRequestSubscriber';
@@ -39,6 +41,7 @@ const entities = [
   OverrideRule,
   Season,
   SeasonRequest,
+  SerialRequest,
   Session,
   User,
   UserPushSubscription,
@@ -48,6 +51,7 @@ const entities = [
 
 const subscribers = [
   BookRequestSubscriber,
+  SerialRequestSubscriber,
   IssueCommentSubscriber,
   IssueSubscriber,
   MediaRequestSubscriber,

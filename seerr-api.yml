@@ -5223,6 +5223,17 @@ paths:
                   type: boolean
                 comicsEnabled:
                   type: boolean
+                followFuture:
+                  type: boolean
+                thoth:
+                  type: object
+                  required: [url, apiKey]
+                  properties:
+                    url:
+                      type: string
+                    apiKey:
+                      type: string
+                      description: Sent as `********`, keeps the stored key
       responses:
         '200':
           description: Updated manga and comics settings
@@ -5233,6 +5244,36 @@ paths:
                 additionalProperties: true
         '400':
           description: Invalid settings
+  /settings/serials/test-thoth:
+    post:
+      summary: Test a Thoth connection
+      description: "Calls Thoth's system status with the given URL and API key (`********` = the stored key). Requires the MANAGE_SETTINGS permission."
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, apiKey]
+              properties:
+                url:
+                  type: string
+                apiKey:
+                  type: string
+      responses:
+        '200':
+          description: Thoth answered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version:
+                    type: string
+        '400':
+          description: Thoth could not be reached
   /settings/books:
     get:
       summary: Get books settings
@@ -9984,6 +10025,104 @@ paths:
           description: Books are disabled
         '500':
           description: Unable to retrieve book search results
+  /manga/request:
+    post:
+      summary: Request a manga series
+      description: 'Records a request (fork) and sends it to Thoth once approved. The whole series when fromUnit, toUnit and extraUnits are empty; toUnit null = open-ended. Requires the REQUEST_MANGA extended permission. Returns 404 while the section is disabled or the series is unknown, 503 while Thoth is not configured.'
+      tags:
+        - manga
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seriesId]
+              properties:
+                seriesId:
+                  type: integer
+                  description: MangaBaka series ID
+                unitKind:
+                  type: string
+                  nullable: true
+                  enum: [volume, chapter, issue, null]
+                fromUnit:
+                  type: string
+                  nullable: true
+                toUnit:
+                  type: string
+                  nullable: true
+                extraUnits:
+                  type: array
+                  items:
+                    type: string
+                isLoose:
+                  type: boolean
+      responses:
+        '201':
+          description: The request
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Invalid request
+        '403':
+          description: No permission to request
+        '404':
+          description: The section is disabled, or the series is unknown
+        '503':
+          description: Thoth is not configured, or scriptorium is unavailable
+  /comics/request:
+    post:
+      summary: Request a comic series
+      description: 'Records a request (fork) and sends it to Thoth once approved. The whole series when fromUnit, toUnit and extraUnits are empty; toUnit null = open-ended. Requires the REQUEST_COMIC extended permission. Returns 404 while the section is disabled or the series is unknown, 503 while Thoth is not configured.'
+      tags:
+        - comics
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seriesId]
+              properties:
+                seriesId:
+                  type: integer
+                  description: ComicVine volume ID
+                unitKind:
+                  type: string
+                  nullable: true
+                  enum: [volume, chapter, issue, null]
+                fromUnit:
+                  type: string
+                  nullable: true
+                toUnit:
+                  type: string
+                  nullable: true
+                extraUnits:
+                  type: array
+                  items:
+                    type: string
+                isLoose:
+                  type: boolean
+      responses:
+        '201':
+          description: The request
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Invalid request
+        '403':
+          description: No permission to request
+        '404':
+          description: The section is disabled, or the series is unknown
+        '503':
+          description: Thoth is not configured, or scriptorium is unavailable
   /manga/lists:
     get:
       summary: 'Get manga lists'

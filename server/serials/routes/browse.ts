@@ -1,9 +1,25 @@
 import { ScriptoriumError } from '@server/books/api/scriptorium';
+import { MediaType } from '@server/constants/media';
+import {
+  QuotaRestrictedError,
+  RequestPermissionError,
+} from '@server/entity/MediaRequest';
 import logger from '@server/logger';
 import {
   createSerialsClient,
   type SerialsClient,
 } from '@server/serials/api/scriptorium';
+import { createThothClient, type ThothClient } from '@server/serials/api/thoth';
+import { serialMediaInfo } from '@server/serials/lib/mediaInfo';
+import {
+  SerialNotFoundError,
+  SerialRequestValidationError,
+  SerialsDisabledError,
+  ThothNotConfiguredError,
+  requestSerial,
+  type SerialMediaType,
+  type SerialRequestBody,
+} from '@server/serials/lib/serialRequest';
 import { comicsEnabled, mangaEnabled } from '@server/serials/lib/switch';
 import type { NextFunction, Request, Response } from 'express';
 import { Router } from 'express';
@@ -99,8 +115,49 @@ const gate =
       ? next()
       : res.status(404).json({ message: `${name} are disabled` });
 
+/** `POST /request`: records a manga or comic request (and sends an auto-approved one to Thoth). */
+const requestRoute =
+  (
+    type: SerialMediaType,
+    createClient: () => SerialsClient,
+    createThoth: () => ThothClient
+  ) =>
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const request = await requestSerial(
+        type,
+        req.body as SerialRequestBody,
+        req.user as NonNullable<Request['user']>,
+        { scriptorium: createClient, thoth: createThoth }
+      );
+      return res.status(201).json(request);
+    } catch (error) {
+      const status =
+        error instanceof SerialsDisabledError ||
+        error instanceof SerialNotFoundError
+          ? 404
+          : error instanceof SerialRequestValidationError
+            ? 400
+            : error instanceof RequestPermissionError ||
+                error instanceof QuotaRestrictedError
+              ? 403
+              : error instanceof ThothNotConfiguredError ||
+                  error instanceof ScriptoriumError
+                ? 503
+                : 500;
+      if (status === 500) {
+        logger.error('Failed to record a serial request', {
+          label: 'API',
+          errorMessage: error.message,
+        });
+      }
+      return next({ status, message: error.message });
+    }
+  };
+
 export const createMangaRoutes = (
-  createClient: () => SerialsClient = createSerialsClient
+  createClient: () => SerialsClient = createSerialsClient,
+  createThoth: () => ThothClient = createThothClient
 ): Router => {
   const routes = Router();
   routes.use(gate(mangaEnabled, 'Manga'));
@@ -124,17 +181,29 @@ export const createMangaRoutes = (
     return withMediaType(await client.searchManga(query, page), 'manga');
   });
   get('/genres', 'manga genres', (client) => client.getMangaGenres());
-  get('/series/:id', 'manga series', (client, req) =>
-    client.getMangaSeries(parse(IdSchema, req.params.id))
-  );
+  get('/series/:id', 'manga series', async (client, req) => {
+    const id = parse(IdSchema, req.params.id);
+    const series = await client.getMangaSeries(id);
+    return (
+      series && {
+        ...series,
+        mediaInfo: await serialMediaInfo(MediaType.MANGA, id),
+      }
+    );
+  });
   get('/series/:id/volumes', 'manga volumes', (client, req) =>
     client.getMangaVolumes(parse(IdSchema, req.params.id))
+  );
+  routes.post(
+    '/request',
+    requestRoute(MediaType.MANGA, createClient, createThoth)
   );
   return routes;
 };
 
 export const createComicRoutes = (
-  createClient: () => SerialsClient = createSerialsClient
+  createClient: () => SerialsClient = createSerialsClient,
+  createThoth: () => ThothClient = createThothClient
 ): Router => {
   const routes = Router();
   routes.use(gate(comicsEnabled, 'Comics'));
@@ -168,12 +237,23 @@ export const createComicRoutes = (
     const { query, page } = parse(SearchSchema, req.query);
     return withMediaType(await client.searchComics(query, page), 'comic');
   });
-  get('/series/:id', 'comic series', (client, req) =>
-    client.getComicSeries(parse(IdSchema, req.params.id))
-  );
+  get('/series/:id', 'comic series', async (client, req) => {
+    const id = parse(IdSchema, req.params.id);
+    const series = await client.getComicSeries(id);
+    return (
+      series && {
+        ...series,
+        mediaInfo: await serialMediaInfo(MediaType.COMIC, id),
+      }
+    );
+  });
   // Trades' reprint lists (`/v1/comics/trades/…`) are left out on purpose: a cold one takes ~25 s at scriptorium.
   get('/series/:id/issues', 'comic issues', (client, req) =>
     client.getComicIssues(parse(IdSchema, req.params.id))
+  );
+  routes.post(
+    '/request',
+    requestRoute(MediaType.COMIC, createClient, createThoth)
   );
   return routes;
 };

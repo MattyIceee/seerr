@@ -1,0 +1,74 @@
+import { MediaRequest } from '@server/entity/MediaRequest';
+import { DbAwareColumn, resolveDbType } from '@server/utils/DbColumnHelper';
+import {
+  Column,
+  Entity,
+  Index,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+
+/**
+ * What a manga or comic request asks for (fork), like `season_request` for TV: a unit range, extra units, the
+ * "In progress" tile, a trade. Sent to Thoth as one request; Thoth's IDs are kept for the status sync.
+ */
+@Entity()
+class SerialRequest {
+  @PrimaryGeneratedColumn()
+  public id: number;
+
+  @ManyToOne(() => MediaRequest, {
+    nullable: false,
+    onDelete: 'CASCADE',
+  })
+  @Index()
+  public request: MediaRequest;
+
+  /** `volume` | `chapter` | `issue`; null = Thoth's default for the series. */
+  @Column({ nullable: true, type: 'varchar' })
+  public unitKind?: string | null;
+
+  /** First unit, as text; null with `toUnit` null = the whole series. */
+  @Column({ nullable: true, type: 'varchar' })
+  public fromUnit?: string | null;
+
+  /** Last unit, as text; null = open-ended ("all + future"). */
+  @Column({ nullable: true, type: 'varchar' })
+  public toUnit?: string | null;
+
+  @Column({ type: 'simple-json', default: '[]' })
+  public extraUnits: string[];
+
+  @Column({ default: false })
+  public followFuture: boolean;
+
+  /** The "In progress" tile: chapters after the last volume. */
+  @Column({ default: false })
+  public isLoose: boolean;
+
+  /** Comics: a trade (TPB/HC) by ComicVine issue ID; Thoth requests the issues it reprints. */
+  @Column({ nullable: true, type: 'int' })
+  public tradeCvIssueId?: number | null;
+
+  @Column({ nullable: true, type: 'int' })
+  public thothRequestId?: number | null;
+
+  @Column({ nullable: true, type: 'int' })
+  public thothSeriesId?: number | null;
+
+  @DbAwareColumn({ type: 'datetime', default: () => 'CURRENT_TIMESTAMP' })
+  public createdAt: Date;
+
+  @UpdateDateColumn({
+    type: resolveDbType('datetime'),
+    default: () => 'CURRENT_TIMESTAMP',
+  })
+  public updatedAt: Date;
+
+  constructor(init?: Partial<SerialRequest>) {
+    Object.assign(this, init);
+  }
+}
+
+export default SerialRequest;

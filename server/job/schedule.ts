@@ -1,3 +1,16 @@
+import { kavitaConfigured } from '@server/books/lib/kavitaSettings';
+import {
+  jellyfinAudiobooksFullScanner,
+  jellyfinAudiobooksRecentScanner,
+} from '@server/books/scanners/jellyfinAudiobooks';
+import {
+  kavitaFullScanner,
+  kavitaRecentScanner,
+} from '@server/books/scanners/kavita';
+import {
+  plexAudiobooksFullScanner,
+  plexAudiobooksRecentScanner,
+} from '@server/books/scanners/plexAudiobooks';
 import { MediaServerType } from '@server/constants/server';
 import blocklistedTagsProcessor from '@server/job/blocklistedTagsProcessor';
 import availabilitySync from '@server/lib/availabilitySync';
@@ -9,25 +22,13 @@ import {
   jellyfinRecentScanner,
 } from '@server/lib/scanners/jellyfin';
 import { plexFullScanner, plexRecentScanner } from '@server/lib/scanners/plex';
-import {
-  plexAudiobooksFullScanner,
-  plexAudiobooksRecentScanner,
-} from '@server/books/scanners/plexAudiobooks';
-import {
-  jellyfinAudiobooksFullScanner,
-  jellyfinAudiobooksRecentScanner,
-} from '@server/books/scanners/jellyfinAudiobooks';
-import {
-  kavitaFullScanner,
-  kavitaRecentScanner,
-} from '@server/books/scanners/kavita';
-import { kavitaConfigured } from '@server/books/lib/kavitaSettings';
 import { radarrScanner } from '@server/lib/scanners/radarr';
 import { sonarrScanner } from '@server/lib/scanners/sonarr';
 import type { JobId } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import watchlistSync from '@server/lib/watchlistsync';
 import logger from '@server/logger';
+import { syncSerialRequests } from '@server/serials/lib/dispatch';
 import schedule from 'node-schedule';
 
 interface ScheduledJob {
@@ -174,6 +175,23 @@ export const startJobs = (): void => {
         cancelFn: () => kavitaFullScanner.cancel(),
       });
     }
+
+    // Fork: manga and comic requests to and from Thoth; does nothing while both sections are off.
+    scheduledJobs.push({
+      id: 'thoth-sync',
+      name: 'Thoth Sync',
+      type: 'process',
+      interval: 'minutes',
+      cronSchedule: jobs['thoth-sync'].schedule,
+      job: schedule.scheduleJob(jobs['thoth-sync'].schedule, () => {
+        syncSerialRequests().catch((error) =>
+          logger.error('Thoth sync failed', {
+            label: 'Jobs',
+            errorMessage: error.message,
+          })
+        );
+      }),
+    });
 
     scheduledJobs.push({
       id: 'plex-refresh-token',

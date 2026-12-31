@@ -10,6 +10,8 @@ export enum MediaType {
   MOVIE = 'movie',
   TV = 'tv',
   BOOK = 'book',
+  MANGA = 'manga',
+  COMIC = 'comic',
 }
 
 export enum MediaStatus {
