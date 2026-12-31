@@ -5,6 +5,7 @@ import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import Tag from '@app/components/Common/Tag';
 import SerialRequestModal from '@app/components/Serials/SerialRequestModal';
+import SourceRatings from '@app/components/Serials/SourceRatings';
 import { takenUnits } from '@app/components/Serials/requestUnits';
 import { mangaCoverUrl } from '@app/components/Serials/serials';
 import useSettings from '@app/hooks/useSettings';
@@ -12,7 +13,7 @@ import { useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
-import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon, BookOpenIcon } from '@heroicons/react/24/outline';
 import { canRequestSerial } from '@server/books/lib/permissionsExt';
 import { MediaStatus } from '@server/constants/media';
 import type {
@@ -37,19 +38,22 @@ const messages = defineMessages('components.Serials.SerialDetails', {
   years: 'Published',
   volumes: 'Volumes',
   chapters: 'Chapters',
-  rating: 'Rating',
+  volumeCount: '{count, plural, one {# volume} other {# volumes}}',
+  chapterCount: '{count, plural, one {# chapter} other {# chapters}}',
+  issueCount: '{count, plural, one {# issue} other {# issues}}',
   publishers: 'Publishers',
   publisher: 'Publisher',
   imprint: 'Imprint',
   issues: 'Issues',
-  volume: 'Vol. {volume}',
-  chapterRange: 'Ch. {from}–{to}',
-  loose: 'Chapters {from}–{to} are not in a volume yet.',
+  volume: 'Volume {volume}',
+  chapterRange: 'Chapters {from}–{to}',
+  tbdVolume: 'TBD volume',
+  tbd: 'TBD',
   chaptersOnly: 'This series is tracked by chapter: it has no volumes.',
   volumesUnavailable: 'The volume list is not available right now.',
   issuesUnavailable: 'The issue list is not available right now.',
-  jpDate: 'JP {date}',
-  enDate: 'EN {date}',
+  jpDate: 'Japan: {date}',
+  enDate: 'English: {date}',
   issue: '#{number}',
   request: 'Request',
   requestMore: 'Request More',
@@ -71,6 +75,8 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
 
 interface LayoutProps {
   title: string;
+  /** A wide image blurred behind the header, like TV's backdrop (manga and light novels only). */
+  backdrop?: string | null;
   status?: ReactNode;
   actions?: ReactNode;
   year?: number | null;
@@ -85,6 +91,7 @@ interface LayoutProps {
 
 const DetailLayout = ({
   title,
+  backdrop,
   status,
   actions,
   year,
@@ -100,6 +107,25 @@ const DetailLayout = ({
   const text = plainText(description);
   return (
     <div className="media-page" data-testid="serial-details">
+      {backdrop && (
+        <div className="media-page-bg-image" data-testid="serial-backdrop">
+          <CachedImage
+            type="serial"
+            alt=""
+            src={backdrop}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            fill
+            priority
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage:
+                'linear-gradient(180deg, rgba(17, 24, 39, 0.47) 0%, rgba(17, 24, 39, 1) 100%)',
+            }}
+          />
+        </div>
+      )}
       <PageTitle title={title} />
       <div className="media-header">
         <div className="media-poster">
@@ -224,15 +250,76 @@ const RequestButton = ({
 const capitalize = (value?: string | null) =>
   value ? value.charAt(0).toUpperCase() + value.slice(1) : '';
 
+/** A stored date ("2023-11-03", "2023-11", "2023") the way TV's facts show dates. */
+const useFormatDate = () => {
+  const intl = useIntl();
+  return (date: string) => {
+    const parts = date.split('-').map(Number);
+    if (!date || parts.some(Number.isNaN)) {
+      return date;
+    }
+    const [year, month, day] = parts;
+    return intl.formatDate(Date.UTC(year, (month ?? 1) - 1, day ?? 1), {
+      year: 'numeric',
+      month: month ? 'short' : undefined,
+      day: day ? 'numeric' : undefined,
+      timeZone: 'UTC',
+    });
+  };
+};
+
+const ONGOING = ['releasing', 'hiatus', 'upcoming', 'ongoing'];
+
 const useSeriesId = () => {
   const router = useRouter();
   const raw = Number(router.query.seriesId);
   return Number.isInteger(raw) && raw > 0 ? raw : null;
 };
 
-/** `/manga/[seriesId]` (fork): series facts and the volume map, read-only. */
+/** A volume tile: a generic book mark, the volume, its chapter count and range, a release date. */
+const VolumeTile = ({
+  title,
+  chapters,
+  date,
+  muted,
+}: {
+  title: string;
+  chapters?: [number, number] | null;
+  date?: string;
+  muted?: boolean;
+}) => {
+  const intl = useIntl();
+  return (
+    <li
+      className={`flex items-center space-x-3 rounded-lg px-3 py-3 text-sm ${
+        muted
+          ? 'border border-dashed border-gray-600 bg-gray-800/50'
+          : 'bg-gray-800 ring-1 ring-gray-700'
+      }`}
+    >
+      <BookOpenIcon className="h-8 w-8 flex-shrink-0 text-gray-500" />
+      <div className="min-w-0">
+        <div className="truncate font-semibold text-white">{title}</div>
+        {chapters && (
+          <div className="text-gray-300">
+            {intl.formatMessage(messages.chapterCount, {
+              count: chapters[1] - chapters[0] + 1,
+            })}{' '}
+            <span className="text-gray-400">
+              ({chapters[0]}–{chapters[1]})
+            </span>
+          </div>
+        )}
+        {date && <div className="text-xs text-gray-400">{date}</div>}
+      </div>
+    </li>
+  );
+};
+
+/** `/manga/[seriesId]` (fork): series facts and the volume map. */
 export const MangaDetails = () => {
   const intl = useIntl();
+  const formatDate = useFormatDate();
   const settings = useSettings();
   const id = useSeriesId();
   const enabled = settings.currentSettings.mangaEnabled;
@@ -255,9 +342,11 @@ export const MangaDetails = () => {
   }
 
   const english = data.publishers?.filter((p) => p.language === 'en') ?? [];
+  const volumes = map?.mode === 'volumes' ? map.volumes : [];
 
   return (
     <DetailLayout
+      backdrop={data.bannerImage}
       status={<SerialStatus mediaInfo={data.mediaInfo} />}
       actions={
         <>
@@ -271,12 +360,17 @@ export const MangaDetails = () => {
             type="manga"
             seriesId={data.id}
             title={data.title}
-            volumes={
-              map?.mode === 'volumes'
-                ? map.volumes.map((volume) => String(volume.volume))
-                : null
-            }
+            units={volumes.map((volume) => ({
+              unit: String(volume.volume),
+              detail: volume.chapters
+                ? intl.formatMessage(messages.chapterRange, {
+                    from: volume.chapters[0],
+                    to: volume.chapters[1],
+                  })
+                : null,
+            }))}
             loose={map?.loose}
+            ongoing={ONGOING.includes(data.status)}
             requests={data.mediaInfo?.requests}
             onComplete={() => {
               setRequesting(false);
@@ -295,6 +389,7 @@ export const MangaDetails = () => {
       tags={data.genres ?? []}
       facts={
         <>
+          <SourceRatings ratings={data.sourceRatings} />
           <Fact label={intl.formatMessage(messages.status)}>
             {capitalize(data.status)}
           </Fact>
@@ -306,17 +401,16 @@ export const MangaDetails = () => {
           )}
           {data.finalVolume != null && (
             <Fact label={intl.formatMessage(messages.volumes)}>
-              {data.finalVolume}
+              {intl.formatMessage(messages.volumeCount, {
+                count: data.finalVolume,
+              })}
             </Fact>
           )}
           {data.totalChapters != null && (
             <Fact label={intl.formatMessage(messages.chapters)}>
-              {data.totalChapters}
-            </Fact>
-          )}
-          {data.rating != null && (
-            <Fact label={intl.formatMessage(messages.rating)}>
-              {Math.round(data.rating)}
+              {intl.formatMessage(messages.chapterCount, {
+                count: data.totalChapters,
+              })}
             </Fact>
           )}
           {english.length > 0 && (
@@ -341,52 +435,37 @@ export const MangaDetails = () => {
       ) : (
         <>
           <ul
-            className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4"
+            className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
             data-testid="manga-volumes"
           >
             {map.volumes.map((volume) => (
-              <li
+              <VolumeTile
                 key={volume.volume}
-                className="rounded-md bg-gray-800 px-3 py-2 text-sm ring-1 ring-gray-700"
-              >
-                <div className="font-semibold text-white">
-                  {intl.formatMessage(messages.volume, {
-                    volume: volume.volume,
-                  })}
-                </div>
-                {volume.chapters && (
-                  <div className="text-gray-300">
-                    {intl.formatMessage(messages.chapterRange, {
-                      from: volume.chapters[0],
-                      to: volume.chapters[1],
-                    })}
-                  </div>
-                )}
-                {volume.enDate && (
-                  <div className="text-xs text-gray-400">
-                    {intl.formatMessage(messages.enDate, {
-                      date: volume.enDate,
-                    })}
-                  </div>
-                )}
-                {!volume.enDate && volume.jpDate && (
-                  <div className="text-xs text-gray-400">
-                    {intl.formatMessage(messages.jpDate, {
-                      date: volume.jpDate,
-                    })}
-                  </div>
-                )}
-              </li>
+                title={intl.formatMessage(messages.volume, {
+                  volume: volume.volume,
+                })}
+                chapters={volume.chapters}
+                date={
+                  volume.enDate
+                    ? intl.formatMessage(messages.enDate, {
+                        date: formatDate(volume.enDate),
+                      })
+                    : volume.jpDate
+                      ? intl.formatMessage(messages.jpDate, {
+                          date: formatDate(volume.jpDate),
+                        })
+                      : undefined
+                }
+              />
             ))}
+            {map.loose && (
+              <VolumeTile
+                title={intl.formatMessage(messages.tbdVolume)}
+                chapters={[map.loose.from, map.loose.to]}
+                muted
+              />
+            )}
           </ul>
-          {map.loose && (
-            <p className="mt-2 text-sm text-gray-400">
-              {intl.formatMessage(messages.loose, {
-                from: map.loose.from,
-                to: map.loose.to,
-              })}
-            </p>
-          )}
         </>
       )}
     </DetailLayout>
@@ -399,6 +478,7 @@ export const MangaDetails = () => {
  */
 export const ComicDetails = () => {
   const intl = useIntl();
+  const formatDate = useFormatDate();
   const settings = useSettings();
   const id = useSeriesId();
   const enabled = settings.currentSettings.comicsEnabled;
@@ -420,6 +500,18 @@ export const ComicDetails = () => {
     return <LoadingSpinner />;
   }
 
+  // One row per issue number (a list can repeat a number for variants).
+  const issueRows = [
+    ...new Map(
+      (issues?.issues ?? []).map((issue) => [
+        issue.number,
+        {
+          unit: issue.number,
+          detail: issue.title || intl.formatMessage(messages.tbd),
+        },
+      ])
+    ).values(),
+  ];
   const years =
     data.yearBegan != null
       ? `${data.yearBegan}–${data.yearEnd ?? ''}`
@@ -440,6 +532,8 @@ export const ComicDetails = () => {
             type="comic"
             seriesId={data.cvId}
             title={data.displayName}
+            units={issueRows}
+            ongoing={ONGOING.includes(data.status)}
             requests={data.mediaInfo?.requests}
             onComplete={() => {
               setRequesting(false);
@@ -474,7 +568,9 @@ export const ComicDetails = () => {
           )}
           {data.issueCount != null && (
             <Fact label={intl.formatMessage(messages.issues)}>
-              {data.issueCount}
+              {intl.formatMessage(messages.issueCount, {
+                count: data.issueCount,
+              })}
             </Fact>
           )}
         </>
@@ -503,12 +599,14 @@ export const ComicDetails = () => {
                     number: issue.number,
                   })}
                 </span>
-                {issue.title && (
-                  <span className="ml-2 text-gray-300">{issue.title}</span>
-                )}
+                <span
+                  className={`ml-2 ${issue.title ? 'text-gray-300' : 'text-gray-500'}`}
+                >
+                  {issue.title || intl.formatMessage(messages.tbd)}
+                </span>
               </span>
               <span className="ml-2 shrink-0 text-xs text-gray-400">
-                {issue.storeDate ?? issue.coverDate ?? ''}
+                {formatDate(issue.storeDate ?? issue.coverDate ?? '')}
               </span>
             </li>
           ))}
