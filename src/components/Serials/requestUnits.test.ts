@@ -69,3 +69,33 @@ describe('serial request units', () => {
     });
   });
 });
+
+describe('unit status', () => {
+  it('reports the most advanced request covering a unit', () => {
+    const taken = takenUnits([
+      request({ fromUnit: '1', toUnit: '5' }, MediaRequestStatus.PENDING),
+      request({ extraUnits: ['3'] }, MediaRequestStatus.COMPLETED),
+      request({ isLoose: true }, MediaRequestStatus.APPROVED),
+    ]);
+    assert.equal(taken.statusOf('2'), MediaRequestStatus.PENDING);
+    assert.equal(taken.statusOf('003'), MediaRequestStatus.COMPLETED);
+    assert.equal(taken.statusOf('6'), undefined);
+    assert.equal(taken.looseStatus(), MediaRequestStatus.APPROVED);
+    assert.equal(taken.loose, true);
+    assert.equal(taken.all, false);
+  });
+
+  it('a whole-series request covers every unit and the loose chapters', () => {
+    const taken = takenUnits([request({}, MediaRequestStatus.APPROVED)]);
+    assert.equal(taken.all, true);
+    assert.equal(taken.statusOf('999'), MediaRequestStatus.APPROVED);
+    assert.equal(taken.looseStatus(), MediaRequestStatus.APPROVED);
+  });
+
+  it('declined requests do not count', () => {
+    const taken = takenUnits([
+      request({ fromUnit: '1', toUnit: '5' }, MediaRequestStatus.DECLINED),
+    ]);
+    assert.equal(taken.has('2'), false);
+  });
+});

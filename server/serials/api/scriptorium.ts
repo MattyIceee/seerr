@@ -38,6 +38,16 @@ export interface MangaSeries extends MangaSummary {
   }[];
   links?: { url: string; name?: string | null; type?: string | null }[];
   credits?: { name: string; url: string; license?: string | null }[];
+  /** MyAnimeList, AniList and MangaUpdates scores (0–100), in that order (scriptorium 0.1.19). */
+  sourceRatings?: MangaSourceRating[];
+  /** AniList's banner image, the detail page background (scriptorium 0.1.19). */
+  bannerImage?: string | null;
+}
+
+export interface MangaSourceRating {
+  source: 'myAnimeList' | 'aniList' | 'mangaUpdates' | string;
+  rating: number;
+  url: string;
 }
 
 export interface ChapterRange {
