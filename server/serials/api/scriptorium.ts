@@ -193,8 +193,20 @@ class SerialsAPI extends ScriptoriumAPI {
     this.getResource<ComicIssueList>(`/v1/comics/series/${cvId}/issues`);
 }
 
+/**
+ * How long Seerr waits for scriptorium's manga and comic answers. A series nobody has opened yet takes scriptorium
+ * several rate-limited Metron/ComicVine calls (15–25 s seen live), well past Seerr's usual 10 s request timeout.
+ */
+export const SERIALS_TIMEOUT_MS = 45_000;
+
 export const createSerialsClient = (): SerialsAPI =>
-  new SerialsAPI(getSettings().books.scriptorium);
+  new SerialsAPI({
+    ...getSettings().books.scriptorium,
+    timeout: Math.max(
+      SERIALS_TIMEOUT_MS,
+      getSettings().network.apiRequestTimeout
+    ),
+  });
 
 export type SerialsClient = Pick<
   SerialsAPI,
