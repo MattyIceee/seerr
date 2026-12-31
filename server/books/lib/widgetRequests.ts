@@ -264,7 +264,8 @@ export const getWidgetRequests = async (
   bookClient: () => WidgetBookClient = () =>
     new ScriptoriumAPI(getSettings().books.scriptorium)
 ): Promise<WidgetRequest[]> => {
-  const types = Object.values(MediaType).filter(
+  // Fork: manga and comic requests have no widget metadata yet (Step 8b).
+  const types = [MediaType.MOVIE, MediaType.TV, MediaType.BOOK].filter(
     (type) =>
       (mediaType === 'all' || mediaType === type) &&
       (type !== MediaType.BOOK || booksEnabled())
