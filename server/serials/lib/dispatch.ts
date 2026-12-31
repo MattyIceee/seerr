@@ -32,11 +32,6 @@ const defaultDeps: SerialDeps = {
   scriptorium: createSerialsClient,
 };
 
-/** Thoth's HTTP status in a wrapped client error, if it answered at all. */
-const thothStatus = (error: unknown): number | undefined =>
-  (error as { cause?: { response?: { status?: number } } })?.cause?.response
-    ?.status;
-
 const loadRequest = (id: number) =>
   getRepository(MediaRequest).findOne({
     where: { id },
@@ -49,7 +44,7 @@ const loadSerial = (requestId: number) =>
   });
 
 const markFailed = async (request: MediaRequest, reason: string) => {
-  logger.warn('Thoth refused a serial request', {
+  logger.warn('Could not send a serial request to Thoth', {
     label: 'Serial Request',
     requestId: request.id,
     reason,
@@ -77,7 +72,8 @@ const thothKind = async (
 
 /**
  * Sends an approved manga or comic request to Thoth (idempotent: Thoth keys it on the Seerr request ID) and keeps
- * Thoth's IDs. Thoth's 4xx answers fail the request; an unreachable Thoth leaves it for the next sync.
+ * Thoth's IDs. Like Radarr and Sonarr requests, any error (Thoth refusing it or unreachable) fails the request and
+ * notifies; an admin retries it.
  */
 export const dispatchSerialRequest = async (
   requestId: number,
@@ -126,16 +122,7 @@ export const dispatchSerialRequest = async (
     serial.thothSeriesId = created.seriesId;
     await getRepository(SerialRequest).save(serial);
   } catch (error) {
-    const status = thothStatus(error);
-    if (status !== undefined && status >= 400 && status < 500) {
-      await markFailed(request, error.message);
-      return;
-    }
-    logger.error('Could not reach Thoth for a serial request', {
-      label: 'Serial Request',
-      requestId,
-      errorMessage: error.message,
-    });
+    await markFailed(request, error.message);
   }
 };
 
@@ -164,7 +151,7 @@ const refreshMediaStatus = async (mediaId: number) => {
 };
 
 /**
- * The status sync (job `thoth-sync`): sends approved requests Thoth has not got yet, and completes requests Thoth
+ * The status sync (job `thoth-sync`): sends approved requests that were never sent (e.g. Seerr restarted first), and completes requests Thoth
  * reports available, with a `MEDIA_AVAILABLE` notification. A request is never moved back (a followed series that
  * gains a volume stays complete).
  */

@@ -24,7 +24,6 @@ import type {
   ThothRequestStatus,
 } from '@server/serials/api/thoth';
 import {
-  dispatchSerialRequest,
   syncSerialRequests,
   type SerialDeps,
 } from '@server/serials/lib/dispatch';
@@ -258,28 +257,34 @@ describe('manga and comic requests', () => {
     ]);
   });
 
-  it('fails a request Thoth refuses and keeps one Thoth cannot be reached for', async () => {
+  it('fails a request Thoth refuses or cannot be reached for, as Radarr and Sonarr do', async () => {
     const admin = await user('admin@seerr.dev');
-    thothFailure = thothError(503);
-    const kept = await requestSerial(
-      MediaType.MANGA,
-      { seriesId: 1 },
-      admin,
-      deps
-    );
-    assert.equal(
-      (await getRepository(MediaRequest).findOneByOrFail({ id: kept.id }))
-        .status,
-      MediaRequestStatus.APPROVED
-    );
+    for (const failure of [
+      thothError(400),
+      new Error('connect ECONNREFUSED'),
+    ]) {
+      thothFailure = failure;
+      sendNotificationMock.mock.resetCalls();
+      const request = await requestSerial(
+        MediaType.MANGA,
+        { seriesId: 1 },
+        admin,
+        deps
+      );
+      assert.equal(
+        (await getRepository(MediaRequest).findOneByOrFail({ id: request.id }))
+          .status,
+        MediaRequestStatus.FAILED
+      );
+      assert.deepEqual(notified(), [
+        Notification.MEDIA_AUTO_APPROVED,
+        Notification.MEDIA_FAILED,
+      ]);
+    }
 
-    thothFailure = thothError(400);
-    await dispatchSerialRequest(kept.id, deps);
-    assert.equal(
-      (await getRepository(MediaRequest).findOneByOrFail({ id: kept.id }))
-        .status,
-      MediaRequestStatus.FAILED
-    );
+    thothFailure = undefined;
+    await syncSerialRequests(deps);
+    assert.equal(sent.length, 0, 'the sync never resends a failed request');
   });
 
   it('refuses without permission, with the section off, without Thoth or with bad units', async () => {
