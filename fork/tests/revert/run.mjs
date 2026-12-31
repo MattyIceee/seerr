@@ -361,7 +361,9 @@ const bookSeed = `
 
   INSERT INTO "discover_slider" ("type", "order", "isBuiltIn", "enabled", "title", "data")
   VALUES (22, 12, false, true, 'Example Book List', 'example-list'),
-         (23, 13, true, true, NULL, NULL);
+         (23, 13, true, true, NULL, NULL),
+         (24, 14, true, true, NULL, 'anilist-trending-manga'),
+         (25, 15, true, true, NULL, 'metron-new-this-week');
 
   UPDATE "user"
   SET "permissionsExt" = 15, "bookQuotaLimit" = 2, "bookQuotaDays" = 7
@@ -437,7 +439,7 @@ const assertNoBookRows = async (database, databaseFile) => {
     ],
     [
       'discover_slider',
-      `SELECT COUNT(*) AS "count" FROM "discover_slider" WHERE "type" IN (22, 23)`,
+      `SELECT COUNT(*) AS "count" FROM "discover_slider" WHERE "type" IN (22, 23, 24, 25)`,
     ],
   ];
   for (const [table, sql] of checks) {
@@ -605,6 +607,7 @@ const assertSettingsRevert = async (temporaryDirectory) => {
     {
       main: { applicationTitle: 'Example' },
       books: { enabled: true },
+      serials: { mangaEnabled: true, comicsEnabled: false },
       nested: { books: 'retained' },
     },
     null,

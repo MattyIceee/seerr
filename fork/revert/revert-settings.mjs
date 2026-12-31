@@ -25,8 +25,10 @@ if (
 
 await copyFile(resolvedSettingsPath, backupPath, constants.COPYFILE_EXCL);
 
-if (Object.hasOwn(settings, 'books')) {
+// `serials`: the manga and comics switches.
+if (Object.hasOwn(settings, 'books') || Object.hasOwn(settings, 'serials')) {
   delete settings.books;
+  delete settings.serials;
   await writeFile(
     resolvedSettingsPath,
     `${JSON.stringify(settings, null, 2)}\n`,
