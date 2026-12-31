@@ -373,6 +373,39 @@ describe('GET /widget/requests', () => {
     assert.deepStrictEqual(booksBatchCalls, []);
   });
 
+  it('leaves manga and comic requests out', async () => {
+    await seed(MediaType.MOVIE);
+    const requestedBy = await getRepository(User).findOneOrFail({
+      where: { email: 'demo@seerr.dev' },
+    });
+    for (const [type, externalSource] of [
+      [MediaType.MANGA, 'mangabaka'],
+      [MediaType.COMIC, 'comicvine'],
+    ] as const) {
+      const media = await getRepository(Media).save(
+        new Media({
+          mediaType: type,
+          externalSource,
+          externalId: '377',
+          status: MediaStatus.PENDING,
+        })
+      );
+      await getRepository(MediaRequest).save(
+        new MediaRequest({
+          type,
+          status: MediaRequestStatus.PENDING,
+          media,
+          requestedBy,
+          is4k: false,
+        })
+      );
+    }
+
+    assert.deepStrictEqual(typesOf((await withKey('/widget/requests')).body), [
+      'movie',
+    ]);
+  });
+
   it('shows a user without the view permission only their own', async () => {
     await seed(MediaType.MOVIE, MediaRequestStatus.PENDING, 'admin@seerr.dev');
     await seed(MediaType.BOOK);
