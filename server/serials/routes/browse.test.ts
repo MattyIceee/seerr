@@ -35,7 +35,14 @@ const ABSOLUTE_BATMAN: ComicListEntry = {
     publisher: 'DC Comics',
     image: null,
   },
-  issues: [{ metronIssueId: 1, number: '14', storeDate: '2026-12-30' }],
+  issues: [
+    {
+      metronIssueId: 1,
+      number: '14',
+      storeDate: '2026-12-30',
+      image: 'https://static.metron.cloud/media/issue/absolute-batman-14.jpg',
+    },
+  ],
 };
 
 const settings = getSettings();
@@ -173,6 +180,11 @@ describe('manga and comics browse routes', () => {
     assert.equal(card.displayName, 'Absolute Batman (2024)');
     assert.equal(card.mediaType, 'comic');
     assert.equal(card.newIssues[0].number, '14');
+    assert.equal(
+      card.image,
+      'https://static.metron.cloud/media/issue/absolute-batman-14.jpg',
+      'a series without a cover shows its newest issue'
+    );
   });
 
   it('passes discover filters through and rejects invalid ones', async () => {

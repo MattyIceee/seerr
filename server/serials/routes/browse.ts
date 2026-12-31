@@ -214,13 +214,18 @@ export const createComicRoutes = (
   get('/lists/:slug', 'comic list', async (client, req) => {
     const { page } = parse(PageSchema, req.query);
     const data = await client.getComicList(String(req.params.slug), page);
-    // A list entry is a series card with the issues that came out: flatten so grids render the series.
+    // A list entry is a series card with the issues that came out: flatten so grids render the series. Metron series
+    // have no cover, so the card shows the newest issue's.
     return (
       data && {
         ...data,
         results: data.results.map((entry) => ({
           ...entry.series,
           id: entry.series.cvId,
+          image:
+            entry.series.image ??
+            entry.issues.findLast((issue) => issue.image)?.image ??
+            null,
           newIssues: entry.issues,
           mediaType: 'comic' as const,
         })),
