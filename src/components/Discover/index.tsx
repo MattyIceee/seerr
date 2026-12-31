@@ -16,6 +16,7 @@ import StudioSlider from '@app/components/Discover/StudioSlider';
 import TvGenreSlider from '@app/components/Discover/TvGenreSlider';
 import { sliderTitles } from '@app/components/Discover/constants';
 import MediaSlider from '@app/components/MediaSlider';
+import SerialListSlider from '@app/components/Serials/SerialListSlider';
 import { encodeURIExtraParams } from '@app/hooks/useDiscover';
 import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
@@ -227,6 +228,15 @@ const Discover = () => {
           return null;
         }
 
+        if (
+          (slider.type === DiscoverSliderType.MANGA_LIST &&
+            !settings.currentSettings.mangaEnabled) ||
+          (slider.type === DiscoverSliderType.COMIC_LIST &&
+            !settings.currentSettings.comicsEnabled)
+        ) {
+          return null;
+        }
+
         let sliderComponent: React.ReactNode;
 
         switch (slider.type) {
@@ -425,6 +435,26 @@ const Discover = () => {
                 sliderKey={`custom-slider-${slider.id}`}
                 title={slider.title ?? ''}
                 slug={slider.data ?? ''}
+              />
+            );
+            break;
+          case DiscoverSliderType.MANGA_LIST:
+            sliderComponent = (
+              <SerialListSlider
+                media="manga"
+                sliderKey="manga-list"
+                title={intl.formatMessage(sliderTitles.trendingmanga)}
+                slug={slider.data || 'anilist-trending-manga'}
+              />
+            );
+            break;
+          case DiscoverSliderType.COMIC_LIST:
+            sliderComponent = (
+              <SerialListSlider
+                media="comics"
+                sliderKey="comic-list"
+                title={intl.formatMessage(sliderTitles.newcomics)}
+                slug={slider.data || 'metron-new-this-week'}
               />
             );
             break;

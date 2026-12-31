@@ -250,7 +250,7 @@ class ScriptoriumAPI extends ExternalAPI {
     );
   }
 
-  private async request<T>(
+  protected async request<T>(
     endpoint: string,
     config?: AxiosRequestConfig
   ): Promise<T> {
@@ -293,7 +293,7 @@ class ScriptoriumAPI extends ExternalAPI {
     }
   }
 
-  private async getResource<T>(
+  protected async getResource<T>(
     endpoint: string,
     config?: AxiosRequestConfig
   ): Promise<T | null> {

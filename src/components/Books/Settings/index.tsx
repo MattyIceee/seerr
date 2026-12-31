@@ -3,6 +3,7 @@ import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
+import SerialsSettings from '@app/components/Serials/SerialsSettings';
 import LibraryItem from '@app/components/Settings/LibraryItem';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
@@ -72,8 +73,7 @@ const messages = defineMessages('components.Books.Settings', {
     'Select the Kavita libraries of type Book. Seerr scans these for ebooks.',
   kavitaLibrariesUntested:
     'Test the connection to load the Kavita book libraries.',
-  kavitaLibrariesEmpty:
-    'No Kavita book libraries were found on this server.',
+  kavitaLibrariesEmpty: 'No Kavita book libraries were found on this server.',
   plexAudiobookLibraries: 'Plex audiobook libraries',
   plexAudiobookLibrariesDescription:
     'Select the Plex music libraries that contain audiobooks. Seerr will scan these libraries for album folders containing [hc-<editionId>].',
@@ -500,7 +500,9 @@ const SettingsBooks = () => {
                             type="password"
                             id="kavitaApiKey"
                             name="kavita.apiKey"
-                            onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                            onChange={(
+                              event: ChangeEvent<HTMLInputElement>
+                            ) => {
                               setKavitaTestResult(undefined);
                               setFieldValue(
                                 'kavita.apiKey',
@@ -527,7 +529,9 @@ const SettingsBooks = () => {
                         {kavitaTestResult.ok ? (
                           <Alert
                             type="info"
-                            title={intl.formatMessage(messages.kavitaTestSuccess)}
+                            title={intl.formatMessage(
+                              messages.kavitaTestSuccess
+                            )}
                           >
                             {kavitaTestResult.expiresAt
                               ? intl.formatMessage(messages.kavitaKeyExpires, {
@@ -561,7 +565,9 @@ const SettingsBooks = () => {
                     </span>
                     <div className="form-input-area">
                       <p className="description">
-                        {intl.formatMessage(messages.kavitaLibrariesDescription)}
+                        {intl.formatMessage(
+                          messages.kavitaLibrariesDescription
+                        )}
                       </p>
                       {!kavitaTestResult ? (
                         <Alert
@@ -691,8 +697,7 @@ const SettingsBooks = () => {
                             library.id
                           )}
                           onToggle={() => {
-                            const selected =
-                              values.jellyfinAudiobookLibraryIds;
+                            const selected = values.jellyfinAudiobookLibraryIds;
                             setFieldValue(
                               'jellyfinAudiobookLibraryIds',
                               selected.includes(library.id)
@@ -753,6 +758,7 @@ const SettingsBooks = () => {
           </Form>
         )}
       </Formik>
+      <SerialsSettings />
     </>
   );
 };

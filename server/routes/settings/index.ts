@@ -26,6 +26,7 @@ import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
 import discoverSettingRoutes from '@server/routes/settings/discover';
+import serialsSettingsRoutes from '@server/serials/routes/settings';
 import { ApiError } from '@server/types/error';
 import { appDataPath } from '@server/utils/appDataVolume';
 import { getAppVersion } from '@server/utils/appVersion';
@@ -55,6 +56,7 @@ settingsRoutes.use('/sonarr', sonarrRoutes);
 settingsRoutes.use('/discover', discoverSettingRoutes);
 settingsRoutes.use('/metadatas', metadataRoutes);
 settingsRoutes.use('/books', booksSettingsRoutes);
+settingsRoutes.use('/serials', serialsSettingsRoutes);
 
 const libraryUpdateSchema = z.object({
   enabled: z.boolean(),

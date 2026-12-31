@@ -21,6 +21,7 @@ import { mapWatchProviderDetails } from '@server/models/common';
 import overrideRuleRoutes from '@server/routes/overrideRule';
 import settingsRoutes from '@server/routes/settings';
 import watchlistRoutes from '@server/routes/watchlist';
+import { comicRoutes, mangaRoutes } from '@server/serials/routes/browse';
 import {
   appDataPath,
   appDataPermissions,
@@ -173,6 +174,8 @@ router.use(
 );
 router.use('/movie', isAuthenticated(), movieRoutes);
 router.use('/book', isAuthenticated(), bookRoutes);
+router.use('/manga', isAuthenticated(), mangaRoutes);
+router.use('/comics', isAuthenticated(), comicRoutes);
 router.use('/widget', isAuthenticated(), widgetRoutes);
 router.use('/tv', isAuthenticated(), tvRoutes);
 router.use('/media', isAuthenticated(), mediaRoutes);

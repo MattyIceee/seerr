@@ -24,6 +24,8 @@ export enum DiscoverSliderType {
   TMDB_TV_STREAMING_SERVICES,
   BOOK_LIST,
   BOOK_GENRES,
+  MANGA_LIST,
+  COMIC_LIST,
 }
 
 export const defaultSliders: Partial<DiscoverSlider>[] = [
@@ -104,5 +106,20 @@ export const defaultSliders: Partial<DiscoverSlider>[] = [
     enabled: true,
     isBuiltIn: true,
     order: 12,
+  },
+  // Fork: shown only while the Manga / Comics sections are on.
+  {
+    type: DiscoverSliderType.MANGA_LIST,
+    enabled: true,
+    isBuiltIn: true,
+    order: 13,
+    data: 'anilist-trending-manga',
+  },
+  {
+    type: DiscoverSliderType.COMIC_LIST,
+    enabled: true,
+    isBuiltIn: true,
+    order: 14,
+    data: 'metron-new-this-week',
   },
 ];

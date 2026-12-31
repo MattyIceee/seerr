@@ -90,6 +90,8 @@ export const sliderTitles = defineMessages('components.Discover', {
   tmdbtvstreamingservices: 'TMDB TV Streaming Services',
   booklist: 'Book List',
   bookgenres: 'Book Genres',
+  trendingmanga: 'Trending Manga',
+  newcomics: 'New Comics This Week',
 });
 
 export const QueryFilterOptions = z.object({

@@ -2,6 +2,8 @@ import BookCard from '@app/components/Books/BookCard';
 import type { BookCardItem } from '@app/components/Books/bookList';
 import CachedImage from '@app/components/Common/CachedImage';
 import PersonCard from '@app/components/PersonCard';
+import SerialCard from '@app/components/Serials/SerialCard';
+import type { SerialCardItem } from '@app/components/Serials/serials';
 import TitleCard from '@app/components/TitleCard';
 import TmdbTitleCard from '@app/components/TitleCard/TmdbTitleCard';
 import { Permission, useUser } from '@app/hooks/useUser';
@@ -24,6 +26,7 @@ type ListViewProps = {
     | HardcoverPersonResult
     | HardcoverCollectionResult
     | BookCardItem
+    | SerialCardItem
   )[];
   plexItems?: WatchlistItem[];
   isEmpty?: boolean;
@@ -133,6 +136,10 @@ const ListView = ({
               case 'book':
                 titleCard = <BookCard key={title.id} book={title} canExpand />;
                 break;
+              case 'manga':
+              case 'comic':
+                titleCard = <SerialCard item={title} canExpand />;
+                break;
               case 'collection':
                 titleCard =
                   'source' in title && title.source === 'hardcover' ? (
@@ -198,7 +205,11 @@ const ListView = ({
                 break;
             }
 
-            return <li key={`${title.id}-${index}`}>{titleCard}</li>;
+            return (
+              <li key={`${title.mediaType}-${title.id}-${index}`}>
+                {titleCard}
+              </li>
+            );
           })}
         {isLoading &&
           !isReachingEnd &&
