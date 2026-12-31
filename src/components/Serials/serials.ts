@@ -57,3 +57,30 @@ export const cardHref = (item: SerialCardItem): string =>
 
 export const cardImage = (item: SerialCardItem): string | null =>
   item.mediaType === 'manga' ? mangaCoverUrl(item.cover) : (item.image ?? null);
+
+/** One chapter row of an expanded volume tile; `title` is null where the source gives none ("Chapter N"). */
+export interface ChapterRow {
+  chapter: number;
+  title: string | null;
+}
+
+/**
+ * A volume's chapters in order: every whole chapter of its range plus its extras (10.5), each with the title
+ * scriptorium found on Wikipedia, if any.
+ */
+export const chapterRows = (
+  range: [number, number],
+  titles: { chapter: number; title: string }[] = [],
+  extras: number[] = []
+): ChapterRow[] => {
+  const byChapter = new Map(
+    titles.map((entry) => [entry.chapter, entry.title])
+  );
+  const numbers = new Set<number>(extras);
+  for (let chapter = range[0]; chapter <= range[1]; chapter++) {
+    numbers.add(chapter);
+  }
+  return [...numbers]
+    .sort((a, b) => a - b)
+    .map((chapter) => ({ chapter, title: byChapter.get(chapter) ?? null }));
+};

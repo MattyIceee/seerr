@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import {
   cardHref,
+  chapterRows,
   countSerialFilters,
   mangaCoverUrl,
   readSerialFilters,
@@ -51,5 +52,26 @@ describe('serials browse helpers', () => {
   it('prefers the large cover', () => {
     assert.equal(mangaCoverUrl({ small: 's', large: 'l' }), 'l');
     assert.equal(mangaCoverUrl(null), null);
+  });
+});
+
+describe('chapterRows', () => {
+  it('lists the range and extras in order with known titles', () => {
+    assert.deepEqual(
+      chapterRows(
+        [9, 11],
+        [
+          { chapter: 9, title: 'Femme Fatale' },
+          { chapter: 10.5, title: 'Extra' },
+        ],
+        [10.5]
+      ),
+      [
+        { chapter: 9, title: 'Femme Fatale' },
+        { chapter: 10, title: null },
+        { chapter: 10.5, title: 'Extra' },
+        { chapter: 11, title: null },
+      ]
+    );
   });
 });
