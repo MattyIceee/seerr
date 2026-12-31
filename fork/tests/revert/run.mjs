@@ -343,6 +343,18 @@ const bookSeed = `
   INSERT INTO "media_request" ("id", "status", "type", "mediaId", "requestedById", "modifiedById", "is4k")
   VALUES (1001, 1, 'book', 1001, 1, 2, false);
 
+  INSERT INTO "media" ("id", "mediaType", "externalSource", "externalId", "status", "status4k")
+  VALUES (1002, 'manga', 'mangabaka', '377', 1, 1),
+         (1003, 'comic', 'comicvine', '160294', 1, 1);
+
+  INSERT INTO "media_request" ("id", "status", "type", "mediaId", "requestedById", "modifiedById", "is4k")
+  VALUES (1002, 2, 'manga', 1002, 1, 2, false),
+         (1003, 1, 'comic', 1003, 1, 2, false);
+
+  INSERT INTO "serial_request" ("id", "requestId", "fromUnit", "toUnit", "extraUnits", "thothRequestId")
+  VALUES (1001, 1002, '1', NULL, '[]', 5),
+         (1002, 1003, '1', '12', '["Annual 1"]', NULL);
+
   INSERT INTO "edition_request" ("id", "requestId", "format", "hardcoverEditionId", "status", "asin")
   VALUES (1001, 1001, 'audiobook', 8001, 1, 'B000000001'),
          (1002, 1001, 'ebook', 8002, 1, NULL);
@@ -366,7 +378,7 @@ const bookSeed = `
          (25, 15, true, true, NULL, 'metron-new-this-week');
 
   UPDATE "user"
-  SET "permissionsExt" = 15, "bookQuotaLimit" = 2, "bookQuotaDays" = 7
+  SET "permissionsExt" = 255, "bookQuotaLimit" = 2, "bookQuotaDays" = 7
   WHERE "id" = 1;
 `;
 
@@ -417,11 +429,11 @@ const assertNoBookRows = async (database, databaseFile) => {
   const checks = [
     [
       'media',
-      `SELECT COUNT(*) AS "count" FROM "media" WHERE "mediaType" = 'book'`,
+      `SELECT COUNT(*) AS "count" FROM "media" WHERE "mediaType" IN ('book', 'manga', 'comic')`,
     ],
     [
       'media_request',
-      `SELECT COUNT(*) AS "count" FROM "media_request" WHERE "type" = 'book'`,
+      `SELECT COUNT(*) AS "count" FROM "media_request" WHERE "type" IN ('book', 'manga', 'comic')`,
     ],
     [
       'watchlist',
@@ -675,6 +687,12 @@ const runRoundTrip = async (database, databaseFile, withBookData) => {
       databaseFile,
       `SELECT COUNT(*) AS "count" FROM "media" WHERE "mediaType" = 'book'`
     );
+    const [serialRequests] = await execute(
+      database,
+      databaseFile,
+      'SELECT COUNT(*) AS "count" FROM "serial_request"'
+    );
+    assert.equal(Number(serialRequests.count), 2);
     const [editions] = await execute(
       database,
       databaseFile,
@@ -698,11 +716,11 @@ const runRoundTrip = async (database, databaseFile, withBookData) => {
     const [remainingBooks] = await execute(
       database,
       databaseFile,
-      `SELECT COUNT(*) AS "count" FROM "media" WHERE "mediaType" = 'book'`
+      `SELECT COUNT(*) AS "count" FROM "media" WHERE "mediaType" IN ('book', 'manga', 'comic')`
     );
     assert.equal(
       Number(remainingBooks.count),
-      1,
+      3,
       `${database} failed revert was not rolled back`
     );
     await execute(

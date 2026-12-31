@@ -125,6 +125,10 @@ export interface NabusSettings {
 export interface SerialsSettings {
   mangaEnabled: boolean;
   comicsEnabled: boolean;
+  /** Thoth, which fetches manga and comics. Its base URL, e.g. `http://thoth:8080`. */
+  thoth: { url: string; apiKey: string };
+  /** Requests that reach the latest unit also follow new ones (design D13). */
+  followFuture: boolean;
 }
 
 export interface BooksSettings {
@@ -405,6 +409,7 @@ export type JobId =
   | 'plex-audiobooks-full-scan'
   | 'kavita-recently-added'
   | 'kavita-full-scan'
+  | 'thoth-sync'
   | 'plex-watchlist-sync'
   | 'plex-refresh-token'
   | 'radarr-scan'
@@ -524,6 +529,8 @@ class Settings {
       serials: {
         mangaEnabled: false,
         comicsEnabled: false,
+        thoth: { url: '', apiKey: '' },
+        followFuture: true,
       },
       public: {
         initialized: false,
@@ -654,6 +661,9 @@ class Settings {
         },
         'kavita-full-scan': {
           schedule: '0 30 3 * * *',
+        },
+        'thoth-sync': {
+          schedule: '0 */5 * * * *',
         },
         'plex-watchlist-sync': {
           schedule: '0 */3 * * * *',

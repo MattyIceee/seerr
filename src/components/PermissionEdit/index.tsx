@@ -1,6 +1,7 @@
 import { bookPermissionMessages } from '@app/components/Books/permissionMessages';
 import type { PermissionItem } from '@app/components/PermissionOption';
 import PermissionOption from '@app/components/PermissionOption';
+import serialPermissionMessages from '@app/components/Serials/permissionMessages';
 import useSettings from '@app/hooks/useSettings';
 import type { User } from '@app/hooks/useUser';
 import { Permission, PermissionExt } from '@app/hooks/useUser';
@@ -211,6 +212,34 @@ export const PermissionEdit = ({
               },
             ]
           : []),
+        ...(settings.currentSettings.mangaEnabled && onUpdateExt
+          ? [
+              {
+                id: 'request-manga',
+                name: intl.formatMessage(serialPermissionMessages.requestManga),
+                description: intl.formatMessage(
+                  serialPermissionMessages.requestMangaDescription
+                ),
+                permission: Permission.NONE,
+                permissionExt: PermissionExt.REQUEST_MANGA,
+              },
+            ]
+          : []),
+        ...(settings.currentSettings.comicsEnabled && onUpdateExt
+          ? [
+              {
+                id: 'request-comics',
+                name: intl.formatMessage(
+                  serialPermissionMessages.requestComics
+                ),
+                description: intl.formatMessage(
+                  serialPermissionMessages.requestComicsDescription
+                ),
+                permission: Permission.NONE,
+                permissionExt: PermissionExt.REQUEST_COMIC,
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -282,6 +311,50 @@ export const PermissionEdit = ({
                   {
                     permissions: [],
                     permissionsExt: [PermissionExt.REQUEST_EBOOK],
+                    type: 'or' as const,
+                  },
+                ],
+              },
+            ]
+          : []),
+        ...(settings.currentSettings.mangaEnabled && onUpdateExt
+          ? [
+              {
+                id: 'autoapprovemanga',
+                name: intl.formatMessage(
+                  serialPermissionMessages.autoapproveManga
+                ),
+                description: intl.formatMessage(
+                  serialPermissionMessages.autoapproveMangaDescription
+                ),
+                permission: Permission.NONE,
+                permissionExt: PermissionExt.AUTO_APPROVE_MANGA,
+                requires: [
+                  {
+                    permissions: [],
+                    permissionsExt: [PermissionExt.REQUEST_MANGA],
+                    type: 'or' as const,
+                  },
+                ],
+              },
+            ]
+          : []),
+        ...(settings.currentSettings.comicsEnabled && onUpdateExt
+          ? [
+              {
+                id: 'autoapprovecomics',
+                name: intl.formatMessage(
+                  serialPermissionMessages.autoapproveComics
+                ),
+                description: intl.formatMessage(
+                  serialPermissionMessages.autoapproveComicsDescription
+                ),
+                permission: Permission.NONE,
+                permissionExt: PermissionExt.AUTO_APPROVE_COMIC,
+                requires: [
+                  {
+                    permissions: [],
+                    permissionsExt: [PermissionExt.REQUEST_COMIC],
                     type: 'or' as const,
                   },
                 ],

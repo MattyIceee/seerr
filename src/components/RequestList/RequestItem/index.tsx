@@ -5,6 +5,7 @@ import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ConfirmButton from '@app/components/Common/ConfirmButton';
 import RequestModal from '@app/components/RequestModal';
+import SerialRequestCard from '@app/components/Serials/SerialRequestCard';
 import StatusBadge from '@app/components/StatusBadge';
 import useDeepLinks from '@app/hooks/useDeepLinks';
 import useToasts from '@app/hooks/useToasts';
@@ -791,7 +792,13 @@ const MediaRequestItem = ({ request, revalidateList }: RequestItemProps) => {
 };
 
 const RequestItem = (props: RequestItemProps) =>
-  props.request.type === 'book' ? (
+  props.request.type === 'manga' || props.request.type === 'comic' ? (
+    <SerialRequestCard
+      request={props.request}
+      wide
+      revalidateList={props.revalidateList}
+    />
+  ) : props.request.type === 'book' ? (
     <BookRequestItem
       request={props.request}
       revalidateList={props.revalidateList}

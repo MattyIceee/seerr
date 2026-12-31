@@ -623,8 +623,12 @@ export class MediaRequest {
 
   @AfterInsert()
   public async notifyNewRequest(): Promise<void> {
-    // Sent by requestBook once its transaction has committed.
-    if (this.type === MediaType.BOOK) {
+    // Sent by requestBook / requestSerial once their transaction has committed.
+    if (
+      this.type === MediaType.BOOK ||
+      this.type === MediaType.MANGA ||
+      this.type === MediaType.COMIC
+    ) {
       return;
     }
 
@@ -721,8 +725,12 @@ export class MediaRequest {
 
   @AfterInsert()
   public async autoapprovalNotification(): Promise<void> {
-    // Sent by requestBook once its transaction has committed.
-    if (this.type === MediaType.BOOK) {
+    // Sent by requestBook / requestSerial once their transaction has committed.
+    if (
+      this.type === MediaType.BOOK ||
+      this.type === MediaType.MANGA ||
+      this.type === MediaType.COMIC
+    ) {
       return;
     }
 
@@ -840,6 +848,27 @@ export class MediaRequest {
         const { getBookNotificationInfo } =
           await import('@server/books/lib/notificationInfo');
         const info = await getBookNotificationInfo(media, entity.id);
+
+        notificationManager.sendNotification(type, {
+          media,
+          request: entity,
+          notifyAdmin,
+          notifySystem,
+          notifyUser: notifyAdmin ? undefined : entity.requestedBy,
+          event,
+          subject: info.subject,
+          message: info.message,
+          image: info.image,
+          extra: info.extra,
+        });
+      } else if (
+        entity.type === MediaType.MANGA ||
+        entity.type === MediaType.COMIC
+      ) {
+        // Loaded lazily: the serial modules import this entity.
+        const { getSerialNotificationInfo } =
+          await import('@server/serials/lib/notificationInfo');
+        const info = await getSerialNotificationInfo(media, entity.id);
 
         notificationManager.sendNotification(type, {
           media,

@@ -36,12 +36,16 @@ import Season from './Season';
 @Entity()
 @Check(
   'CHK_media_identity',
-  '"tmdbId" IS NOT NULL OR "hardcoverId" IS NOT NULL'
+  '"tmdbId" IS NOT NULL OR "hardcoverId" IS NOT NULL OR "externalId" IS NOT NULL'
 )
 @Index(['tmdbId', 'mediaType'])
 @Index('IDX_media_hardcover', ['hardcoverId', 'mediaType'], {
   unique: true,
   where: '"hardcoverId" IS NOT NULL',
+})
+@Index('IDX_media_external', ['externalSource', 'externalId'], {
+  unique: true,
+  where: '"externalId" IS NOT NULL',
 })
 class Media {
   public static async getRelatedMedia(
@@ -136,6 +140,13 @@ class Media {
 
   @Column({ nullable: true, type: 'int' })
   public hardcoverId?: number | null;
+
+  /** Manga and comics (fork): `mangabaka` or `comicvine`, with that provider's series ID as text. */
+  @Column({ nullable: true, type: 'varchar' })
+  public externalSource?: 'mangabaka' | 'comicvine' | null;
+
+  @Column({ nullable: true, type: 'varchar' })
+  public externalId?: string | null;
 
   @Column({ unique: true, nullable: true })
   @Index()
@@ -426,8 +437,11 @@ class Media {
         asins: (this.requests ?? [])
           .flatMap(
             (request) =>
-              (request as unknown as { editionRequests?: { asin?: string | null }[] })
-                .editionRequests ?? []
+              (
+                request as unknown as {
+                  editionRequests?: { asin?: string | null }[];
+                }
+              ).editionRequests ?? []
           )
           .map((editionRequest) => editionRequest.asin),
         hardcoverBookId: this.hardcoverId,

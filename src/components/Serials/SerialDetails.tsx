@@ -1,20 +1,30 @@
+import Badge from '@app/components/Common/Badge';
+import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import Tag from '@app/components/Common/Tag';
+import SerialRequestModal from '@app/components/Serials/SerialRequestModal';
+import { takenUnits } from '@app/components/Serials/requestUnits';
 import { mangaCoverUrl } from '@app/components/Serials/serials';
 import useSettings from '@app/hooks/useSettings';
+import { useUser } from '@app/hooks/useUser';
+import globalMessages from '@app/i18n/globalMessages';
 import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
+import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { canRequestSerial } from '@server/books/lib/permissionsExt';
+import { MediaStatus } from '@server/constants/media';
 import type {
   ComicIssueList,
   ComicSeries,
   MangaSeries,
   MangaVolumeMap,
 } from '@server/serials/api/scriptorium';
+import type { SerialMediaInfo } from '@server/serials/lib/mediaInfo';
 import axios from 'axios';
 import { useRouter } from 'next/router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
@@ -41,6 +51,8 @@ const messages = defineMessages('components.Serials.SerialDetails', {
   jpDate: 'JP {date}',
   enDate: 'EN {date}',
   issue: '#{number}',
+  request: 'Request',
+  requestMore: 'Request More',
 });
 
 /** Text only: ComicVine and MangaBaka descriptions can carry markup, which is never rendered as HTML. */
@@ -59,6 +71,8 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
 
 interface LayoutProps {
   title: string;
+  status?: ReactNode;
+  actions?: ReactNode;
   year?: number | null;
   image?: string | null;
   attributes: string[];
@@ -71,6 +85,8 @@ interface LayoutProps {
 
 const DetailLayout = ({
   title,
+  status,
+  actions,
   year,
   image,
   attributes,
@@ -99,6 +115,7 @@ const DetailLayout = ({
           />
         </div>
         <div className="media-title">
+          {status && <div className="media-status">{status}</div>}
           <h1 data-testid="media-title">
             {title}{' '}
             {year != null && <span className="media-year">({year})</span>}
@@ -107,6 +124,7 @@ const DetailLayout = ({
             {attributes.filter(Boolean).join(' | ')}
           </span>
         </div>
+        {actions && <div className="media-actions">{actions}</div>}
       </div>
       <div className="media-overview">
         <div className="media-overview-left">
@@ -137,6 +155,72 @@ const DetailLayout = ({
 const errorStatus = (error: unknown) =>
   (axios.isAxiosError(error) && error.response?.status) || 500;
 
+const STATUS_BADGES: Partial<
+  Record<
+    MediaStatus,
+    {
+      type: 'warning' | 'primary' | 'success';
+      message: keyof typeof globalMessages;
+    }
+  >
+> = {
+  [MediaStatus.PENDING]: { type: 'warning', message: 'requested' },
+  [MediaStatus.PROCESSING]: { type: 'primary', message: 'processing' },
+  [MediaStatus.PARTIALLY_AVAILABLE]: {
+    type: 'success',
+    message: 'partiallyavailable',
+  },
+  [MediaStatus.AVAILABLE]: { type: 'success', message: 'available' },
+};
+
+/** The series' status in Seerr, or a pending badge while only pending requests exist. */
+const SerialStatus = ({ mediaInfo }: { mediaInfo?: SerialMediaInfo }) => {
+  const intl = useIntl();
+  if (!mediaInfo) {
+    return null;
+  }
+  const status =
+    mediaInfo.status === MediaStatus.UNKNOWN && mediaInfo.requests.length
+      ? MediaStatus.PENDING
+      : (mediaInfo.status as MediaStatus);
+  const badge = STATUS_BADGES[status];
+  return badge ? (
+    <Badge badgeType={badge.type}>
+      {intl.formatMessage(globalMessages[badge.message])}
+    </Badge>
+  ) : null;
+};
+
+const RequestButton = ({
+  type,
+  mediaInfo,
+  onClick,
+}: {
+  type: 'manga' | 'comic';
+  mediaInfo?: SerialMediaInfo;
+  onClick: () => void;
+}) => {
+  const intl = useIntl();
+  const { user } = useUser();
+  if (!user || !canRequestSerial(user, type)) {
+    return null;
+  }
+  const taken = takenUnits(mediaInfo?.requests);
+  if (taken.all) {
+    return null;
+  }
+  return (
+    <Button buttonType="primary" onClick={onClick}>
+      <ArrowDownTrayIcon />
+      <span>
+        {intl.formatMessage(
+          mediaInfo?.requests.length ? messages.requestMore : messages.request
+        )}
+      </span>
+    </Button>
+  );
+};
+
 const capitalize = (value?: string | null) =>
   value ? value.charAt(0).toUpperCase() + value.slice(1) : '';
 
@@ -152,9 +236,10 @@ export const MangaDetails = () => {
   const settings = useSettings();
   const id = useSeriesId();
   const enabled = settings.currentSettings.mangaEnabled;
-  const { data, error } = useSWR<MangaSeries>(
-    enabled && id ? `/api/v1/manga/series/${id}` : null
-  );
+  const { data, error, mutate } = useSWR<
+    MangaSeries & { mediaInfo?: SerialMediaInfo }
+  >(enabled && id ? `/api/v1/manga/series/${id}` : null);
+  const [requesting, setRequesting] = useState(false);
   const { data: map, error: mapError } = useSWR<MangaVolumeMap>(
     enabled && id ? `/api/v1/manga/series/${id}/volumes` : null
   );
@@ -173,6 +258,34 @@ export const MangaDetails = () => {
 
   return (
     <DetailLayout
+      status={<SerialStatus mediaInfo={data.mediaInfo} />}
+      actions={
+        <>
+          <RequestButton
+            type="manga"
+            mediaInfo={data.mediaInfo}
+            onClick={() => setRequesting(true)}
+          />
+          <SerialRequestModal
+            show={requesting}
+            type="manga"
+            seriesId={data.id}
+            title={data.title}
+            volumes={
+              map?.mode === 'volumes'
+                ? map.volumes.map((volume) => String(volume.volume))
+                : null
+            }
+            loose={map?.loose}
+            requests={data.mediaInfo?.requests}
+            onComplete={() => {
+              setRequesting(false);
+              mutate();
+            }}
+            onCancel={() => setRequesting(false)}
+          />
+        </>
+      }
       title={data.title}
       year={data.year}
       image={mangaCoverUrl(data.cover)}
@@ -289,9 +402,10 @@ export const ComicDetails = () => {
   const settings = useSettings();
   const id = useSeriesId();
   const enabled = settings.currentSettings.comicsEnabled;
-  const { data, error } = useSWR<ComicSeries>(
-    enabled && id ? `/api/v1/comics/series/${id}` : null
-  );
+  const { data, error, mutate } = useSWR<
+    ComicSeries & { mediaInfo?: SerialMediaInfo }
+  >(enabled && id ? `/api/v1/comics/series/${id}` : null);
+  const [requesting, setRequesting] = useState(false);
   const { data: issues, error: issuesError } = useSWR<ComicIssueList>(
     enabled && id ? `/api/v1/comics/series/${id}/issues` : null
   );
@@ -313,6 +427,28 @@ export const ComicDetails = () => {
 
   return (
     <DetailLayout
+      status={<SerialStatus mediaInfo={data.mediaInfo} />}
+      actions={
+        <>
+          <RequestButton
+            type="comic"
+            mediaInfo={data.mediaInfo}
+            onClick={() => setRequesting(true)}
+          />
+          <SerialRequestModal
+            show={requesting}
+            type="comic"
+            seriesId={data.cvId}
+            title={data.displayName}
+            requests={data.mediaInfo?.requests}
+            onComplete={() => {
+              setRequesting(false);
+              mutate();
+            }}
+            onCancel={() => setRequesting(false)}
+          />
+        </>
+      }
       title={data.displayName}
       image={data.image}
       attributes={[data.publisher ?? '', data.imprint ?? '']}

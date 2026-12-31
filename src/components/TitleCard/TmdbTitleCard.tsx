@@ -37,12 +37,19 @@ const TmdbTitleCard = ({
   const url =
     type === 'movie' ? `/api/v1/movie/${tmdbId}` : `/api/v1/tv/${tmdbId}`;
   const { data: title, error } = useSWR<MovieDetails | TvDetails>(
-    inView && id != null && tmdbId != null && type !== MediaType.BOOK
+    inView &&
+      id != null &&
+      tmdbId != null &&
+      (type === MediaType.MOVIE || type === MediaType.TV)
       ? url
       : null
   );
 
-  if (id == null || tmdbId == null || type === MediaType.BOOK) {
+  if (
+    id == null ||
+    tmdbId == null ||
+    (type !== MediaType.MOVIE && type !== MediaType.TV)
+  ) {
     return null;
   }
 

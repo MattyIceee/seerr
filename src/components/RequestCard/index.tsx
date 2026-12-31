@@ -5,6 +5,7 @@ import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import Tooltip from '@app/components/Common/Tooltip';
 import RequestModal from '@app/components/RequestModal';
+import SerialRequestCard from '@app/components/Serials/SerialRequestCard';
 import StatusBadge from '@app/components/StatusBadge';
 import useDeepLinks from '@app/hooks/useDeepLinks';
 import useToasts from '@app/hooks/useToasts';
@@ -647,6 +648,8 @@ const MediaRequestCard = ({ request, onTitleData }: RequestCardProps) => {
 const RequestCard = (props: RequestCardProps) =>
   props.request.type === 'book' ? (
     <BookRequestCard request={props.request} />
+  ) : props.request.type === 'manga' || props.request.type === 'comic' ? (
+    <SerialRequestCard request={props.request} />
   ) : (
     <MediaRequestCard {...props} />
   );

@@ -1,6 +1,10 @@
 import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
-import { hidesBooks, requestCountCondition } from '@server/books/lib/apiCompat';
+import {
+  HIDDEN_TYPES,
+  hidesBooks,
+  requestCountCondition,
+} from '@server/books/lib/apiCompat';
 import { updateBookRequestStatus } from '@server/books/lib/bookRequest';
 import { attachBookEditionRequests } from '@server/books/lib/requestEditions';
 import { refreshBookStatus } from '@server/books/lib/status';
@@ -29,6 +33,7 @@ import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
+import { attachSerialRequests } from '@server/serials/lib/mediaInfo';
 import requestLock, {
   mediaKey,
   mediaLock,
@@ -194,8 +199,8 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
       }
 
       if (hidesBooks(req)) {
-        query = query.andWhere('request.type != :hiddenType', {
-          hiddenType: MediaType.BOOK,
+        query = query.andWhere('request.type NOT IN (:...hiddenTypes)', {
+          hiddenTypes: HIDDEN_TYPES,
         });
       }
 
@@ -309,7 +314,9 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
           results: requestCount,
           page: Math.ceil(skip / pageSize) + 1,
         },
-        results: await attachBookEditionRequests(mappedRequests),
+        results: await attachSerialRequests(
+          await attachBookEditionRequests(mappedRequests)
+        ),
         serviceErrors: {
           radarr: radarrServers
             .filter((s) => !s.profiles)
@@ -493,7 +500,9 @@ requestRoutes.get('/:requestId', async (req, res, next) => {
       });
     }
 
-    const [withEditions] = await attachBookEditionRequests([request]);
+    const [withEditions] = await attachSerialRequests(
+      await attachBookEditionRequests([request])
+    );
 
     return res.status(200).json(withEditions);
   } catch (e) {

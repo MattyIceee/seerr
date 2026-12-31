@@ -126,7 +126,11 @@ app.use(
 );
 
 beforeEach(() => {
-  settings.serials = { mangaEnabled: true, comicsEnabled: true };
+  settings.serials = {
+    ...structuredClone(original.serials),
+    mangaEnabled: true,
+    comicsEnabled: true,
+  };
   settings.books = {
     ...structuredClone(original.books),
     scriptorium: { url: 'http://scriptorium.test', apiKey: 'test-key' },
@@ -207,10 +211,10 @@ describe('manga and comics browse routes', () => {
   });
 
   it('answers 404 while a section is off, forced off or without scriptorium', async () => {
-    settings.serials = { mangaEnabled: false, comicsEnabled: true };
+    settings.serials = { ...settings.serials, mangaEnabled: false };
     assert.equal((await request(app).get('/api/v1/manga/lists')).status, 404);
     assert.equal((await request(app).get('/api/v1/comics/lists')).status, 200);
-    settings.serials = { mangaEnabled: true, comicsEnabled: true };
+    settings.serials = { ...settings.serials, mangaEnabled: true };
     process.env.MANGA_FORCE_DISABLED = 'true';
     assert.equal((await request(app).get('/api/v1/manga/lists')).status, 404);
     delete process.env.MANGA_FORCE_DISABLED;

@@ -26,12 +26,12 @@ WHERE "issueId" IN (
   SELECT "issue"."id"
   FROM "issue"
   INNER JOIN "media" ON "media"."id" = "issue"."mediaId"
-  WHERE "media"."mediaType" = 'book'
+  WHERE "media"."mediaType" IN ('book', 'manga', 'comic')
 );
 
 DELETE FROM "issue"
 WHERE "mediaId" IN (
-  SELECT "id" FROM "media" WHERE "mediaType" = 'book'
+  SELECT "id" FROM "media" WHERE "mediaType" IN ('book', 'manga', 'comic')
 );
 
 DELETE FROM "season_request"
@@ -39,26 +39,26 @@ WHERE "requestId" IN (
   SELECT "media_request"."id"
   FROM "media_request"
   INNER JOIN "media" ON "media"."id" = "media_request"."mediaId"
-  WHERE "media"."mediaType" = 'book'
+  WHERE "media"."mediaType" IN ('book', 'manga', 'comic')
 );
 
 DELETE FROM "media_request"
 WHERE "mediaId" IN (
-  SELECT "id" FROM "media" WHERE "mediaType" = 'book'
+  SELECT "id" FROM "media" WHERE "mediaType" IN ('book', 'manga', 'comic')
 );
 
 DELETE FROM "watchlist"
-WHERE "mediaType" = 'book'
-  OR "mediaId" IN (SELECT "id" FROM "media" WHERE "mediaType" = 'book');
+WHERE "mediaType" IN ('book', 'manga', 'comic')
+  OR "mediaId" IN (SELECT "id" FROM "media" WHERE "mediaType" IN ('book', 'manga', 'comic'));
 
 DELETE FROM "blocklist"
-WHERE "mediaType" = 'book'
-  OR "mediaId" IN (SELECT "id" FROM "media" WHERE "mediaType" = 'book');
+WHERE "mediaType" IN ('book', 'manga', 'comic')
+  OR "mediaId" IN (SELECT "id" FROM "media" WHERE "mediaType" IN ('book', 'manga', 'comic'));
 
 DELETE FROM "season"
-WHERE "mediaId" IN (SELECT "id" FROM "media" WHERE "mediaType" = 'book');
+WHERE "mediaId" IN (SELECT "id" FROM "media" WHERE "mediaType" IN ('book', 'manga', 'comic'));
 
-DELETE FROM "media" WHERE "mediaType" = 'book';
+DELETE FROM "media" WHERE "mediaType" IN ('book', 'manga', 'comic');
 
 -- Fork Discover sliders: BOOK_LIST (22), BOOK_GENRES (23), MANGA_LIST (24) and COMIC_LIST (25).
 DELETE FROM "discover_slider" WHERE "type" IN (22, 23, 24, 25);
@@ -67,6 +67,7 @@ DELETE FROM "discover_slider" WHERE "type" IN (22, 23, 24, 25);
 -- them (the edition.hardcoverEditionId nullability, the partial unique index
 -- IDX_edition_media_book_level_format and edition_request.asin). Rows with a
 -- NULL hardcoverEditionId were deleted above, so no NOT NULL restore is needed.
+DROP TABLE "serial_request";
 DROP TABLE "edition_request";
 DROP TABLE "edition";
 
