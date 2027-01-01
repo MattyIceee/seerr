@@ -57,7 +57,7 @@ const messages = defineMessages('components.Serials.SerialDetails', {
   tbd: 'TBD',
   chapterNumber: 'Chapter {number}',
   showChapters: 'Show chapters',
-  chaptersOnly: 'This series is tracked by chapter: it has no volumes.',
+  wholeSeries: 'Whole series',
   volumesUnavailable: 'The volume list is not available right now.',
   issuesUnavailable: 'The issue list is not available right now.',
   jpDate: 'Japan: {date}',
@@ -489,10 +489,17 @@ export const MangaDetails = () => {
         </p>
       ) : !map ? (
         <LoadingSpinner />
-      ) : map.mode === 'chapters' ? (
-        <p className="text-gray-400">
-          {intl.formatMessage(messages.chaptersOnly)}
-        </p>
+      ) : map.volumes.length === 0 && !map.loose ? (
+        // No volume map (none found, or none trustworthy): one bucket for the whole series, which is what a
+        // request asks for.
+        <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <VolumeTile
+            title={intl.formatMessage(messages.wholeSeries)}
+            chapters={data.totalChapters ? [1, data.totalChapters] : null}
+            available={data.mediaInfo?.status === MediaStatus.AVAILABLE}
+            muted
+          />
+        </ul>
       ) : (
         <>
           <ul
