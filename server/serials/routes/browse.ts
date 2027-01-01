@@ -22,7 +22,6 @@ import {
   SerialsDisabledError,
   ThothNotConfiguredError,
   requestSerial,
-  stopFollowing,
   type SerialMediaType,
   type SerialRequestBody,
 } from '@server/serials/lib/serialRequest';
@@ -149,34 +148,6 @@ const thothOptionsRoute =
     }
   };
 
-/** `POST /series/:id/stop-following`: admins stop Thoth following a series. */
-const stopFollowingRoute =
-  (type: SerialMediaType, createThoth: () => ThothClient) =>
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      await stopFollowing(
-        type,
-        parse(IdSchema, req.params.id),
-        req.user as NonNullable<Request['user']>,
-        { scriptorium: createSerialsClient, thoth: createThoth }
-      );
-      return res.status(204).send();
-    } catch (error) {
-      const status =
-        error instanceof SerialsDisabledError ||
-        error instanceof SerialNotFoundError
-          ? 404
-          : error instanceof RequestPermissionError
-            ? 403
-            : error instanceof ThothNotConfiguredError
-              ? 503
-              : error instanceof ZodRequestError
-                ? 400
-                : 502;
-      return next({ status, message: error.message });
-    }
-  };
-
 /** `POST /request`: records a manga or comic request (and sends an auto-approved one to Thoth). */
 const requestRoute =
   (
@@ -260,10 +231,6 @@ export const createMangaRoutes = (
     '/request',
     requestRoute(MediaType.MANGA, createClient, createThoth)
   );
-  routes.post(
-    '/series/:id/stop-following',
-    stopFollowingRoute(MediaType.MANGA, createThoth)
-  );
   routes.get('/thoth-options', thothOptionsRoute(createThoth));
   return routes;
 };
@@ -326,10 +293,6 @@ export const createComicRoutes = (
   routes.post(
     '/request',
     requestRoute(MediaType.COMIC, createClient, createThoth)
-  );
-  routes.post(
-    '/series/:id/stop-following',
-    stopFollowingRoute(MediaType.COMIC, createThoth)
   );
   routes.get('/thoth-options', thothOptionsRoute(createThoth));
   return routes;

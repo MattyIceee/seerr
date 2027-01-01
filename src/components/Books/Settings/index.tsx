@@ -36,9 +36,9 @@ type KavitaTestResult =
   | { ok: false; error?: string };
 
 const messages = defineMessages('components.Books.Settings', {
-  booksSettings: 'Books',
+  booksSettings: 'Books & Comics',
   booksSettingsDescription:
-    'Configure book metadata, request permissions, and availability services.',
+    'Configure books, audiobooks, manga and comics: metadata, request permissions, and availability services.',
   books: 'Books',
   booksDescription:
     'Enable book requests. Books can only be enabled after the scriptorium connection test succeeds.',
@@ -86,9 +86,9 @@ const messages = defineMessages('components.Books.Settings', {
   jellyfinAudiobookLibrariesEmpty:
     'No Jellyfin music libraries were found. Sync Jellyfin libraries in Jellyfin settings first.',
   jellyfinAudiobookLibrariesLoadFailed: 'Unable to load Jellyfin libraries.',
-  defaultBookQuota: 'Default book quota',
+  defaultBookQuota: 'Default quota',
   defaultBookQuotaDescription:
-    'Set the default request limit and time period for new users.',
+    'Set the default request limit and time period for new users. Book, audiobook, manga and comic requests all count toward it.',
   loadFailed: 'Unable to load books settings.',
   settingsSaved: 'Books settings saved successfully.',
   settingsSaveFailed: 'Unable to save books settings.',

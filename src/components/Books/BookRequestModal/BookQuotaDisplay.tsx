@@ -8,9 +8,9 @@ import { useIntl } from 'react-intl';
 
 const messages = defineMessages('components.Books.BookRequestModal', {
   requestsremaining:
-    '{remaining, plural, =0 {No} other {<strong>#</strong>}} book {remaining, plural, one {request} other {requests}} remaining',
+    '{remaining, plural, =0 {No} other {<strong>#</strong>}} {remaining, plural, one {request} other {requests}} remaining',
   allowedRequests:
-    'You are allowed to request <strong>{limit}</strong> {limit, plural, one {book} other {books}}{days, plural, =0 {} one { every day} other { every <strong>{days}</strong> days}}.',
+    'You are allowed <strong>{limit}</strong> {limit, plural, one {request} other {requests}}{days, plural, =0 {} one { every day} other { every <strong>{days}</strong> days}} for books, manga and comics combined.',
   quotaLink:
     'You can view a summary of your request limits on your <ProfileLink>profile page</ProfileLink>.',
 });

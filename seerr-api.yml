@@ -10331,30 +10331,6 @@ paths:
           description: 'Thoth refused or could not be reached'
         '503':
           description: 'Thoth is not configured'
-  /manga/series/{seriesId}/stop-following:
-    post:
-      summary: 'Stop Thoth following a manga series'
-      description: 'By MangaBaka ID. Admins (manage requests) only: Thoth stops adding new units and the series requests no longer follow (fork).'
-      tags:
-        - manga
-      parameters:
-        - in: path
-          name: seriesId
-          required: true
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        '204':
-          description: 'Thoth no longer follows the series'
-        '403':
-          description: 'Not allowed'
-        '404':
-          description: 'The section is disabled, or Thoth is not following the series'
-        '502':
-          description: 'Thoth refused or could not be reached'
-        '503':
-          description: 'Thoth is not configured'
   /manga/series/{seriesId}:
     get:
       summary: 'Get a manga series'
@@ -10554,30 +10530,6 @@ paths:
                 additionalProperties: true
         '403':
           description: 'Not allowed'
-        '502':
-          description: 'Thoth refused or could not be reached'
-        '503':
-          description: 'Thoth is not configured'
-  /comics/series/{seriesId}/stop-following:
-    post:
-      summary: 'Stop Thoth following a comics series'
-      description: 'By ComicVine ID. Admins (manage requests) only: Thoth stops adding new units and the series requests no longer follow (fork).'
-      tags:
-        - comics
-      parameters:
-        - in: path
-          name: seriesId
-          required: true
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        '204':
-          description: 'Thoth no longer follows the series'
-        '403':
-          description: 'Not allowed'
-        '404':
-          description: 'The section is disabled, or Thoth is not following the series'
         '502':
           description: 'Thoth refused or could not be reached'
         '503':
