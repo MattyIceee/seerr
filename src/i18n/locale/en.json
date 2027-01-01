@@ -1339,6 +1339,7 @@
   "components.Settings.SettingsJobsCache.jobtype": "Type",
   "components.Settings.SettingsJobsCache.kavita-full-scan": "Kavita Full Library Scan",
   "components.Settings.SettingsJobsCache.kavita-recently-added": "Kavita Recently Added Scan",
+  "components.Settings.SettingsJobsCache.kavita-serials-scan": "Kavita Manga & Comics Scan",
   "components.Settings.SettingsJobsCache.misses": "Misses",
   "components.Settings.SettingsJobsCache.nextexecution": "Next Execution",
   "components.Settings.SettingsJobsCache.plex-audiobooks-full-scan": "Plex Audiobooks Full Library Scan",

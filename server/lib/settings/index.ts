@@ -410,6 +410,7 @@ export type JobId =
   | 'kavita-recently-added'
   | 'kavita-full-scan'
   | 'thoth-sync'
+  | 'kavita-serials-scan'
   | 'plex-watchlist-sync'
   | 'plex-refresh-token'
   | 'radarr-scan'
@@ -664,6 +665,9 @@ class Settings {
         },
         'thoth-sync': {
           schedule: '0 */5 * * * *',
+        },
+        'kavita-serials-scan': {
+          schedule: '0 */30 * * * *',
         },
         'plex-watchlist-sync': {
           schedule: '0 */3 * * * *',

@@ -18,6 +18,7 @@ import {
   BookOpenIcon,
   ChevronDownIcon,
 } from '@heroicons/react/24/outline';
+import { CheckCircleIcon } from '@heroicons/react/24/solid';
 import { canRequestSerial } from '@server/books/lib/permissionsExt';
 import { MediaStatus } from '@server/constants/media';
 import type {
@@ -238,7 +239,7 @@ const RequestButton = ({
   if (!user || !canRequestSerial(user, type)) {
     return null;
   }
-  const taken = takenUnits(mediaInfo?.requests);
+  const taken = takenUnits(mediaInfo?.requests, mediaInfo?.units);
   if (taken.all) {
     return null;
   }
@@ -291,6 +292,7 @@ const VolumeTile = ({
   extras,
   date,
   muted,
+  available,
 }: {
   title: string;
   chapters?: [number, number] | null;
@@ -298,6 +300,7 @@ const VolumeTile = ({
   extras?: number[];
   date?: string;
   muted?: boolean;
+  available?: boolean;
 }) => {
   const intl = useIntl();
   const [open, setOpen] = useState(false);
@@ -332,6 +335,13 @@ const VolumeTile = ({
           )}
           {date && <div className="text-xs text-gray-400">{date}</div>}
         </div>
+        {available && (
+          <CheckCircleIcon
+            className="h-5 w-5 flex-shrink-0 text-green-500"
+            aria-label={intl.formatMessage(globalMessages.available)}
+            role="img"
+          />
+        )}
         {chapters && (
           <ChevronDownIcon
             className={`h-5 w-5 flex-shrink-0 text-gray-400 transition-transform ${
@@ -388,6 +398,7 @@ export const MangaDetails = () => {
   if (!data) {
     return <LoadingSpinner />;
   }
+  const held = takenUnits([], data.mediaInfo?.units);
 
   const english = data.publishers?.filter((p) => p.language === 'en') ?? [];
   const volumes = map?.mode === 'volumes' ? map.volumes : [];
@@ -420,6 +431,7 @@ export const MangaDetails = () => {
             loose={map?.loose}
             ongoing={ONGOING.includes(data.status)}
             requests={data.mediaInfo?.requests}
+            held={data.mediaInfo?.units}
             onComplete={() => {
               setRequesting(false);
               mutate();
@@ -495,6 +507,7 @@ export const MangaDetails = () => {
                 chapters={volume.chapters}
                 titles={volume.chapterTitles}
                 extras={volume.extraChapters}
+                available={held.available(String(volume.volume))}
                 date={
                   volume.enDate
                     ? intl.formatMessage(messages.enDate, {
@@ -513,6 +526,7 @@ export const MangaDetails = () => {
                 title={intl.formatMessage(messages.tbdVolume)}
                 chapters={[map.loose.from, map.loose.to]}
                 titles={map.looseChapterTitles}
+                available={held.looseAvailable}
                 muted
               />
             )}
@@ -586,6 +600,7 @@ export const ComicDetails = () => {
             units={issueRows}
             ongoing={ONGOING.includes(data.status)}
             requests={data.mediaInfo?.requests}
+            held={data.mediaInfo?.units}
             onComplete={() => {
               setRequesting(false);
               mutate();

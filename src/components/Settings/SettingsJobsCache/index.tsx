@@ -84,6 +84,7 @@ const messages: { [messageName: string]: MessageDescriptor } = defineMessages(
     'kavita-recently-added': 'Kavita Recently Added Scan',
     'kavita-full-scan': 'Kavita Full Library Scan',
     'thoth-sync': 'Thoth Sync',
+    'kavita-serials-scan': 'Kavita Manga & Comics Scan',
     'plex-watchlist-sync': 'Plex Watchlist Sync',
     'plex-refresh-token': 'Plex Refresh Token',
     'jellyfin-full-scan': 'Jellyfin Full Library Scan',

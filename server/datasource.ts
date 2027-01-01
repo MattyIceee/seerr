@@ -15,6 +15,7 @@ import { UserSettings } from '@server/entity/UserSettings';
 import { Watchlist } from '@server/entity/Watchlist';
 import Edition from '@server/entity/books/Edition';
 import EditionRequest from '@server/entity/books/EditionRequest';
+import MediaUnit from '@server/entity/serials/MediaUnit';
 import SerialRequest from '@server/entity/serials/SerialRequest';
 import { SerialRequestSubscriber } from '@server/serials/subscriber/SerialRequestSubscriber';
 import { IssueCommentSubscriber } from '@server/subscriber/IssueCommentSubscriber';
@@ -38,6 +39,7 @@ const entities = [
   IssueComment,
   Media,
   MediaRequest,
+  MediaUnit,
   OverrideRule,
   Season,
   SeasonRequest,
