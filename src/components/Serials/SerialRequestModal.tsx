@@ -5,10 +5,12 @@ import {
   toRequestUnits,
 } from '@app/components/Serials/requestUnits';
 import useToasts from '@app/hooks/useToasts';
+import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition } from '@headlessui/react';
 import { MediaRequestStatus } from '@server/constants/media';
+import type { ThothProfile, ThothRootFolder } from '@server/serials/api/thoth';
 import type {
   SerialRequestInfo,
   SerialUnitInfo,
@@ -16,9 +18,12 @@ import type {
 import axios from 'axios';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
+import useSWR from 'swr';
 
 const messages = defineMessages('components.Serials.SerialRequestModal', {
   request: 'Request {title}',
+  rootFolder: 'Root Folder',
+  profile: 'Quality Profile',
   requesting: 'Requesting…',
   requestButton: 'Request',
   allVolumes: 'All volumes',
@@ -55,6 +60,8 @@ export interface SerialRequestModalProps {
   requests?: SerialRequestInfo[];
   /** What Kavita already holds (`media_unit`): shown as available, not requestable. */
   held?: SerialUnitInfo[];
+  /** Thoth's kind for the series (light novels are manga with format `novel`), for the root folder/profile choice. */
+  thothKind?: 'manga' | 'novel' | 'comic';
   onComplete: () => void;
   onCancel: () => void;
 }
@@ -142,6 +149,7 @@ const SerialRequestModalContent = ({
   ongoing,
   requests,
   held,
+  thothKind,
   onComplete,
   onCancel,
 }: SerialRequestModalProps) => {
@@ -156,6 +164,24 @@ const SerialRequestModalContent = ({
   const [chosen, setChosen] = useState<string[]>([]);
   const [withLoose, setWithLoose] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { hasPermission } = useUser();
+  const advanced = hasPermission(
+    [Permission.REQUEST_ADVANCED, Permission.MANAGE_REQUESTS],
+    { type: 'or' }
+  );
+  const kind = thothKind ?? (type === 'comic' ? 'comic' : 'manga');
+  const { data: options } = useSWR<{
+    rootFolders: ThothRootFolder[];
+    profiles: ThothProfile[];
+  }>(
+    advanced
+      ? `/api/v1/${type === 'manga' ? 'manga' : 'comics'}/thoth-options`
+      : null
+  );
+  const folders = options?.rootFolders.filter((f) => f.kind === kind) ?? [];
+  const profiles = options?.profiles.filter((p) => p.kind === kind) ?? [];
+  const [rootFolder, setRootFolder] = useState<string>();
+  const [profileId, setProfileId] = useState<number>();
 
   /** Leaving "all": every open unit stays chosen except the one being switched off. */
   const leaveAll = () => {
@@ -205,7 +231,7 @@ const SerialRequestModalContent = ({
     try {
       await axios.post(
         `/api/v1/${type === 'manga' ? 'manga' : 'comics'}/request`,
-        { seriesId, ...body() }
+        { seriesId, ...body(), rootFolder, profileId }
       );
       addToast(intl.formatMessage(messages.requested, { title }), {
         appearance: 'success',
@@ -245,6 +271,38 @@ const SerialRequestModalContent = ({
       )}
       okButtonType="primary"
     >
+      {!taken.all && (folders.length > 1 || profiles.length > 1) && (
+        <div className="mb-4 grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm text-gray-300">
+            {intl.formatMessage(messages.rootFolder)}
+            <select
+              className="mt-1"
+              value={rootFolder ?? folders[0]?.path ?? ''}
+              onChange={(event) => setRootFolder(event.target.value)}
+            >
+              {folders.map((folder) => (
+                <option key={folder.id} value={folder.path}>
+                  {folder.path}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm text-gray-300">
+            {intl.formatMessage(messages.profile)}
+            <select
+              className="mt-1"
+              value={profileId ?? profiles[0]?.id ?? ''}
+              onChange={(event) => setProfileId(Number(event.target.value))}
+            >
+              {profiles.map((profile) => (
+                <option key={profile.id} value={profile.id}>
+                  {profile.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       {taken.all ? (
         <p>{intl.formatMessage(messages.nothing)}</p>
       ) : (

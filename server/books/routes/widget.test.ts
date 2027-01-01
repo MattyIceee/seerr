@@ -8,6 +8,7 @@ import {
   getWidgetRequests,
   type WidgetBookClient,
   type WidgetRequest,
+  type WidgetSerialsClient,
   type WidgetTmdbClient,
 } from '@server/books/lib/widgetRequests';
 import {
@@ -78,6 +79,30 @@ const tmdb = {
   },
 } as unknown as TheMovieDb as WidgetTmdbClient;
 
+const serialsClient = (): WidgetSerialsClient => ({
+  getMangaSeries: async (id) =>
+    ({
+      id,
+      title: 'One Piece',
+      authors: ['Eiichiro Oda'],
+      year: 1997,
+      format: 'manga',
+      status: 'releasing',
+      licensedEn: true,
+      cover: { large: 'https://assets.example.invalid/one-piece.jpg' },
+      bannerImage: 'https://assets.example.invalid/banner.jpg',
+    }) as Awaited<ReturnType<WidgetSerialsClient['getMangaSeries']>>,
+  getComicSeries: async (cvId) =>
+    ({
+      cvId,
+      name: 'Absolute Batman',
+      displayName: 'Absolute Batman (2024)',
+      yearBegan: 2024,
+      publisher: 'DC Comics',
+      image: 'https://assets.example.invalid/batman.jpg',
+    }) as Awaited<ReturnType<WidgetSerialsClient['getComicSeries']>>,
+});
+
 /** The validator as `server/index.ts` sets it up: it can change the query. */
 const createApp = (): Express => {
   const app = express();
@@ -97,7 +122,7 @@ const createApp = (): Express => {
     '/api/v1/widget',
     isAuthenticated(),
     createWidgetRoutes((user, options) =>
-      getWidgetRequests(user, options, tmdb, bookClient)
+      getWidgetRequests(user, options, tmdb, bookClient, serialsClient)
     )
   );
   app.use(
@@ -373,7 +398,19 @@ describe('GET /widget/requests', () => {
     assert.deepStrictEqual(booksBatchCalls, []);
   });
 
-  it('leaves manga and comic requests out', async () => {
+  it('lists manga and comic requests with their series details', async () => {
+    const settings = getSettings();
+    const savedBooks = structuredClone(settings.books);
+    const savedSerials = structuredClone(settings.serials);
+    settings.books.scriptorium = {
+      ...settings.books.scriptorium,
+      url: 'http://scriptorium.invalid',
+    };
+    settings.serials = {
+      ...settings.serials,
+      mangaEnabled: true,
+      comicsEnabled: true,
+    };
     await seed(MediaType.MOVIE);
     const requestedBy = await getRepository(User).findOneOrFail({
       where: { email: 'demo@seerr.dev' },
@@ -401,9 +438,32 @@ describe('GET /widget/requests', () => {
       );
     }
 
-    assert.deepStrictEqual(typesOf((await withKey('/widget/requests')).body), [
+    const res = await withKey('/widget/requests');
+    const byType = Object.fromEntries(
+      (res.body.results as WidgetRequest[]).map((row) => [row.type, row])
+    );
+    assert.deepStrictEqual(typesOf(res.body).sort(), [
+      'comic',
+      'manga',
       'movie',
     ]);
+    assert.equal(byType.manga.title, 'One Piece');
+    assert.equal(byType.manga.subtitle, 'Eiichiro Oda');
+    assert.equal(
+      byType.manga.posterUrl,
+      'https://assets.example.invalid/one-piece.jpg'
+    );
+    assert.equal(byType.manga.url, 'https://seerr.example.invalid/manga/377');
+    assert.equal(byType.comic.title, 'Absolute Batman (2024)');
+    assert.equal(byType.comic.url, 'https://seerr.example.invalid/comics/377');
+
+    settings.serials = { ...settings.serials, comicsEnabled: false };
+    assert.deepStrictEqual(
+      typesOf((await withKey('/widget/requests')).body).sort(),
+      ['manga', 'movie']
+    );
+    settings.books = savedBooks;
+    settings.serials = savedSerials;
   });
 
   it('shows a user without the view permission only their own', async () => {

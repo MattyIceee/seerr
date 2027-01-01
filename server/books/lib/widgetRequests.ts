@@ -17,6 +17,11 @@ import type { User } from '@server/entity/User';
 import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
+import {
+  createSerialsClient,
+  type SerialsClient,
+} from '@server/serials/api/scriptorium';
+import { comicsEnabled, mangaEnabled } from '@server/serials/lib/switch';
 
 export interface WidgetRequest {
   id: number;
@@ -56,6 +61,13 @@ type ListedRequest = MediaRequest & { editionRequests?: BookEditionRequest[] };
 
 export type WidgetBookClient = Pick<ScriptoriumAPI, 'getBooksBatch'>;
 export type WidgetTmdbClient = Pick<TheMovieDb, 'getMovie' | 'getTvShow'>;
+export type WidgetSerialsClient = Pick<
+  SerialsClient,
+  'getMangaSeries' | 'getComicSeries'
+>;
+
+const SERIAL_TYPES = [MediaType.MANGA, MediaType.COMIC];
+const isSerial = (type: MediaType) => SERIAL_TYPES.includes(type);
 
 const requestStatusName = (status: MediaRequestStatus): string =>
   (MediaRequestStatus[status] ?? 'unknown').toLowerCase();
@@ -145,10 +157,50 @@ const loadTitle = async (
   };
 };
 
-const mediaIdOf = (request: MediaRequest): number | null | undefined =>
+const mediaIdOf = (
+  request: MediaRequest
+): number | string | null | undefined =>
   request.type === MediaType.BOOK
     ? request.media.hardcoverId
-    : request.media.tmdbId;
+    : isSerial(request.type)
+      ? request.media.externalId
+      : request.media.tmdbId;
+
+/** A manga or comic series from scriptorium (cached there). */
+const loadSerial = async (
+  serials: WidgetSerialsClient,
+  type: MediaType,
+  id: number
+): Promise<Metadata | undefined> => {
+  if (type === MediaType.MANGA) {
+    const series = await serials.getMangaSeries(id);
+    const cover = series?.cover;
+    return series
+      ? {
+          title: series.title,
+          subtitle: series.authors.join(', ') || null,
+          year: series.year ?? null,
+          posterUrl:
+            cover?.large ??
+            cover?.medium ??
+            cover?.original ??
+            cover?.small ??
+            null,
+          backdropUrl: series.bannerImage ?? null,
+        }
+      : undefined;
+  }
+  const series = await serials.getComicSeries(id);
+  return series
+    ? {
+        title: series.displayName,
+        subtitle: series.publisher ?? null,
+        year: series.yearBegan ?? null,
+        posterUrl: series.image ?? null,
+        backdropUrl: null,
+      }
+    : undefined;
+};
 
 const keyOf = (request: MediaRequest): string =>
   `${request.type}:${mediaIdOf(request)}`;
@@ -157,7 +209,8 @@ const keyOf = (request: MediaRequest): string =>
 const loadMetadata = async (
   requests: MediaRequest[],
   tmdb: WidgetTmdbClient,
-  bookClient: () => WidgetBookClient
+  bookClient: () => WidgetBookClient,
+  serialsClient: () => WidgetSerialsClient
 ): Promise<Map<string, Metadata>> => {
   const metadata = new Map<string, Metadata>();
   const unique = [
@@ -194,17 +247,19 @@ const loadMetadata = async (
     ...unique
       .filter((request) => request.type !== MediaType.BOOK)
       .map(async (request) => {
-        const tmdbId = mediaIdOf(request);
+        const id = Number(mediaIdOf(request));
 
-        if (tmdbId == null) {
+        if (!id) {
           return;
         }
 
         try {
-          metadata.set(
-            keyOf(request),
-            await loadTitle(tmdb, request.type, tmdbId)
-          );
+          const found = isSerial(request.type)
+            ? await loadSerial(serialsClient(), request.type, id)
+            : await loadTitle(tmdb, request.type, id);
+          if (found) {
+            metadata.set(keyOf(request), found);
+          }
         } catch (error) {
           warn(keyOf(request), error);
         }
@@ -235,7 +290,9 @@ const mapRequest = (
     year: metadata?.year ?? null,
     posterUrl: metadata?.posterUrl ?? null,
     backdropUrl: metadata?.backdropUrl ?? null,
-    url: absoluteUrl(`/${request.type}/${mediaIdOf(request)}`),
+    url: absoluteUrl(
+      `/${request.type === MediaType.COMIC ? 'comics' : request.type}/${mediaIdOf(request)}`
+    ),
     createdAt: request.createdAt,
     updatedAt: request.updatedAt,
     requestedBy: requestedBy
@@ -262,13 +319,23 @@ export const getWidgetRequests = async (
   { take, mediaType }: { take: number; mediaType: MediaType | 'all' },
   tmdb: WidgetTmdbClient = new TheMovieDb(),
   bookClient: () => WidgetBookClient = () =>
-    new ScriptoriumAPI(getSettings().books.scriptorium)
+    new ScriptoriumAPI(getSettings().books.scriptorium),
+  serialsClient: () => WidgetSerialsClient = createSerialsClient
 ): Promise<WidgetRequest[]> => {
-  // Fork: manga and comic requests have no widget metadata yet (Step 8b).
-  const types = [MediaType.MOVIE, MediaType.TV, MediaType.BOOK].filter(
+  const enabled: Partial<Record<MediaType, () => boolean>> = {
+    [MediaType.BOOK]: booksEnabled,
+    [MediaType.MANGA]: mangaEnabled,
+    [MediaType.COMIC]: comicsEnabled,
+  };
+  const types = [
+    MediaType.MOVIE,
+    MediaType.TV,
+    MediaType.BOOK,
+    MediaType.MANGA,
+    MediaType.COMIC,
+  ].filter(
     (type) =>
-      (mediaType === 'all' || mediaType === type) &&
-      (type !== MediaType.BOOK || booksEnabled())
+      (mediaType === 'all' || mediaType === type) && (enabled[type]?.() ?? true)
   );
 
   if (types.length === 0) {
@@ -279,7 +346,12 @@ export const getWidgetRequests = async (
     ...(await listRequests(user, true, take, types)),
     ...(await listRequests(user, false, take, types)),
   ]);
-  const metadata = await loadMetadata(requests, tmdb, bookClient);
+  const metadata = await loadMetadata(
+    requests,
+    tmdb,
+    bookClient,
+    serialsClient
+  );
 
   return requests.map((request) =>
     mapRequest(request, metadata.get(keyOf(request)))
