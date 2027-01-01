@@ -13,6 +13,7 @@ import SourceRatings from '@app/components/Serials/SourceRatings';
 import { takenUnits } from '@app/components/Serials/requestUnits';
 import {
   chapterRows,
+  isIssueReleased,
   mangaCoverUrl,
   type ComicCardItem,
   type MangaCardItem,
@@ -77,6 +78,7 @@ const messages = defineMessages('components.Serials.SerialDetails', {
   volume: 'Volume {volume}',
   tbdVolume: 'TBD volume',
   issueNumber: 'Issue #{number}',
+  tbd: 'TBD',
   chapterNumber: 'Chapter {number}',
   showChapters: 'Show chapters',
   wholeSeries: 'Whole series',
@@ -896,12 +898,23 @@ export const ComicDetails = () => {
                     </span>
                     <span className="ml-2 text-gray-300">{issue.title}</span>
                   </>
-                ) : (
+                ) : isIssueReleased(issue) ? (
                   <span className="font-semibold text-white">
                     {intl.formatMessage(messages.issueNumber, {
                       number: issue.number,
                     })}
                   </span>
+                ) : (
+                  <>
+                    <span className="font-semibold text-white">
+                      {intl.formatMessage(messages.issue, {
+                        number: issue.number,
+                      })}
+                    </span>
+                    <span className="ml-2 text-gray-500">
+                      {intl.formatMessage(messages.tbd)}
+                    </span>
+                  </>
                 )}
               </span>
               <span className="ml-2 shrink-0 text-xs text-gray-400">

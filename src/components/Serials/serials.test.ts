@@ -5,6 +5,7 @@ import {
   cardHref,
   chapterRows,
   countSerialFilters,
+  isIssueReleased,
   mangaCoverUrl,
   readSerialFilters,
 } from './serials';
@@ -72,6 +73,24 @@ describe('chapterRows', () => {
         { chapter: 10.5, title: 'Extra' },
         { chapter: 11, title: null },
       ]
+    );
+  });
+});
+
+describe('isIssueReleased', () => {
+  const now = new Date(2027, 0, 1, 12);
+  it('counts past and same-day store dates as released', () => {
+    assert.equal(isIssueReleased({ storeDate: '2026-12-30' }, now), true);
+    assert.equal(isIssueReleased({ storeDate: '2027-01-01' }, now), true);
+  });
+  it('treats future or missing dates as not released', () => {
+    assert.equal(isIssueReleased({ storeDate: '2027-01-27' }, now), false);
+    assert.equal(isIssueReleased({}, now), false);
+  });
+  it('falls back to the cover date', () => {
+    assert.equal(
+      isIssueReleased({ storeDate: null, coverDate: '2026-11-01' }, now),
+      true
     );
   });
 });

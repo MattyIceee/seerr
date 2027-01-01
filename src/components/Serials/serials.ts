@@ -84,3 +84,20 @@ export const chapterRows = (
     .sort((a, b) => a - b)
     .map((chapter) => ({ chapter, title: byChapter.get(chapter) ?? null }));
 };
+
+/** Today's date as `YYYY-MM-DD` in local time, the format of Metron/ComicVine store and cover dates. */
+const localToday = (now: Date): string =>
+  [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-');
+
+/** An issue is out once its store date (else cover date) is today or earlier; no date means not out yet. */
+export const isIssueReleased = (
+  issue: { storeDate?: string | null; coverDate?: string | null },
+  now: Date = new Date()
+): boolean => {
+  const date = (issue.storeDate ?? issue.coverDate ?? '').slice(0, 10);
+  return date !== '' && date <= localToday(now);
+};
