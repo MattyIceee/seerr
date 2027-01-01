@@ -75,7 +75,7 @@ const messages = defineMessages('components.Serials.SerialDetails', {
   issues: 'Issues',
   volume: 'Volume {volume}',
   tbdVolume: 'TBD volume',
-  tbd: 'TBD',
+  issueNumber: 'Issue #{number}',
   chapterNumber: 'Chapter {number}',
   showChapters: 'Show chapters',
   wholeSeries: 'Whole series',
@@ -878,16 +878,22 @@ export const ComicDetails = () => {
               className="flex items-baseline justify-between px-3 py-2 text-sm"
             >
               <span className="min-w-0 truncate">
-                <span className="font-semibold text-white">
-                  {intl.formatMessage(messages.issue, {
-                    number: issue.number,
-                  })}
-                </span>
-                <span
-                  className={`ml-2 ${issue.title ? 'text-gray-300' : 'text-gray-500'}`}
-                >
-                  {issue.title || intl.formatMessage(messages.tbd)}
-                </span>
+                {issue.title ? (
+                  <>
+                    <span className="font-semibold text-white">
+                      {intl.formatMessage(messages.issue, {
+                        number: issue.number,
+                      })}
+                    </span>
+                    <span className="ml-2 text-gray-300">{issue.title}</span>
+                  </>
+                ) : (
+                  <span className="font-semibold text-white">
+                    {intl.formatMessage(messages.issueNumber, {
+                      number: issue.number,
+                    })}
+                  </span>
+                )}
               </span>
               <span className="ml-2 shrink-0 text-xs text-gray-400">
                 {formatDate(issue.storeDate ?? issue.coverDate ?? '')}
