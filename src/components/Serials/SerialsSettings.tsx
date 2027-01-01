@@ -22,6 +22,9 @@ const messages = defineMessages('components.Serials.SerialsSettings', {
     'Thoth fetches requested manga and comics. Requests are sent to it once approved.',
   thothUrl: 'URL',
   thothApiKey: 'API Key',
+  thothExternalUrl: 'External URL',
+  thothExternalUrlTip:
+    'The address your browser uses for Thoth, for "Open in Thoth" links. Leave empty to hide them.',
   followFuture: 'Follow new volumes and issues',
   followFutureTip:
     'A request that reaches the latest volume or issue also gets new ones as they come out.',
@@ -36,7 +39,7 @@ interface SerialsSettingsView {
   mangaEnabled: boolean;
   comicsEnabled: boolean;
   followFuture: boolean;
-  thoth: { url: string; apiKey: string };
+  thoth: { url: string; apiKey: string; externalUrl?: string };
   mangaForceDisabled: boolean;
   comicsForceDisabled: boolean;
   scriptoriumConfigured: boolean;
@@ -49,7 +52,11 @@ const SerialsSettings = () => {
   const { data, mutate } = useSWR<SerialsSettingsView>(
     '/api/v1/settings/serials'
   );
-  const [thoth, setThoth] = useState({ url: '', apiKey: '' });
+  const [thoth, setThoth] = useState<SerialsSettingsView['thoth']>({
+    url: '',
+    apiKey: '',
+    externalUrl: '',
+  });
   const [testing, setTesting] = useState(false);
 
   useEffect(() => {
@@ -206,6 +213,26 @@ const SerialsSettings = () => {
               autoComplete="off"
               value={thoth.apiKey}
               onChange={(e) => setThoth({ ...thoth, apiKey: e.target.value })}
+            />
+          </div>
+        </div>
+      </div>
+      <div className="form-row">
+        <label htmlFor="serials-thoth-external-url" className="text-label">
+          {intl.formatMessage(messages.thothExternalUrl)}
+          <span className="label-tip">
+            {intl.formatMessage(messages.thothExternalUrlTip)}
+          </span>
+        </label>
+        <div className="form-input-area">
+          <div className="form-input-field">
+            <input
+              id="serials-thoth-external-url"
+              type="text"
+              value={thoth.externalUrl ?? ''}
+              onChange={(e) =>
+                setThoth({ ...thoth, externalUrl: e.target.value })
+              }
             />
           </div>
         </div>

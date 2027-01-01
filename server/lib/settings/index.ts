@@ -125,8 +125,11 @@ export interface NabusSettings {
 export interface SerialsSettings {
   mangaEnabled: boolean;
   comicsEnabled: boolean;
-  /** Thoth, which fetches manga and comics. Its base URL, e.g. `http://thoth:8080`. */
-  thoth: { url: string; apiKey: string };
+  /**
+   * Thoth, which fetches manga and comics. Its base URL, e.g. `http://thoth:8080`; `externalUrl` is the address
+   * browsers use for "Open in Thoth" links (like Sonarr's External URL), optional.
+   */
+  thoth: { url: string; apiKey: string; externalUrl?: string };
   /** Requests that reach the latest unit also follow new ones (design D13). */
   followFuture: boolean;
 }

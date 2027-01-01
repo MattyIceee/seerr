@@ -4,12 +4,14 @@ import CachedImage from '@app/components/Common/CachedImage';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import Tag from '@app/components/Common/Tag';
+import Tooltip from '@app/components/Common/Tooltip';
+import SerialManageSlideOver from '@app/components/Serials/SerialManageSlideOver';
 import SerialRequestModal from '@app/components/Serials/SerialRequestModal';
 import SourceRatings from '@app/components/Serials/SourceRatings';
 import { takenUnits } from '@app/components/Serials/requestUnits';
 import { chapterRows, mangaCoverUrl } from '@app/components/Serials/serials';
 import useSettings from '@app/hooks/useSettings';
-import { useUser } from '@app/hooks/useUser';
+import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
@@ -18,8 +20,9 @@ import {
   BookOpenIcon,
   ChevronDownIcon,
 } from '@heroicons/react/24/outline';
-import { CheckCircleIcon } from '@heroicons/react/24/solid';
+import { CheckCircleIcon, CogIcon } from '@heroicons/react/24/solid';
 import { canRequestSerial } from '@server/books/lib/permissionsExt';
+import { IssueStatus } from '@server/constants/issue';
 import { MediaStatus } from '@server/constants/media';
 import type {
   ComicIssueList,
@@ -37,6 +40,8 @@ import useSWR from 'swr';
 
 const messages = defineMessages('components.Serials.SerialDetails', {
   overview: 'Overview',
+  manageManga: 'Manage Manga',
+  manageComic: 'Manage Comic',
   overviewunavailable: 'Overview unavailable.',
   status: 'Status',
   format: 'Format',
@@ -259,6 +264,62 @@ const RequestButton = ({
   );
 };
 
+/** TV's gear button and Manage panel, for admins once Seerr has the series (a request or a Kavita scan). */
+const ManageButton = ({
+  type,
+  title,
+  mediaInfo,
+  revalidate,
+}: {
+  type: 'manga' | 'comic';
+  title: string;
+  mediaInfo?: SerialMediaInfo;
+  revalidate: () => void;
+}) => {
+  const intl = useIntl();
+  const { hasPermission } = useUser();
+  const [show, setShow] = useState(false);
+  if (!hasPermission(Permission.MANAGE_REQUESTS) || !mediaInfo) {
+    return null;
+  }
+  const openIssues =
+    hasPermission([Permission.MANAGE_ISSUES, Permission.VIEW_ISSUES], {
+      type: 'or',
+    }) &&
+    (mediaInfo.issues ?? []).some((issue) => issue.status === IssueStatus.OPEN);
+  return (
+    <>
+      <Tooltip
+        content={intl.formatMessage(
+          type === 'manga' ? messages.manageManga : messages.manageComic
+        )}
+      >
+        <Button
+          buttonType="ghost"
+          onClick={() => setShow(true)}
+          className="relative ml-2 first:ml-0"
+        >
+          <CogIcon className="!mr-0" />
+          {openIssues && (
+            <>
+              <div className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-red-600" />
+              <div className="absolute -right-1 -top-1 h-3 w-3 animate-ping rounded-full bg-red-600" />
+            </>
+          )}
+        </Button>
+      </Tooltip>
+      <SerialManageSlideOver
+        type={type}
+        show={show}
+        title={title}
+        mediaInfo={mediaInfo}
+        onClose={() => setShow(false)}
+        revalidate={revalidate}
+      />
+    </>
+  );
+};
+
 const capitalize = (value?: string | null) =>
   value ? value.charAt(0).toUpperCase() + value.slice(1) : '';
 
@@ -438,6 +499,12 @@ export const MangaDetails = () => {
             }}
             onCancel={() => setRequesting(false)}
           />
+          <ManageButton
+            type="manga"
+            title={data.title}
+            mediaInfo={data.mediaInfo}
+            revalidate={() => mutate()}
+          />
         </>
       }
       title={data.title}
@@ -609,6 +676,12 @@ export const ComicDetails = () => {
               mutate();
             }}
             onCancel={() => setRequesting(false)}
+          />
+          <ManageButton
+            type="comic"
+            title={data.displayName}
+            mediaInfo={data.mediaInfo}
+            revalidate={() => mutate()}
           />
         </>
       }

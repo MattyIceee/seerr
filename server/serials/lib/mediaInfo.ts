@@ -1,20 +1,35 @@
 import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
+import Issue from '@server/entity/Issue';
 import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
 import MediaUnit from '@server/entity/serials/MediaUnit';
 import SerialRequest from '@server/entity/serials/SerialRequest';
+import { getSettings } from '@server/lib/settings';
 import {
   externalSourceOf,
   type SerialMediaType,
 } from '@server/serials/lib/serialRequest';
-import { In } from 'typeorm';
+import { In, IsNull, Not } from 'typeorm';
+
+/** A user as the Manage panel's request rows show them. */
+interface SerialRequestUser {
+  id: number;
+  displayName: string;
+  avatar?: string;
+}
 
 export interface SerialRequestInfo {
   id: number;
   status: number;
   createdAt: Date;
-  requestedBy: { id: number; displayName: string };
+  /** For the Manage panel's request rows (`RequestBlock`). */
+  updatedAt?: Date;
+  type?: MediaType;
+  is4k?: boolean;
+  seasons?: never[];
+  requestedBy: SerialRequestUser;
+  modifiedBy?: SerialRequestUser | null;
   serialRequest: Pick<
     SerialRequest,
     'unitKind' | 'fromUnit' | 'toUnit' | 'extraUnits' | 'isLoose'
@@ -33,7 +48,16 @@ export interface SerialMediaInfo {
   status: number;
   requests: SerialRequestInfo[];
   units: SerialUnitInfo[];
+  /** Issues reported on the series (Manage panel, issue form). */
+  issues?: Issue[];
+  /** "Open in Thoth": Thoth's series page, when Thoth has the series and an External URL is set. */
+  thothUrl?: string | null;
 }
+
+const userView = (user?: SerialRequestUser | null) =>
+  user
+    ? { id: user.id, displayName: user.displayName, avatar: user.avatar }
+    : null;
 
 const unitsOf = (serial?: SerialRequest) =>
   serial
@@ -90,9 +114,27 @@ export const serialMediaInfo = async (
   }
   const requests = await getRepository(MediaRequest).find({
     where: { media: { id: media.id } },
-    relations: { requestedBy: true },
+    relations: { requestedBy: true, modifiedBy: true },
     order: { id: 'ASC' },
   });
+  const issues = await getRepository(Issue).find({
+    where: { media: { id: media.id } },
+    relations: { createdBy: true },
+    order: { id: 'ASC' },
+  });
+  const thothSeriesId = (
+    await getRepository(SerialRequest).findOne({
+      where: {
+        request: { media: { id: media.id } },
+        thothSeriesId: Not(IsNull()),
+      },
+      order: { id: 'DESC' },
+    })
+  )?.thothSeriesId;
+  const externalUrl = getSettings().serials.thoth.externalUrl?.replace(
+    /\/+$/,
+    ''
+  );
   const withUnits = await attachSerialRequests(requests);
   const units = await getRepository(MediaUnit).find({
     where: { media: { id: media.id } },
@@ -105,12 +147,19 @@ export const serialMediaInfo = async (
       id: request.id,
       status: request.status,
       createdAt: request.createdAt,
-      requestedBy: {
-        id: request.requestedBy.id,
-        displayName: request.requestedBy.displayName,
-      },
+      updatedAt: request.updatedAt,
+      type: request.type,
+      is4k: false,
+      seasons: [],
+      requestedBy: userView(request.requestedBy) as SerialRequestUser,
+      modifiedBy: userView(request.modifiedBy),
       serialRequest: 'serialRequest' in request ? request.serialRequest : null,
     })),
     units: units.map(({ kind, number, status }) => ({ kind, number, status })),
+    issues,
+    thothUrl:
+      externalUrl && thothSeriesId
+        ? `${externalUrl}/series/?id=${thothSeriesId}`
+        : null,
   };
 };

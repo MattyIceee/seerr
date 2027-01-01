@@ -15,7 +15,11 @@ const SerialsSettingsSchema = z.object({
   mangaEnabled: z.boolean(),
   comicsEnabled: z.boolean(),
   thoth: z
-    .object({ url: z.string().trim().max(500), apiKey: z.string().max(500) })
+    .object({
+      url: z.string().trim().max(500),
+      apiKey: z.string().max(500),
+      externalUrl: z.string().trim().max(500).optional(),
+    })
     .optional(),
   followFuture: z.boolean().optional(),
 });
@@ -34,6 +38,7 @@ const view = () => {
     thoth: {
       url: serials.thoth.url,
       apiKey: serials.thoth.apiKey ? API_KEY_PLACEHOLDER : '',
+      externalUrl: serials.thoth.externalUrl ?? '',
     },
     mangaForceDisabled: mangaForceDisabled(),
     comicsForceDisabled: comicsForceDisabled(),
@@ -72,7 +77,11 @@ serialsSettingsRoutes.post(
       ...switches,
       followFuture: followFuture ?? current.followFuture,
       thoth: thoth
-        ? { url: thoth.url, apiKey: resolveApiKey(thoth.apiKey) }
+        ? {
+            url: thoth.url,
+            apiKey: resolveApiKey(thoth.apiKey),
+            externalUrl: thoth.externalUrl ?? current.thoth.externalUrl,
+          }
         : current.thoth,
     };
     await settings.save();
