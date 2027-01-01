@@ -54,6 +54,14 @@ class SerialRequest {
   @Column({ nullable: true, type: 'int' })
   public thothRequestId?: number | null;
 
+  /** Thoth root folder an advanced requester chose; null = Thoth's first for the kind. */
+  @Column({ nullable: true, type: 'varchar' })
+  public thothRootFolder?: string | null;
+
+  /** Thoth profile an advanced requester chose; null = Thoth's first for the kind. */
+  @Column({ nullable: true, type: 'int' })
+  public thothProfileId?: number | null;
+
   @Column({ nullable: true, type: 'int' })
   public thothSeriesId?: number | null;
 

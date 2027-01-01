@@ -300,7 +300,8 @@ export const getBookQuota = async (
     ? await manager.count(MediaRequest, {
         where: {
           requestedBy: { id: user.id },
-          type: MediaType.BOOK,
+          // Fork: manga and comic requests share the book quota, one series request counting as one (D12).
+          type: In([MediaType.BOOK, MediaType.MANGA, MediaType.COMIC]),
           status: Not(MediaRequestStatus.DECLINED),
           ignoreQuota: false,
           ...(days ? { createdAt: AfterDate(quotaStart) } : {}),

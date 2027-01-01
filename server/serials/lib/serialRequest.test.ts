@@ -11,6 +11,7 @@ import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import {
   MediaRequest,
+  QuotaRestrictedError,
   RequestPermissionError,
 } from '@server/entity/MediaRequest';
 import { User } from '@server/entity/User';
@@ -27,12 +28,17 @@ import {
   syncSerialRequests,
   type SerialDeps,
 } from '@server/serials/lib/dispatch';
-import { attachSerialRequests } from '@server/serials/lib/mediaInfo';
 import {
+  attachSerialRequests,
+  serialMediaInfo,
+} from '@server/serials/lib/mediaInfo';
+import {
+  SerialNotFoundError,
   SerialRequestValidationError,
   SerialsDisabledError,
   ThothNotConfiguredError,
   requestSerial,
+  stopFollowing,
 } from '@server/serials/lib/serialRequest';
 import { setupTestDb } from '@server/test/db';
 
@@ -61,11 +67,13 @@ const thoth: ThothClient = {
     { id: 1, path: '/manga', kind: 'manga' },
     { id: 2, path: '/novels', kind: 'novel' },
     { id: 3, path: '/comics', kind: 'comic' },
+    { id: 4, path: '/manga-colour', kind: 'manga' },
   ],
   getProfiles: async () => [
     { id: 11, name: 'Manga', kind: 'manga' },
     { id: 12, name: 'Novels', kind: 'novel' },
     { id: 13, name: 'Comics', kind: 'comic' },
+    { id: 14, name: 'Manga (colour)', kind: 'manga' },
   ],
   addRequest: async (body) => {
     if (thothFailure) {
@@ -89,8 +97,12 @@ const thoth: ThothClient = {
     follow: true,
     status: thothStatus,
   }),
-  setFollow: async () => undefined,
+  setFollow: async (seriesId, follow) => {
+    followCalls.push([seriesId, follow]);
+  },
 };
+
+let followCalls: [number, boolean][] = [];
 
 const scriptorium = {
   getMangaSeries: async (id: number) =>
@@ -314,5 +326,88 @@ describe('manga and comic requests', () => {
       SerialsDisabledError
     );
     assert.equal(sent.length, 0);
+  });
+
+  it('counts a series request as one against the shared book quota', async () => {
+    const demo = await user('demo@seerr.dev');
+    demo.permissionsExt =
+      PermissionExt.REQUEST_MANGA | PermissionExt.REQUEST_COMIC;
+    demo.bookQuotaLimit = 1;
+    demo.bookQuotaDays = 7;
+    await getRepository(User).save(demo);
+
+    await requestSerial(
+      MediaType.MANGA,
+      { seriesId: 377, fromUnit: '1', toUnit: '40' },
+      demo,
+      deps
+    );
+    await assert.rejects(
+      requestSerial(MediaType.COMIC, { seriesId: 160294 }, demo, deps),
+      QuotaRestrictedError
+    );
+  });
+
+  it('lets an admin stop Thoth following a series', async () => {
+    followCalls = [];
+    const admin = await user('admin@seerr.dev');
+    const demo = await user('demo@seerr.dev');
+    await requestSerial(MediaType.MANGA, { seriesId: 377 }, admin, deps);
+    assert.equal(
+      (await serialMediaInfo(MediaType.MANGA, 377))?.following,
+      true
+    );
+
+    await assert.rejects(
+      stopFollowing(MediaType.MANGA, 377, demo, deps),
+      RequestPermissionError
+    );
+    await stopFollowing(MediaType.MANGA, 377, admin, deps);
+    assert.deepEqual(followCalls, [[5, false]]);
+    assert.equal(
+      (await serialMediaInfo(MediaType.MANGA, 377))?.following,
+      false
+    );
+    await assert.rejects(
+      stopFollowing(MediaType.MANGA, 377, admin, deps),
+      SerialNotFoundError
+    );
+  });
+
+  it('uses the root folder and profile an advanced requester chose, and ignores others', async () => {
+    const admin = await user('admin@seerr.dev');
+    const demo = await user('demo@seerr.dev');
+    demo.permissionsExt =
+      PermissionExt.REQUEST_MANGA | PermissionExt.AUTO_APPROVE_MANGA;
+    await getRepository(User).save(demo);
+
+    await requestSerial(
+      MediaType.MANGA,
+      { seriesId: 377, rootFolder: '/manga-colour', profileId: 14 },
+      admin,
+      deps
+    );
+    await requestSerial(
+      MediaType.MANGA,
+      { seriesId: 378, rootFolder: '/manga-colour', profileId: 14 },
+      demo,
+      deps
+    );
+    assert.deepEqual(
+      sent.map((body) => [body.rootFolder, body.profileId]),
+      [
+        ['/manga-colour', 14],
+        ['/manga', 11],
+      ]
+    );
+    await assert.rejects(
+      requestSerial(
+        MediaType.MANGA,
+        { seriesId: 379, rootFolder: 'relative' },
+        admin,
+        deps
+      ),
+      SerialRequestValidationError
+    );
   });
 });

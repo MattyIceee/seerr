@@ -8246,7 +8246,7 @@ paths:
           name: mediaType
           schema:
             type: string
-            enum: [movie, tv, book, all]
+            enum: [movie, tv, book, manga, comic, all]
             default: all
       responses:
         '200':
@@ -8265,7 +8265,7 @@ paths:
                           type: number
                         type:
                           type: string
-                          enum: [movie, tv, book]
+                          enum: [movie, tv, book, manga, comic]
                         status:
                           type: string
                           enum: [pending, approved, declined, failed, completed]
@@ -10058,6 +10058,14 @@ paths:
                     type: string
                 isLoose:
                   type: boolean
+                rootFolder:
+                  type: string
+                  nullable: true
+                  description: A Thoth root folder path; ignored without advanced request permission
+                profileId:
+                  type: integer
+                  nullable: true
+                  description: A Thoth profile id; ignored without advanced request permission
       responses:
         '201':
           description: The request
@@ -10107,6 +10115,14 @@ paths:
                     type: string
                 isLoose:
                   type: boolean
+                rootFolder:
+                  type: string
+                  nullable: true
+                  description: A Thoth root folder path; ignored without advanced request permission
+                profileId:
+                  type: integer
+                  nullable: true
+                  description: A Thoth profile id; ignored without advanced request permission
       responses:
         '201':
           description: The request
@@ -10295,6 +10311,50 @@ paths:
           description: 'The section is disabled, or not found'
         '500':
           description: 'Unable to retrieve the data from scriptorium'
+  /manga/thoth-options:
+    get:
+      summary: 'Thoth root folders and profiles'
+      description: 'For users allowed advanced requests: the choices a manga request can name (rootFolder, profileId) (fork).'
+      tags:
+        - manga
+      responses:
+        '200':
+          description: 'Root folders and profiles, each with its kind'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '403':
+          description: 'Not allowed'
+        '502':
+          description: 'Thoth refused or could not be reached'
+        '503':
+          description: 'Thoth is not configured'
+  /manga/series/{seriesId}/stop-following:
+    post:
+      summary: 'Stop Thoth following a manga series'
+      description: 'By MangaBaka ID. Admins (manage requests) only: Thoth stops adding new units and the series requests no longer follow (fork).'
+      tags:
+        - manga
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '204':
+          description: 'Thoth no longer follows the series'
+        '403':
+          description: 'Not allowed'
+        '404':
+          description: 'The section is disabled, or Thoth is not following the series'
+        '502':
+          description: 'Thoth refused or could not be reached'
+        '503':
+          description: 'Thoth is not configured'
   /manga/series/{seriesId}:
     get:
       summary: 'Get a manga series'
@@ -10478,6 +10538,50 @@ paths:
           description: 'The section is disabled, or not found'
         '500':
           description: 'Unable to retrieve the data from scriptorium'
+  /comics/thoth-options:
+    get:
+      summary: 'Thoth root folders and profiles'
+      description: 'For users allowed advanced requests: the choices a comics request can name (rootFolder, profileId) (fork).'
+      tags:
+        - comics
+      responses:
+        '200':
+          description: 'Root folders and profiles, each with its kind'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '403':
+          description: 'Not allowed'
+        '502':
+          description: 'Thoth refused or could not be reached'
+        '503':
+          description: 'Thoth is not configured'
+  /comics/series/{seriesId}/stop-following:
+    post:
+      summary: 'Stop Thoth following a comics series'
+      description: 'By ComicVine ID. Admins (manage requests) only: Thoth stops adding new units and the series requests no longer follow (fork).'
+      tags:
+        - comics
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '204':
+          description: 'Thoth no longer follows the series'
+        '403':
+          description: 'Not allowed'
+        '404':
+          description: 'The section is disabled, or Thoth is not following the series'
+        '502':
+          description: 'Thoth refused or could not be reached'
+        '503':
+          description: 'Thoth is not configured'
   /comics/series/{seriesId}:
     get:
       summary: 'Get a comic series'

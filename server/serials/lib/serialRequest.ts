@@ -1,3 +1,4 @@
+import { getBookQuota } from '@server/books/lib/bookRequest';
 import {
   autoApprovesSerial,
   canRequestSerial,
@@ -11,11 +12,13 @@ import dataSource, { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import {
   MediaRequest,
+  QuotaRestrictedError,
   RequestPermissionError,
 } from '@server/entity/MediaRequest';
 import type { User } from '@server/entity/User';
 import SerialRequest from '@server/entity/serials/SerialRequest';
 import { Notification } from '@server/lib/notifications';
+import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import {
@@ -33,6 +36,7 @@ import requestLock, {
   mediaLock,
   userKey,
 } from '@server/utils/requestLock';
+import { IsNull, Not } from 'typeorm';
 
 export type SerialMediaType = MediaType.MANGA | MediaType.COMIC;
 
@@ -58,6 +62,9 @@ export interface SerialRequestBody {
   extraUnits?: string[];
   /** The "In progress" tile: chapters after the last volume. */
   isLoose?: boolean;
+  /** Advanced requesters only (else ignored): a Thoth root folder path and profile id. */
+  rootFolder?: string | null;
+  profileId?: number | null;
 }
 
 export const externalSourceOf = (type: SerialMediaType) =>
@@ -98,6 +105,36 @@ export const validateSerialBody = (body: SerialRequestBody) => {
       ...new Set(extras.map((unit) => cleanUnit(unit, 'extraUnits') ?? '')),
     ].filter(Boolean),
     isLoose: !!body.isLoose,
+  };
+};
+
+/** The Thoth root folder and profile a request names, kept only for users allowed advanced requests. */
+export const thothChoice = (body: SerialRequestBody, user: User) => {
+  if (
+    !user.hasPermission(
+      [Permission.REQUEST_ADVANCED, Permission.MANAGE_REQUESTS],
+      { type: 'or' }
+    )
+  ) {
+    return { thothRootFolder: null, thothProfileId: null };
+  }
+  if (
+    body.rootFolder != null &&
+    (typeof body.rootFolder !== 'string' ||
+      !body.rootFolder.startsWith('/') ||
+      body.rootFolder.length > 500)
+  ) {
+    throw new SerialRequestValidationError('rootFolder is not valid.');
+  }
+  if (
+    body.profileId != null &&
+    (!Number.isInteger(body.profileId) || body.profileId <= 0)
+  ) {
+    throw new SerialRequestValidationError('profileId is not valid.');
+  }
+  return {
+    thothRootFolder: body.rootFolder ?? null,
+    thothProfileId: body.profileId ?? null,
   };
 };
 
@@ -173,6 +210,7 @@ export const requestSerial = async (
     throw new ThothNotConfiguredError('Thoth is not configured.');
   }
   const units = validateSerialBody(body);
+  const choice = thothChoice(body, user);
   if (!(await seriesExists(type, body.seriesId, deps.scriptorium()))) {
     throw new SerialNotFoundError('Series not found.');
   }
@@ -183,6 +221,10 @@ export const requestSerial = async (
   const request = await requestLock.dispatch(userKey(user.id), () =>
     mediaLock.dispatch(mediaKey(type, body.seriesId), () =>
       dataSource.transaction(async (manager) => {
+        // The book quota covers manga and comics too; a series request counts as one (D12).
+        if ((await getBookQuota(user, manager)).restricted) {
+          throw new QuotaRestrictedError('Quota exceeded.');
+        }
         let media = await manager.findOne(Media, {
           where: { externalSource, externalId },
         });
@@ -212,6 +254,7 @@ export const requestSerial = async (
           new SerialRequest({
             request: created,
             ...units,
+            ...choice,
             followFuture: followsFuture(units),
           })
         );
@@ -225,4 +268,49 @@ export const requestSerial = async (
     await dispatchSerialRequest(request.id, deps);
   }
   return request;
+};
+
+/**
+ * "Stop following in Thoth" (design §8.7, admins only): Thoth stops adding new volumes/issues for the series, and its
+ * requests no longer follow. Deleting a request does not do this (same as TV/Sonarr).
+ */
+export const stopFollowing = async (
+  type: SerialMediaType,
+  seriesId: number,
+  user: User,
+  deps: SerialDeps = defaultSerialDeps
+): Promise<void> => {
+  if (!sectionEnabled(type)) {
+    throw new SerialsDisabledError(
+      type === MediaType.MANGA ? 'Manga is disabled' : 'Comics are disabled'
+    );
+  }
+  if (!user.hasPermission(Permission.MANAGE_REQUESTS)) {
+    throw new RequestPermissionError(
+      'You do not have permission to manage requests.'
+    );
+  }
+  if (!thothConfigured()) {
+    throw new ThothNotConfiguredError('Thoth is not configured.');
+  }
+  const following = await getRepository(SerialRequest).find({
+    where: {
+      followFuture: true,
+      thothSeriesId: Not(IsNull()),
+      request: {
+        media: {
+          externalSource: externalSourceOf(type),
+          externalId: String(seriesId),
+        },
+      },
+    },
+  });
+  const thothSeriesId = following[0]?.thothSeriesId;
+  if (thothSeriesId == null) {
+    throw new SerialNotFoundError('Thoth is not following this series.');
+  }
+  await deps.thoth().setFollow(thothSeriesId, false);
+  await getRepository(SerialRequest).save(
+    following.map((serial) => Object.assign(serial, { followFuture: false }))
+  );
 };

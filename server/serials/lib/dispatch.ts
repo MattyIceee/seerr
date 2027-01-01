@@ -98,8 +98,21 @@ export const dispatchSerialRequest = async (
       thoth.getRootFolders(),
       thoth.getProfiles(),
     ]);
-    const folder = folders.find((candidate) => candidate.kind === kind);
-    const profile = profiles.find((candidate) => candidate.kind === kind);
+    // An advanced requester's choice when Thoth still has it for this kind, else Thoth's first.
+    const ofKind = <T extends { kind: string }>(
+      all: T[],
+      chosen: (item: T) => boolean
+    ) =>
+      all.find((item) => item.kind === kind && chosen(item)) ??
+      all.find((item) => item.kind === kind);
+    const folder = ofKind(
+      folders,
+      (candidate) => candidate.path === serial.thothRootFolder
+    );
+    const profile = ofKind(
+      profiles,
+      (candidate) => candidate.id === serial.thothProfileId
+    );
     if (!folder || !profile) {
       await markFailed(request, `Thoth has no ${kind} root folder or profile`);
       return;

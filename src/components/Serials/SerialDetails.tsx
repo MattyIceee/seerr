@@ -1,6 +1,7 @@
 import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
+import ConfirmButton from '@app/components/Common/ConfirmButton';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import Tag from '@app/components/Common/Tag';
@@ -9,7 +10,7 @@ import SourceRatings from '@app/components/Serials/SourceRatings';
 import { takenUnits } from '@app/components/Serials/requestUnits';
 import { chapterRows, mangaCoverUrl } from '@app/components/Serials/serials';
 import useSettings from '@app/hooks/useSettings';
-import { useUser } from '@app/hooks/useUser';
+import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
@@ -17,6 +18,7 @@ import {
   ArrowDownTrayIcon,
   BookOpenIcon,
   ChevronDownIcon,
+  EyeSlashIcon,
 } from '@heroicons/react/24/outline';
 import { CheckCircleIcon } from '@heroicons/react/24/solid';
 import { canRequestSerial } from '@server/books/lib/permissionsExt';
@@ -65,6 +67,9 @@ const messages = defineMessages('components.Serials.SerialDetails', {
   issue: '#{number}',
   request: 'Request',
   requestMore: 'Request More',
+  stopFollowing: 'Stop Following',
+  stopFollowingConfirm: 'Stop Thoth adding new ones?',
+  stopFollowingFailed: 'Could not stop following: {error}',
 });
 
 /** Text only: ComicVine and MangaBaka descriptions can carry markup, which is never rendered as HTML. */
@@ -223,6 +228,52 @@ const SerialStatus = ({ mediaInfo }: { mediaInfo?: SerialMediaInfo }) => {
       {intl.formatMessage(globalMessages[badge.message])}
     </Badge>
   ) : null;
+};
+
+/** Admins: "Stop following in Thoth" (design §8.7), while a request follows the series. */
+const StopFollowingButton = ({
+  type,
+  seriesId,
+  mediaInfo,
+  onDone,
+}: {
+  type: 'manga' | 'comic';
+  seriesId: number;
+  mediaInfo?: SerialMediaInfo;
+  onDone: () => void;
+}) => {
+  const intl = useIntl();
+  const { hasPermission } = useUser();
+  const [error, setError] = useState<string>();
+  if (!mediaInfo?.following || !hasPermission(Permission.MANAGE_REQUESTS)) {
+    return null;
+  }
+  const stop = async () => {
+    try {
+      await axios.post(
+        `/api/v1/${type === 'manga' ? 'manga' : 'comics'}/series/${seriesId}/stop-following`
+      );
+      onDone();
+    } catch (e) {
+      setError(e.response?.data?.message ?? e.message);
+    }
+  };
+  return (
+    <>
+      <ConfirmButton
+        onClick={stop}
+        confirmText={intl.formatMessage(messages.stopFollowingConfirm)}
+      >
+        <EyeSlashIcon className="mr-2 h-5 w-5" />
+        <span>{intl.formatMessage(messages.stopFollowing)}</span>
+      </ConfirmButton>
+      {error && (
+        <span className="text-sm text-red-400" role="alert">
+          {intl.formatMessage(messages.stopFollowingFailed, { error })}
+        </span>
+      )}
+    </>
+  );
 };
 
 const RequestButton = ({
@@ -414,11 +465,18 @@ export const MangaDetails = () => {
             mediaInfo={data.mediaInfo}
             onClick={() => setRequesting(true)}
           />
+          <StopFollowingButton
+            type="manga"
+            seriesId={data.id}
+            mediaInfo={data.mediaInfo}
+            onDone={() => mutate()}
+          />
           <SerialRequestModal
             show={requesting}
             type="manga"
             seriesId={data.id}
             title={data.title}
+            thothKind={data.format === 'novel' ? 'novel' : 'manga'}
             units={volumes.map((volume) => ({
               unit: String(volume.volume),
               detail: volume.chapters
@@ -591,6 +649,12 @@ export const ComicDetails = () => {
             type="comic"
             mediaInfo={data.mediaInfo}
             onClick={() => setRequesting(true)}
+          />
+          <StopFollowingButton
+            type="comic"
+            seriesId={data.cvId}
+            mediaInfo={data.mediaInfo}
+            onDone={() => mutate()}
           />
           <SerialRequestModal
             show={requesting}

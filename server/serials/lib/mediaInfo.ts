@@ -8,7 +8,7 @@ import {
   externalSourceOf,
   type SerialMediaType,
 } from '@server/serials/lib/serialRequest';
-import { In } from 'typeorm';
+import { In, IsNull, Not } from 'typeorm';
 
 export interface SerialRequestInfo {
   id: number;
@@ -33,6 +33,8 @@ export interface SerialMediaInfo {
   status: number;
   requests: SerialRequestInfo[];
   units: SerialUnitInfo[];
+  /** Thoth adds new volumes/issues for this series (a request followed it). */
+  following: boolean;
 }
 
 const unitsOf = (serial?: SerialRequest) =>
@@ -94,6 +96,13 @@ export const serialMediaInfo = async (
     order: { id: 'ASC' },
   });
   const withUnits = await attachSerialRequests(requests);
+  const following = await getRepository(SerialRequest).exists({
+    where: {
+      followFuture: true,
+      thothSeriesId: Not(IsNull()),
+      request: { media: { id: media.id } },
+    },
+  });
   const units = await getRepository(MediaUnit).find({
     where: { media: { id: media.id } },
     order: { id: 'ASC' },
@@ -112,5 +121,6 @@ export const serialMediaInfo = async (
       serialRequest: 'serialRequest' in request ? request.serialRequest : null,
     })),
     units: units.map(({ kind, number, status }) => ({ kind, number, status })),
+    following,
   };
 };

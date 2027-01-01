@@ -4,12 +4,17 @@ import {
   QuotaRestrictedError,
   RequestPermissionError,
 } from '@server/entity/MediaRequest';
+import { Permission } from '@server/lib/permissions';
 import logger from '@server/logger';
 import {
   createSerialsClient,
   type SerialsClient,
 } from '@server/serials/api/scriptorium';
-import { createThothClient, type ThothClient } from '@server/serials/api/thoth';
+import {
+  createThothClient,
+  thothConfigured,
+  type ThothClient,
+} from '@server/serials/api/thoth';
 import { serialMediaInfo } from '@server/serials/lib/mediaInfo';
 import {
   SerialNotFoundError,
@@ -17,6 +22,7 @@ import {
   SerialsDisabledError,
   ThothNotConfiguredError,
   requestSerial,
+  stopFollowing,
   type SerialMediaType,
   type SerialRequestBody,
 } from '@server/serials/lib/serialRequest';
@@ -115,6 +121,62 @@ const gate =
       ? next()
       : res.status(404).json({ message: `${name} are disabled` });
 
+/** `GET /thoth-options`: Thoth's root folders and profiles, for advanced requesters to choose from. */
+const thothOptionsRoute =
+  (createThoth: () => ThothClient) =>
+  async (req: Request, res: Response, next: NextFunction) => {
+    const user = req.user as NonNullable<Request['user']>;
+    if (
+      !user.hasPermission(
+        [Permission.REQUEST_ADVANCED, Permission.MANAGE_REQUESTS],
+        { type: 'or' }
+      )
+    ) {
+      return next({ status: 403, message: 'Not allowed.' });
+    }
+    if (!thothConfigured()) {
+      return next({ status: 503, message: 'Thoth is not configured.' });
+    }
+    try {
+      const thoth = createThoth();
+      const [rootFolders, profiles] = await Promise.all([
+        thoth.getRootFolders(),
+        thoth.getProfiles(),
+      ]);
+      return res.status(200).json({ rootFolders, profiles });
+    } catch (error) {
+      return next({ status: 502, message: error.message });
+    }
+  };
+
+/** `POST /series/:id/stop-following`: admins stop Thoth following a series. */
+const stopFollowingRoute =
+  (type: SerialMediaType, createThoth: () => ThothClient) =>
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await stopFollowing(
+        type,
+        parse(IdSchema, req.params.id),
+        req.user as NonNullable<Request['user']>,
+        { scriptorium: createSerialsClient, thoth: createThoth }
+      );
+      return res.status(204).send();
+    } catch (error) {
+      const status =
+        error instanceof SerialsDisabledError ||
+        error instanceof SerialNotFoundError
+          ? 404
+          : error instanceof RequestPermissionError
+            ? 403
+            : error instanceof ThothNotConfiguredError
+              ? 503
+              : error instanceof ZodRequestError
+                ? 400
+                : 502;
+      return next({ status, message: error.message });
+    }
+  };
+
 /** `POST /request`: records a manga or comic request (and sends an auto-approved one to Thoth). */
 const requestRoute =
   (
@@ -198,6 +260,11 @@ export const createMangaRoutes = (
     '/request',
     requestRoute(MediaType.MANGA, createClient, createThoth)
   );
+  routes.post(
+    '/series/:id/stop-following',
+    stopFollowingRoute(MediaType.MANGA, createThoth)
+  );
+  routes.get('/thoth-options', thothOptionsRoute(createThoth));
   return routes;
 };
 
@@ -260,6 +327,11 @@ export const createComicRoutes = (
     '/request',
     requestRoute(MediaType.COMIC, createClient, createThoth)
   );
+  routes.post(
+    '/series/:id/stop-following',
+    stopFollowingRoute(MediaType.COMIC, createThoth)
+  );
+  routes.get('/thoth-options', thothOptionsRoute(createThoth));
   return routes;
 };
 
