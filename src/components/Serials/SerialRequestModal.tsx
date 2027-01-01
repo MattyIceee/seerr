@@ -1,3 +1,5 @@
+import BookQuotaDisplay from '@app/components/Books/BookRequestModal/BookQuotaDisplay';
+import Alert from '@app/components/Common/Alert';
 import Badge from '@app/components/Common/Badge';
 import Modal from '@app/components/Common/Modal';
 import {
@@ -9,6 +11,8 @@ import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition } from '@headlessui/react';
+import type { BookQuotaResponse } from '@server/books/interfaces/book';
+import { autoApprovesSerial } from '@server/books/lib/permissionsExt';
 import { MediaRequestStatus } from '@server/constants/media';
 import type { ThothProfile, ThothRootFolder } from '@server/serials/api/thoth';
 import type {
@@ -21,19 +25,23 @@ import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
 const messages = defineMessages('components.Serials.SerialRequestModal', {
-  request: 'Request {title}',
+  requestMangaTitle: 'Request Manga',
+  requestComicTitle: 'Request Comic',
+  requestadmin: 'This request will be approved automatically.',
+  advanced: 'Advanced',
   rootFolder: 'Root Folder',
   profile: 'Quality Profile',
   requesting: 'Requesting…',
   requestButton: 'Request',
-  allVolumes: 'All volumes',
-  allIssues: 'All issues',
+  selectVolumes: 'Select Volume(s)',
+  selectIssues: 'Select Issue(s)',
+  allVolumes: 'All Volumes',
+  allIssues: 'All Issues',
   wholeSeries: 'The whole series',
-  andNew: 'and new ones as they come out',
   chapters: 'Chapters',
   volumeNumber: 'Volume {volume}',
-  issueNumber: '#{number}',
-  tbdVolume: 'TBD volume',
+  issueNumber: 'Issue #{number}',
+  tbdVolume: 'TBD',
   requested: 'Requested {title}.',
   failed: 'Something went wrong while requesting {title}.',
   nothing: 'Everything here is already requested.',
@@ -43,7 +51,7 @@ const messages = defineMessages('components.Serials.SerialRequestModal', {
 export interface SerialUnitRow {
   /** The unit as sent to Seerr's server ("12", "1/2"). */
   unit: string;
-  /** What the second column shows: a volume's chapter range, an issue's title. */
+  /** Manga: the volume's chapter range ("1–8"); comics show none. */
   detail?: string | null;
 }
 
@@ -51,12 +59,12 @@ export interface SerialRequestModalProps {
   type: 'manga' | 'comic';
   seriesId: number;
   title: string;
+  /** Manga: the AniList banner behind the dialog, like TV's backdrop. */
+  backdrop?: string | null;
   /** Volumes or issues, in order; empty for a manga series without volumes (whole series only). */
   units: SerialUnitRow[];
   /** Manga: chapters after the last volume, one "TBD volume" row. */
   loose?: { from: number; to: number } | null;
-  /** The series still runs: "all" then also follows new units (design D13). */
-  ongoing?: boolean;
   requests?: SerialRequestInfo[];
   /** What Kavita already holds (`media_unit`): shown as available, not requestable. */
   held?: SerialUnitInfo[];
@@ -136,17 +144,23 @@ const StatusBadge = ({ status }: { status?: MediaRequestStatus }) => {
   }
 };
 
+// TvRequestModal's classes: tight padding on phones, so the table fits at its natural width.
 const headCell =
-  'bg-gray-700/80 px-2 py-3 text-left text-xs font-medium uppercase leading-4 tracking-wider text-gray-200 md:px-6';
-const cell = 'whitespace-nowrap px-2 py-3 text-sm leading-5 md:px-6';
+  'bg-gray-700/80 py-3 text-left text-xs font-medium uppercase leading-4 tracking-wider text-gray-200 md:px-6';
+const unitCell =
+  'whitespace-nowrap px-1 py-4 text-sm font-medium leading-5 text-gray-100 md:px-6';
+const detailCell =
+  'whitespace-nowrap px-5 py-4 text-sm leading-5 text-gray-200 md:px-6';
+const statusCell =
+  'whitespace-nowrap py-4 pr-2 text-sm leading-5 text-gray-200 md:px-6';
 
 const SerialRequestModalContent = ({
   type,
   seriesId,
   title,
+  backdrop,
   units,
   loose,
-  ongoing,
   requests,
   held,
   thothKind,
@@ -164,7 +178,11 @@ const SerialRequestModalContent = ({
   const [chosen, setChosen] = useState<string[]>([]);
   const [withLoose, setWithLoose] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { hasPermission } = useUser();
+  const { user, hasPermission } = useUser();
+  const { data: quota } = useSWR<BookQuotaResponse>('/api/v1/book/quota', {
+    revalidateOnMount: true,
+  });
+  const autoApprove = !!user && autoApprovesSerial(user, type);
   const advanced = hasPermission(
     [Permission.REQUEST_ADVANCED, Permission.MANAGE_REQUESTS],
     { type: 'or' }
@@ -259,133 +277,180 @@ const SerialRequestModalContent = ({
     type === 'comic'
       ? intl.formatMessage(messages.issueNumber, { number: unit })
       : intl.formatMessage(messages.volumeNumber, { volume: unit });
+  // Manga with volumes get TV's middle column (chapter ranges); comics have only the issue and its status.
+  const showChapters = type === 'manga' && units.length > 0;
+  const nothingChosen = !all && chosen.length === 0 && !withLoose;
 
   return (
     <Modal
-      title={intl.formatMessage(messages.request, { title })}
+      title={intl.formatMessage(
+        type === 'comic'
+          ? messages.requestComicTitle
+          : messages.requestMangaTitle
+      )}
+      subTitle={title}
+      backdrop={backdrop ?? undefined}
+      backgroundClickable
       onCancel={onCancel}
       onOk={() => submit()}
       okDisabled={!canSubmit}
       okText={intl.formatMessage(
-        busy ? messages.requesting : messages.requestButton
+        busy
+          ? messages.requesting
+          : nothingChosen && !taken.all
+            ? type === 'comic'
+              ? messages.selectIssues
+              : messages.selectVolumes
+            : messages.requestButton
       )}
       okButtonType="primary"
     >
-      {!taken.all && (folders.length > 1 || profiles.length > 1) && (
-        <div className="mb-4 grid gap-4 sm:grid-cols-2">
-          <label className="block text-sm text-gray-300">
-            {intl.formatMessage(messages.rootFolder)}
-            <select
-              className="mt-1"
-              value={rootFolder ?? folders[0]?.path ?? ''}
-              onChange={(event) => setRootFolder(event.target.value)}
-            >
-              {folders.map((folder) => (
-                <option key={folder.id} value={folder.path}>
-                  {folder.path}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm text-gray-300">
-            {intl.formatMessage(messages.profile)}
-            <select
-              className="mt-1"
-              value={profileId ?? profiles[0]?.id ?? ''}
-              onChange={(event) => setProfileId(Number(event.target.value))}
-            >
-              {profiles.map((profile) => (
-                <option key={profile.id} value={profile.id}>
-                  {profile.name}
-                </option>
-              ))}
-            </select>
-          </label>
+      {autoApprove && !taken.all && (
+        <div className="mt-6">
+          <Alert
+            title={intl.formatMessage(messages.requestadmin)}
+            type="info"
+          />
         </div>
+      )}
+      {(quota?.limit ?? 0) > 0 && !taken.all && (
+        <BookQuotaDisplay quota={quota} />
       )}
       {taken.all ? (
         <p>{intl.formatMessage(messages.nothing)}</p>
       ) : (
-        <div
-          className="max-h-[60vh] overflow-y-auto rounded-lg border border-gray-700 shadow backdrop-blur"
-          data-testid="serial-request-modal"
-        >
-          <table className="min-w-full">
-            <thead className="sticky top-0 z-10">
-              <tr>
-                <th className="w-16 bg-gray-700/80 px-4 py-3">
-                  <Toggle checked={all} label={allLabel} onChange={toggleAll} />
-                </th>
-                <th className={headCell} colSpan={2}>
-                  {allLabel}
-                  {ongoing && (
-                    <span className="ml-1 normal-case tracking-normal text-gray-400">
-                      ({intl.formatMessage(messages.andNew)})
-                    </span>
-                  )}
-                </th>
-                <th className={headCell}>
-                  {intl.formatMessage(globalMessages.status)}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-700">
-              {units.map((row) => {
-                const status = taken.statusOf(row.unit);
-                return (
-                  <tr key={row.unit}>
-                    <td className="px-4 py-3">
-                      <Toggle
-                        checked={
-                          status !== undefined ||
-                          all ||
-                          chosen.includes(row.unit)
-                        }
-                        disabled={status !== undefined}
-                        label={label(row.unit)}
-                        onChange={() => toggleUnit(row.unit)}
-                      />
-                    </td>
-                    <td className={`${cell} font-medium text-gray-100`}>
-                      {label(row.unit)}
-                    </td>
-                    <td
-                      className={`${cell} max-w-[14rem] truncate text-gray-300`}
-                    >
-                      {row.detail}
-                    </td>
-                    <td className={cell}>
-                      <StatusBadge status={status} />
-                    </td>
-                  </tr>
-                );
-              })}
-              {showLoose && loose && (
-                <tr>
-                  <td className="px-4 py-3">
-                    <Toggle
-                      checked={!looseOpen || all || withLoose}
-                      disabled={!looseOpen}
-                      label={intl.formatMessage(messages.tbdVolume)}
-                      onChange={toggleLoose}
-                    />
-                  </td>
-                  <td className={`${cell} font-medium text-gray-100`}>
-                    {intl.formatMessage(messages.tbdVolume)}
-                  </td>
-                  <td className={`${cell} text-gray-300`}>
-                    {intl.formatMessage(messages.chapters)} {loose.from}–
-                    {loose.to}
-                  </td>
-                  <td className={cell}>
-                    <StatusBadge status={taken.looseStatus()} />
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        <div className="flex flex-col">
+          <div className="-mx-4 sm:mx-0">
+            <div className="inline-block min-w-full py-2 align-middle">
+              <div
+                className="max-h-[60vh] overflow-y-auto border border-gray-700 shadow backdrop-blur sm:rounded-lg"
+                data-testid="serial-request-modal"
+              >
+                <table className="min-w-full">
+                  <thead className="sticky top-0 z-10">
+                    <tr>
+                      <th className="w-16 bg-gray-700/80 px-4 py-3">
+                        <Toggle
+                          checked={all}
+                          label={allLabel}
+                          onChange={toggleAll}
+                        />
+                      </th>
+                      <th className={`${headCell} px-1`}>{allLabel}</th>
+                      {showChapters && (
+                        <th className={`${headCell} px-5`}>
+                          {intl.formatMessage(messages.chapters)}
+                        </th>
+                      )}
+                      <th className={`${headCell} px-2`}>
+                        {intl.formatMessage(globalMessages.status)}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-700">
+                    {units.map((row) => {
+                      const status = taken.statusOf(row.unit);
+                      return (
+                        <tr key={row.unit}>
+                          <td className="whitespace-nowrap px-4 py-4 text-sm font-medium leading-5 text-gray-100">
+                            <Toggle
+                              checked={
+                                status !== undefined ||
+                                all ||
+                                chosen.includes(row.unit)
+                              }
+                              disabled={status !== undefined}
+                              label={label(row.unit)}
+                              onChange={() => toggleUnit(row.unit)}
+                            />
+                          </td>
+                          <td className={unitCell}>{label(row.unit)}</td>
+                          {showChapters && (
+                            <td className={detailCell}>{row.detail}</td>
+                          )}
+                          <td className={statusCell}>
+                            <StatusBadge status={status} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {showLoose && loose && (
+                      <tr>
+                        <td className="whitespace-nowrap px-4 py-4 text-sm font-medium leading-5 text-gray-100">
+                          <Toggle
+                            checked={!looseOpen || all || withLoose}
+                            disabled={!looseOpen}
+                            label={intl.formatMessage(messages.tbdVolume)}
+                            onChange={toggleLoose}
+                          />
+                        </td>
+                        <td className={unitCell}>
+                          {intl.formatMessage(messages.tbdVolume)}
+                        </td>
+                        <td className={detailCell}>
+                          {loose.from}–{loose.to}
+                        </td>
+                        <td className={statusCell}>
+                          <StatusBadge status={taken.looseStatus()} />
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </div>
       )}
+      {advanced &&
+        !taken.all &&
+        (folders.length > 1 || profiles.length > 1) && (
+          <>
+            <div className="mb-2 mt-4 flex items-center text-lg font-semibold">
+              {intl.formatMessage(messages.advanced)}
+            </div>
+            <div className="flex flex-col md:flex-row">
+              {folders.length > 1 && (
+                <div className="mb-3 w-full flex-shrink-0 flex-grow last:pr-0 md:w-1/4 md:pr-4">
+                  <label htmlFor="serial-root-folder">
+                    {intl.formatMessage(messages.rootFolder)}
+                  </label>
+                  <select
+                    id="serial-root-folder"
+                    value={rootFolder ?? folders[0]?.path ?? ''}
+                    onChange={(event) => setRootFolder(event.target.value)}
+                  >
+                    {folders.map((folder) => (
+                      <option key={folder.id} value={folder.path}>
+                        {folder.path}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {profiles.length > 1 && (
+                <div className="mb-3 w-full flex-shrink-0 flex-grow last:pr-0 md:w-1/4 md:pr-4">
+                  <label htmlFor="serial-profile">
+                    {intl.formatMessage(messages.profile)}
+                  </label>
+                  <select
+                    id="serial-profile"
+                    value={profileId ?? profiles[0]?.id ?? ''}
+                    onChange={(event) =>
+                      setProfileId(Number(event.target.value))
+                    }
+                  >
+                    {profiles.map((profile) => (
+                      <option key={profile.id} value={profile.id}>
+                        {profile.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          </>
+        )}
     </Modal>
   );
 };

@@ -52,7 +52,6 @@ const messages = defineMessages('components.Serials.SerialDetails', {
   imprint: 'Imprint',
   issues: 'Issues',
   volume: 'Volume {volume}',
-  chapterRange: 'Chapters {from}–{to}',
   tbdVolume: 'TBD volume',
   tbd: 'TBD',
   chapterNumber: 'Chapter {number}',
@@ -281,8 +280,6 @@ const useFormatDate = () => {
   };
 };
 
-const ONGOING = ['releasing', 'hiatus', 'upcoming', 'ongoing'];
-
 const useSeriesId = () => {
   const router = useRouter();
   const raw = Number(router.query.seriesId);
@@ -424,18 +421,15 @@ export const MangaDetails = () => {
             type="manga"
             seriesId={data.id}
             title={data.title}
+            backdrop={data.bannerImage}
             thothKind={data.format === 'novel' ? 'novel' : 'manga'}
             units={volumes.map((volume) => ({
               unit: String(volume.volume),
               detail: volume.chapters
-                ? intl.formatMessage(messages.chapterRange, {
-                    from: volume.chapters[0],
-                    to: volume.chapters[1],
-                  })
+                ? `${volume.chapters[0]}–${volume.chapters[1]}`
                 : null,
             }))}
             loose={map?.loose}
-            ongoing={ONGOING.includes(data.status)}
             requests={data.mediaInfo?.requests}
             held={data.mediaInfo?.units}
             onComplete={() => {
@@ -583,10 +577,7 @@ export const ComicDetails = () => {
     ...new Map(
       (issues?.issues ?? []).map((issue) => [
         issue.number,
-        {
-          unit: issue.number,
-          detail: issue.title || intl.formatMessage(messages.tbd),
-        },
+        { unit: issue.number },
       ])
     ).values(),
   ];
@@ -611,7 +602,6 @@ export const ComicDetails = () => {
             seriesId={data.cvId}
             title={data.displayName}
             units={issueRows}
-            ongoing={ONGOING.includes(data.status)}
             requests={data.mediaInfo?.requests}
             held={data.mediaInfo?.units}
             onComplete={() => {
