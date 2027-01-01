@@ -1,4 +1,4 @@
-import { IssueType, IssueTypeName } from '@server/constants/issue';
+import { IssueType, issueTypeNameFor } from '@server/constants/issue';
 import { MediaRequestStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import MediaRequest from '@server/entity/MediaRequest';
@@ -88,7 +88,10 @@ class WebPushAgent
     const issueType = payload.issue
       ? payload.issue.issueType !== IssueType.OTHER
         ? intl.formatMessage(globalMessages.issueTypeName, {
-            type: IssueTypeName[payload.issue.issueType].toLowerCase(),
+            type: issueTypeNameFor(
+              payload.issue.issueType,
+              payload.media?.mediaType
+            ).toLowerCase(),
           })
         : intl.formatMessage(globalMessages.issue)
       : undefined;

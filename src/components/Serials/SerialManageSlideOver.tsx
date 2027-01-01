@@ -112,7 +112,7 @@ const SerialManageSlideOver = ({
                       key={`manage-issue-${issue.id}`}
                       className="border-b border-gray-700 last:border-b-0"
                     >
-                      <IssueBlock issue={issue} />
+                      <IssueBlock issue={issue} mediaType={type} />
                     </li>
                   ))}
                 </ul>

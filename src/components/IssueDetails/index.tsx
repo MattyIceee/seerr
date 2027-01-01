@@ -6,7 +6,11 @@ import Modal from '@app/components/Common/Modal';
 import PageTitle from '@app/components/Common/PageTitle';
 import IssueComment from '@app/components/IssueDetails/IssueComment';
 import IssueDescription from '@app/components/IssueDetails/IssueDescription';
-import { issueOptions } from '@app/components/IssueModal/constants';
+import { issueTypeLabel } from '@app/components/IssueModal/constants';
+import {
+  issueMediaApi,
+  issueMediaView,
+} from '@app/components/IssueModal/issueMedia';
 import useDeepLinks from '@app/hooks/useDeepLinks';
 import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
@@ -62,6 +66,12 @@ const messages = defineMessages('components.IssueDetails', {
   allseasons: 'All Seasons',
   season: 'Season {seasonNumber}',
   problemepisode: 'Affected Episode',
+  problemvolume: 'Affected Volume',
+  problemissue: 'Affected Issue',
+  allvolumes: 'All Volumes',
+  allissues: 'All Issues',
+  volume: 'Volume {number}',
+  issue: 'Issue #{number}',
   allepisodes: 'All Episodes',
   episode: 'Episode {episodeNumber}',
   deleteissue: 'Delete Issue',
@@ -73,10 +83,6 @@ const messages = defineMessages('components.IssueDetails', {
   commentplaceholder: 'Add a comment…',
 });
 
-const isMovie = (movie: MovieDetails | TvDetails): movie is MovieDetails => {
-  return (movie as MovieDetails).title !== undefined;
-};
-
 const IssueDetails = () => {
   const { addToast } = useToasts();
   const router = useRouter();
@@ -86,25 +92,27 @@ const IssueDetails = () => {
   const { data: issueData, mutate: revalidateIssue } = useSWR<Issue>(
     `/api/v1/issue/${router.query.issueId}`
   );
-  const { data, error } = useSWR<MovieDetails | TvDetails>(
-    issueData?.media.tmdbId
-      ? `/api/v1/${issueData.media.mediaType}/${issueData.media.tmdbId}`
-      : null
+  // Any media type the issue can be on (fork: books, manga and comics too).
+  const { data, error } = useSWR<Parameters<typeof issueMediaView>[1]>(
+    issueData ? issueMediaApi(issueData.media) : null
   );
+  // Play links exist for movies and TV only.
+  const playInfo = (data as MovieDetails | TvDetails | undefined)?.mediaInfo;
 
   const { mediaUrl, mediaUrl4k } = useDeepLinks({
-    mediaUrl: data?.mediaInfo?.mediaUrl,
-    mediaUrl4k: data?.mediaInfo?.mediaUrl4k,
-    iOSPlexUrl: data?.mediaInfo?.iOSPlexUrl,
-    iOSPlexUrl4k: data?.mediaInfo?.iOSPlexUrl4k,
+    mediaUrl: playInfo?.mediaUrl,
+    mediaUrl4k: playInfo?.mediaUrl4k,
+    iOSPlexUrl: playInfo?.iOSPlexUrl,
+    iOSPlexUrl4k: playInfo?.iOSPlexUrl4k,
   });
 
   const CommentSchema = Yup.object().shape({
     message: Yup.string().required(),
   });
 
-  const issueOption = issueOptions.find(
-    (opt) => opt.issueType === issueData?.issueType
+  const issueLabel = issueTypeLabel(
+    issueData?.issueType,
+    issueData?.media.mediaType
   );
   const settings = useSettings();
 
@@ -175,8 +183,8 @@ const IssueDetails = () => {
     }
   };
 
-  const title = isMovie(data) ? data.title : data.name;
-  const releaseYear = isMovie(data) ? data.releaseDate : data.firstAirDate;
+  const media = issueMediaView(issueData.media, data);
+  const title = media.title;
 
   return (
     <div
@@ -206,12 +214,12 @@ const IssueDetails = () => {
           {intl.formatMessage(messages.deleteissueconfirm)}
         </Modal>
       </Transition>
-      {data.backdropPath && (
+      {media.backdrop && (
         <div className="media-page-bg-image">
           <CachedImage
-            type="tmdb"
+            type={media.imageType}
             alt=""
-            src={`https://image.tmdb.org/t/p/w1920_and_h800_multi_faces/${data.backdropPath}`}
+            src={media.backdrop}
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             fill
             priority
@@ -228,12 +236,8 @@ const IssueDetails = () => {
       <div className="media-header">
         <div className="media-poster">
           <CachedImage
-            type="tmdb"
-            src={
-              data.posterPath
-                ? `https://image.tmdb.org/t/p/w600_and_h900_bestv2${data.posterPath}`
-                : '/images/seerr_poster_not_found.png'
-            }
+            type={media.imageType}
+            src={media.poster || '/images/seerr_poster_not_found.png'}
             alt=""
             sizes="100vw"
             style={{ width: '100%', height: 'auto' }}
@@ -256,17 +260,10 @@ const IssueDetails = () => {
             )}
           </div>
           <h1>
-            <Link
-              href={`/${
-                issueData.media.mediaType === MediaType.MOVIE ? 'movie' : 'tv'
-              }/${data.id}`}
-              className="hover:underline"
-            >
+            <Link href={media.href} className="hover:underline">
               {title}
             </Link>{' '}
-            {releaseYear && (
-              <span className="media-year">({releaseYear.slice(0, 4)})</span>
-            )}
+            {media.year && <span className="media-year">({media.year})</span>}
           </h1>
           <span className="media-attributes">
             {intl.formatMessage(messages.openedby, {
@@ -323,11 +320,34 @@ const IssueDetails = () => {
               <div className="media-fact">
                 <span>{intl.formatMessage(messages.issuetype)}</span>
                 <span className="media-fact-value">
-                  {intl.formatMessage(
-                    issueOption?.name ?? messages.unknownissuetype
-                  )}
+                  {intl.formatMessage(issueLabel ?? messages.unknownissuetype)}
                 </span>
               </div>
+              {(media.unitKind === 'volume' || media.unitKind === 'issue') && (
+                <div className="media-fact">
+                  <span>
+                    {intl.formatMessage(
+                      media.unitKind === 'volume'
+                        ? messages.problemvolume
+                        : messages.problemissue
+                    )}
+                  </span>
+                  <span className="media-fact-value">
+                    {issueData.problemSeason > 0
+                      ? intl.formatMessage(
+                          media.unitKind === 'volume'
+                            ? messages.volume
+                            : messages.issue,
+                          { number: issueData.problemSeason }
+                        )
+                      : intl.formatMessage(
+                          media.unitKind === 'volume'
+                            ? messages.allvolumes
+                            : messages.allissues
+                        )}
+                  </span>
+                </div>
+              )}
               {issueData.media.mediaType === MediaType.TV && (
                 <>
                   <div className="media-fact">
@@ -589,11 +609,34 @@ const IssueDetails = () => {
             <div className="media-fact">
               <span>{intl.formatMessage(messages.issuetype)}</span>
               <span className="media-fact-value">
-                {intl.formatMessage(
-                  issueOption?.name ?? messages.unknownissuetype
-                )}
+                {intl.formatMessage(issueLabel ?? messages.unknownissuetype)}
               </span>
             </div>
+            {(media.unitKind === 'volume' || media.unitKind === 'issue') && (
+              <div className="media-fact">
+                <span>
+                  {intl.formatMessage(
+                    media.unitKind === 'volume'
+                      ? messages.problemvolume
+                      : messages.problemissue
+                  )}
+                </span>
+                <span className="media-fact-value">
+                  {issueData.problemSeason > 0
+                    ? intl.formatMessage(
+                        media.unitKind === 'volume'
+                          ? messages.volume
+                          : messages.issue,
+                        { number: issueData.problemSeason }
+                      )
+                    : intl.formatMessage(
+                        media.unitKind === 'volume'
+                          ? messages.allvolumes
+                          : messages.allissues
+                      )}
+                </span>
+              </div>
+            )}
             {issueData.media.mediaType === MediaType.TV && (
               <>
                 <div className="media-fact">

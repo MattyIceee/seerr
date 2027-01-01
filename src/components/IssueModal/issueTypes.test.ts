@@ -26,7 +26,7 @@ describe('issue types per media type', () => {
     assert.deepStrictEqual(offeredFor('tv'), upstream);
   });
 
-  it('offers the book types only for books', () => {
+  it('offers books their types', () => {
     assert.deepStrictEqual(offeredFor('book'), [
       IssueType.OTHER,
       IssueType.WRONG_EDITION,
@@ -36,7 +36,26 @@ describe('issue types per media type', () => {
     ]);
   });
 
+  it('offers manga and comics their types', () => {
+    assert.deepStrictEqual(offeredFor('manga'), [
+      IssueType.OTHER,
+      IssueType.WRONG_EDITION,
+      IssueType.METADATA,
+      IssueType.FILE_QUALITY,
+      IssueType.MISSING_PAGES,
+      IssueType.WRONG_LANGUAGE,
+      IssueType.WRONG_ORDER,
+    ]);
+    assert.deepStrictEqual(offeredFor('comic'), [
+      IssueType.OTHER,
+      IssueType.WRONG_EDITION,
+      IssueType.METADATA,
+      IssueType.FILE_QUALITY,
+      IssueType.MISSING_PAGES,
+    ]);
+  });
+
   it('covers every issue type', () => {
-    assert.equal(Object.keys(issueTypeMediaTypes).length, 8);
+    assert.equal(Object.keys(issueTypeMediaTypes).length, 11);
   });
 });

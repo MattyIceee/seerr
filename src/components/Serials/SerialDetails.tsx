@@ -5,6 +5,7 @@ import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import Tag from '@app/components/Common/Tag';
 import Tooltip from '@app/components/Common/Tooltip';
+import IssueModal from '@app/components/IssueModal';
 import SerialManageSlideOver from '@app/components/Serials/SerialManageSlideOver';
 import SerialRequestModal from '@app/components/Serials/SerialRequestModal';
 import SourceRatings from '@app/components/Serials/SourceRatings';
@@ -20,7 +21,11 @@ import {
   BookOpenIcon,
   ChevronDownIcon,
 } from '@heroicons/react/24/outline';
-import { CheckCircleIcon, CogIcon } from '@heroicons/react/24/solid';
+import {
+  CheckCircleIcon,
+  CogIcon,
+  ExclamationTriangleIcon,
+} from '@heroicons/react/24/solid';
 import { canRequestSerial } from '@server/books/lib/permissionsExt';
 import { IssueStatus } from '@server/constants/issue';
 import { MediaStatus } from '@server/constants/media';
@@ -41,6 +46,7 @@ import useSWR from 'swr';
 const messages = defineMessages('components.Serials.SerialDetails', {
   overview: 'Overview',
   manageManga: 'Manage Manga',
+  reportissue: 'Report an Issue',
   manageComic: 'Manage Comic',
   overviewunavailable: 'Overview unavailable.',
   status: 'Status',
@@ -261,6 +267,51 @@ const RequestButton = ({
         )}
       </span>
     </Button>
+  );
+};
+
+/** TV's Report an Issue button, once Kavita holds some of the series. */
+const ReportIssueButton = ({
+  type,
+  seriesId,
+  mediaInfo,
+}: {
+  type: 'manga' | 'comic';
+  seriesId: number;
+  mediaInfo?: SerialMediaInfo;
+}) => {
+  const intl = useIntl();
+  const { hasPermission } = useUser();
+  const [show, setShow] = useState(false);
+  if (
+    !(
+      mediaInfo?.status === MediaStatus.AVAILABLE ||
+      mediaInfo?.status === MediaStatus.PARTIALLY_AVAILABLE
+    ) ||
+    !hasPermission([Permission.CREATE_ISSUES, Permission.MANAGE_ISSUES], {
+      type: 'or',
+    })
+  ) {
+    return null;
+  }
+  return (
+    <>
+      <Tooltip content={intl.formatMessage(messages.reportissue)}>
+        <Button
+          buttonType="warning"
+          onClick={() => setShow(true)}
+          className="ml-2 first:ml-0"
+        >
+          <ExclamationTriangleIcon />
+        </Button>
+      </Tooltip>
+      <IssueModal
+        show={show}
+        mediaType={type}
+        seriesId={seriesId}
+        onCancel={() => setShow(false)}
+      />
+    </>
   );
 };
 
@@ -499,6 +550,11 @@ export const MangaDetails = () => {
             }}
             onCancel={() => setRequesting(false)}
           />
+          <ReportIssueButton
+            type="manga"
+            seriesId={data.id}
+            mediaInfo={data.mediaInfo}
+          />
           <ManageButton
             type="manga"
             title={data.title}
@@ -676,6 +732,11 @@ export const ComicDetails = () => {
               mutate();
             }}
             onCancel={() => setRequesting(false)}
+          />
+          <ReportIssueButton
+            type="comic"
+            seriesId={data.cvId}
+            mediaInfo={data.mediaInfo}
           />
           <ManageButton
             type="comic"

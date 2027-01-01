@@ -4,9 +4,10 @@ import { Transition } from '@headlessui/react';
 interface IssueModalProps {
   show?: boolean;
   onCancel: () => void;
-  mediaType: 'movie' | 'tv' | 'book';
+  mediaType: 'movie' | 'tv' | 'book' | 'manga' | 'comic';
   tmdbId?: number;
   hardcoverId?: number;
+  seriesId?: number;
   issueId?: never;
 }
 
@@ -16,6 +17,7 @@ const IssueModal = ({
   onCancel,
   tmdbId,
   hardcoverId,
+  seriesId,
 }: IssueModalProps) => (
   <Transition
     as="div"
@@ -32,6 +34,7 @@ const IssueModal = ({
       onCancel={onCancel}
       tmdbId={tmdbId}
       hardcoverId={hardcoverId}
+      seriesId={seriesId}
     />
   </Transition>
 );
