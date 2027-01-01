@@ -50,9 +50,12 @@ export interface MangaRelated {
   relations: { relation: string; series: MangaSummary }[];
 }
 
-/** `GET /v1/comics/series/{cvId}/related` (scriptorium 0.1.22): Metron's associated series. */
+/** `GET /v1/comics/series/{cvId}/related` (scriptorium 0.1.22): Metron's associated series; scriptorium 0.1.23 adds
+ * other series by the first issue's writers and artists. */
 export interface ComicRelated {
   results: ComicSummary[];
+  fromCreators?: ComicSummary[];
+  creators?: string[];
 }
 
 export interface MangaSourceRating {

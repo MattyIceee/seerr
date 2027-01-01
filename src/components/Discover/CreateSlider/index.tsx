@@ -5,6 +5,7 @@ import Tooltip from '@app/components/Common/Tooltip';
 import { sliderTitles } from '@app/components/Discover/constants';
 import MediaSlider from '@app/components/MediaSlider';
 import { WatchProviderSelector } from '@app/components/Selector';
+import SerialListSlider from '@app/components/Serials/SerialListSlider';
 import { encodeURIExtraParams } from '@app/hooks/useDiscover';
 import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
@@ -19,6 +20,7 @@ import { DiscoverSliderType } from '@server/constants/discover';
 import type DiscoverSlider from '@server/entity/DiscoverSlider';
 import type { GenreSliderItem } from '@server/interfaces/api/discoverInterfaces';
 import type { Keyword, ProductionCompany } from '@server/models/common';
+import type { SerialListSummary } from '@server/serials/api/scriptorium';
 import axios from 'axios';
 import { Field, Form, Formik } from 'formik';
 import { useCallback, useEffect, useState } from 'react';
@@ -51,6 +53,8 @@ const messages = defineMessages('components.Discover.CreateSlider', {
   nooptions: 'No results.',
   selectbooklist: 'Select a book list',
   booklistsloadfailed: 'Unable to load book lists.',
+  selectseriallist: 'Select a list',
+  seriallistsloadfailed: 'Unable to load the lists.',
 });
 
 type CreateSliderProps = {
@@ -78,6 +82,13 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
   } = useSWR<ScriptoriumListSummary[]>(
     settings.currentSettings.booksEnabled ? '/api/v1/book/lists' : null
   );
+  // Fork: manga and comic lists (scriptorium) as custom sliders, like book lists.
+  const { data: mangaLists, error: mangaListsError } = useSWR<
+    SerialListSummary[]
+  >(settings.currentSettings.mangaEnabled ? '/api/v1/manga/lists' : null);
+  const { data: comicLists, error: comicListsError } = useSWR<
+    SerialListSummary[]
+  >(settings.currentSettings.comicsEnabled ? '/api/v1/comics/lists' : null);
   const [resultCount, setResultCount] = useState(0);
   const [defaultDataValue, setDefaultDataValue] = useState<
     { label: string; value: number }[] | null
@@ -322,6 +333,30 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
           },
         ]
       : []),
+    ...(settings.currentSettings.mangaEnabled
+      ? [
+          {
+            type: DiscoverSliderType.MANGA_LIST,
+            title: intl.formatMessage(sliderTitles.mangalist),
+            dataUrl: '/api/v1/manga/lists/$value',
+            titlePlaceholderText: intl.formatMessage(
+              messages.slidernameplaceholder
+            ),
+          },
+        ]
+      : []),
+    ...(settings.currentSettings.comicsEnabled
+      ? [
+          {
+            type: DiscoverSliderType.COMIC_LIST,
+            title: intl.formatMessage(sliderTitles.comiclist),
+            dataUrl: '/api/v1/comics/lists/$value',
+            titlePlaceholderText: intl.formatMessage(
+              messages.slidernameplaceholder
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -541,6 +576,53 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
               </>
             );
             break;
+          case DiscoverSliderType.MANGA_LIST:
+          case DiscoverSliderType.COMIC_LIST: {
+            const isManga =
+              Number(values.sliderType) === DiscoverSliderType.MANGA_LIST;
+            const serialLists = isManga ? mangaLists : comicLists;
+            const serialListsError = isManga
+              ? mangaListsError
+              : comicListsError;
+            dataInput = (
+              <>
+                <Field
+                  as="select"
+                  id="data"
+                  name="data"
+                  disabled={!serialLists || serialLists.length === 0}
+                  onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+                    const selectedList = serialLists?.find(
+                      (list) => list.slug === event.target.value
+                    );
+                    setFieldValue('data', event.target.value);
+                    if (
+                      selectedList &&
+                      (!values.title ||
+                        serialLists?.some((list) => list.name === values.title))
+                    ) {
+                      setFieldValue('title', selectedList.name);
+                    }
+                  }}
+                >
+                  <option value="">
+                    {intl.formatMessage(messages.selectseriallist)}
+                  </option>
+                  {serialLists?.map((list) => (
+                    <option key={list.slug} value={list.slug}>
+                      {list.name}
+                    </option>
+                  ))}
+                </Field>
+                {serialListsError && (
+                  <div className="error">
+                    {intl.formatMessage(messages.seriallistsloadfailed)}
+                  </div>
+                )}
+              </>
+            );
+            break;
+          }
           default:
             dataInput = (
               <Field
@@ -563,7 +645,11 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
                   const sliderType = Number(event.target.value);
                   setFieldValue('sliderType', sliderType);
 
-                  if (sliderType === DiscoverSliderType.BOOK_LIST) {
+                  if (
+                    sliderType === DiscoverSliderType.BOOK_LIST ||
+                    sliderType === DiscoverSliderType.MANGA_LIST ||
+                    sliderType === DiscoverSliderType.COMIC_LIST
+                  ) {
                     setFieldValue('data', '');
                     setFieldValue('title', '');
                   }
@@ -624,6 +710,18 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
                     title={values.title}
                     slug={values.data}
                     onNewTitles={updateResultCount}
+                  />
+                ) : activeOption.type === DiscoverSliderType.MANGA_LIST ||
+                  activeOption.type === DiscoverSliderType.COMIC_LIST ? (
+                  <SerialListSlider
+                    media={
+                      activeOption.type === DiscoverSliderType.MANGA_LIST
+                        ? 'manga'
+                        : 'comics'
+                    }
+                    sliderKey={`preview-${values.title}`}
+                    title={values.title}
+                    slug={values.data}
                   />
                 ) : (
                   <MediaSlider

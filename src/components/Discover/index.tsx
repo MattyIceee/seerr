@@ -442,8 +442,13 @@ const Discover = () => {
             sliderComponent = (
               <SerialListSlider
                 media="manga"
-                sliderKey="manga-list"
-                title={intl.formatMessage(sliderTitles.trendingmanga)}
+                sliderKey={
+                  slider.isBuiltIn ? 'manga-list' : `custom-slider-${slider.id}`
+                }
+                title={
+                  (!slider.isBuiltIn && slider.title) ||
+                  intl.formatMessage(sliderTitles.trendingmanga)
+                }
                 slug={slider.data || 'anilist-trending-manga'}
               />
             );
@@ -452,8 +457,13 @@ const Discover = () => {
             sliderComponent = (
               <SerialListSlider
                 media="comics"
-                sliderKey="comic-list"
-                title={intl.formatMessage(sliderTitles.newcomics)}
+                sliderKey={
+                  slider.isBuiltIn ? 'comic-list' : `custom-slider-${slider.id}`
+                }
+                title={
+                  (!slider.isBuiltIn && slider.title) ||
+                  intl.formatMessage(sliderTitles.newcomics)
+                }
                 slug={slider.data || 'metron-new-this-week'}
               />
             );

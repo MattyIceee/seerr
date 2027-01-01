@@ -56,6 +56,7 @@ const messages = defineMessages('components.Serials.SerialDetails', {
   overview: 'Overview',
   recommendations: 'Recommendations',
   relatedSeries: 'Related Series',
+  fromCreators: 'More from the Creators',
   manageManga: 'Manage Manga',
   reportissue: 'Report an Issue',
   manageComic: 'Manage Comic',
@@ -75,7 +76,7 @@ const messages = defineMessages('components.Serials.SerialDetails', {
   issues: 'Issues',
   volume: 'Volume {volume}',
   tbdVolume: 'TBD volume',
-  tbd: 'TBD',
+  issueNumber: 'Issue #{number}',
   chapterNumber: 'Chapter {number}',
   showChapters: 'Show chapters',
   wholeSeries: 'Whole series',
@@ -755,9 +756,10 @@ export const ComicDetails = () => {
   const { data: issues, error: issuesError } = useSWR<ComicIssueList>(
     enabled && id ? `/api/v1/comics/series/${id}/issues` : null
   );
-  const { data: related } = useSWR<{ results: ComicCardItem[] }>(
-    enabled && id ? `/api/v1/comics/series/${id}/related` : null
-  );
+  const { data: related } = useSWR<{
+    results: ComicCardItem[];
+    fromCreators?: ComicCardItem[];
+  }>(enabled && id ? `/api/v1/comics/series/${id}/related` : null);
 
   if (!enabled || !id) {
     return <ErrorPage statusCode={404} />;
@@ -826,11 +828,18 @@ export const ComicDetails = () => {
       description={data.description}
       tags={data.genres ?? []}
       footer={
-        <SeriesSlider
-          title={intl.formatMessage(messages.relatedSeries)}
-          sliderKey="comic-related"
-          items={related?.results}
-        />
+        <>
+          <SeriesSlider
+            title={intl.formatMessage(messages.relatedSeries)}
+            sliderKey="comic-related"
+            items={related?.results}
+          />
+          <SeriesSlider
+            title={intl.formatMessage(messages.fromCreators)}
+            sliderKey="comic-from-creators"
+            items={related?.fromCreators}
+          />
+        </>
       }
       facts={
         <>
@@ -878,16 +887,22 @@ export const ComicDetails = () => {
               className="flex items-baseline justify-between px-3 py-2 text-sm"
             >
               <span className="min-w-0 truncate">
-                <span className="font-semibold text-white">
-                  {intl.formatMessage(messages.issue, {
-                    number: issue.number,
-                  })}
-                </span>
-                <span
-                  className={`ml-2 ${issue.title ? 'text-gray-300' : 'text-gray-500'}`}
-                >
-                  {issue.title || intl.formatMessage(messages.tbd)}
-                </span>
+                {issue.title ? (
+                  <>
+                    <span className="font-semibold text-white">
+                      {intl.formatMessage(messages.issue, {
+                        number: issue.number,
+                      })}
+                    </span>
+                    <span className="ml-2 text-gray-300">{issue.title}</span>
+                  </>
+                ) : (
+                  <span className="font-semibold text-white">
+                    {intl.formatMessage(messages.issueNumber, {
+                      number: issue.number,
+                    })}
+                  </span>
+                )}
               </span>
               <span className="ml-2 shrink-0 text-xs text-gray-400">
                 {formatDate(issue.storeDate ?? issue.coverDate ?? '')}

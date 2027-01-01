@@ -115,6 +115,8 @@ const client: SerialsClient = {
   }),
   getComicRelated: record('getComicRelated', {
     results: [ABSOLUTE_BATMAN.series],
+    fromCreators: [ABSOLUTE_BATMAN.series],
+    creators: ['Scott Snyder'],
   }),
 };
 
@@ -191,6 +193,9 @@ describe('manga and comics browse routes', () => {
     assert.equal(comics.status, 200);
     assert.equal(comics.body.results[0].mediaType, 'comic');
     assert.equal(comics.body.results[0].id, 160294);
+    assert.equal(comics.body.fromCreators[0].mediaType, 'comic');
+    assert.equal(comics.body.fromCreators[0].id, 160294);
+    assert.deepEqual(comics.body.creators, ['Scott Snyder']);
   });
 
   it('flattens comic list entries into series cards with their new issues', async () => {
