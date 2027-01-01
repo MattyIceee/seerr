@@ -114,7 +114,12 @@ const DetailLayout = ({
   const intl = useIntl();
   const text = plainText(description);
   return (
-    <div className="media-page" data-testid="serial-details">
+    // A fixed height like TvDetails: the backdrop covers the header only, however long the volume list is.
+    <div
+      className="media-page"
+      style={{ height: 493 }}
+      data-testid="serial-details"
+    >
       {backdrop && (
         <div className="media-page-bg-image" data-testid="serial-backdrop">
           <CachedImage
