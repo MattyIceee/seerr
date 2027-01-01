@@ -56,6 +56,7 @@ const messages = defineMessages('components.Serials.SerialDetails', {
   overview: 'Overview',
   recommendations: 'Recommendations',
   relatedSeries: 'Related Series',
+  fromCreators: 'More from the Creators',
   manageManga: 'Manage Manga',
   reportissue: 'Report an Issue',
   manageComic: 'Manage Comic',
@@ -755,9 +756,10 @@ export const ComicDetails = () => {
   const { data: issues, error: issuesError } = useSWR<ComicIssueList>(
     enabled && id ? `/api/v1/comics/series/${id}/issues` : null
   );
-  const { data: related } = useSWR<{ results: ComicCardItem[] }>(
-    enabled && id ? `/api/v1/comics/series/${id}/related` : null
-  );
+  const { data: related } = useSWR<{
+    results: ComicCardItem[];
+    fromCreators?: ComicCardItem[];
+  }>(enabled && id ? `/api/v1/comics/series/${id}/related` : null);
 
   if (!enabled || !id) {
     return <ErrorPage statusCode={404} />;
@@ -826,11 +828,18 @@ export const ComicDetails = () => {
       description={data.description}
       tags={data.genres ?? []}
       footer={
-        <SeriesSlider
-          title={intl.formatMessage(messages.relatedSeries)}
-          sliderKey="comic-related"
-          items={related?.results}
-        />
+        <>
+          <SeriesSlider
+            title={intl.formatMessage(messages.relatedSeries)}
+            sliderKey="comic-related"
+            items={related?.results}
+          />
+          <SeriesSlider
+            title={intl.formatMessage(messages.fromCreators)}
+            sliderKey="comic-from-creators"
+            items={related?.fromCreators}
+          />
+        </>
       }
       facts={
         <>

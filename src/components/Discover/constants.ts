@@ -92,6 +92,8 @@ export const sliderTitles = defineMessages('components.Discover', {
   bookgenres: 'Book Genres',
   trendingmanga: 'Trending Manga',
   newcomics: 'New Comics This Week',
+  mangalist: 'Manga List',
+  comiclist: 'Comic List',
 });
 
 export const QueryFilterOptions = z.object({

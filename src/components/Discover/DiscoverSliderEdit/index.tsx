@@ -174,9 +174,9 @@ const DiscoverSliderEdit = ({
       case DiscoverSliderType.BOOK_GENRES:
         return intl.formatMessage(sliderTitles.bookgenres);
       case DiscoverSliderType.MANGA_LIST:
-        return intl.formatMessage(sliderTitles.trendingmanga);
+        return slider.title || intl.formatMessage(sliderTitles.trendingmanga);
       case DiscoverSliderType.COMIC_LIST:
-        return intl.formatMessage(sliderTitles.newcomics);
+        return slider.title || intl.formatMessage(sliderTitles.newcomics);
       default:
         return 'Unknown Slider';
     }

@@ -308,7 +308,16 @@ export const createComicRoutes = (
   );
   get('/series/:id/related', 'related comics', async (client, req) => {
     const data = await client.getComicRelated(parse(IdSchema, req.params.id));
-    return data && withMediaType(data, 'comic');
+    return (
+      data && {
+        ...withMediaType(data, 'comic'),
+        fromCreators: withMediaType(
+          { results: data.fromCreators ?? [] },
+          'comic'
+        ).results,
+        creators: data.creators ?? [],
+      }
+    );
   });
   routes.post(
     '/request',
