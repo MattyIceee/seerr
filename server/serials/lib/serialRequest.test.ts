@@ -28,17 +28,12 @@ import {
   syncSerialRequests,
   type SerialDeps,
 } from '@server/serials/lib/dispatch';
+import { attachSerialRequests } from '@server/serials/lib/mediaInfo';
 import {
-  attachSerialRequests,
-  serialMediaInfo,
-} from '@server/serials/lib/mediaInfo';
-import {
-  SerialNotFoundError,
   SerialRequestValidationError,
   SerialsDisabledError,
   ThothNotConfiguredError,
   requestSerial,
-  stopFollowing,
 } from '@server/serials/lib/serialRequest';
 import { setupTestDb } from '@server/test/db';
 
@@ -97,12 +92,7 @@ const thoth: ThothClient = {
     follow: true,
     status: thothStatus,
   }),
-  setFollow: async (seriesId, follow) => {
-    followCalls.push([seriesId, follow]);
-  },
 };
-
-let followCalls: [number, boolean][] = [];
 
 const scriptorium = {
   getMangaSeries: async (id: number) =>
@@ -345,32 +335,6 @@ describe('manga and comic requests', () => {
     await assert.rejects(
       requestSerial(MediaType.COMIC, { seriesId: 160294 }, demo, deps),
       QuotaRestrictedError
-    );
-  });
-
-  it('lets an admin stop Thoth following a series', async () => {
-    followCalls = [];
-    const admin = await user('admin@seerr.dev');
-    const demo = await user('demo@seerr.dev');
-    await requestSerial(MediaType.MANGA, { seriesId: 377 }, admin, deps);
-    assert.equal(
-      (await serialMediaInfo(MediaType.MANGA, 377))?.following,
-      true
-    );
-
-    await assert.rejects(
-      stopFollowing(MediaType.MANGA, 377, demo, deps),
-      RequestPermissionError
-    );
-    await stopFollowing(MediaType.MANGA, 377, admin, deps);
-    assert.deepEqual(followCalls, [[5, false]]);
-    assert.equal(
-      (await serialMediaInfo(MediaType.MANGA, 377))?.following,
-      false
-    );
-    await assert.rejects(
-      stopFollowing(MediaType.MANGA, 377, admin, deps),
-      SerialNotFoundError
     );
   });
 

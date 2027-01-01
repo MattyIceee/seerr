@@ -36,7 +36,6 @@ import requestLock, {
   mediaLock,
   userKey,
 } from '@server/utils/requestLock';
-import { IsNull, Not } from 'typeorm';
 
 export type SerialMediaType = MediaType.MANGA | MediaType.COMIC;
 
@@ -268,49 +267,4 @@ export const requestSerial = async (
     await dispatchSerialRequest(request.id, deps);
   }
   return request;
-};
-
-/**
- * "Stop following in Thoth" (design §8.7, admins only): Thoth stops adding new volumes/issues for the series, and its
- * requests no longer follow. Deleting a request does not do this (same as TV/Sonarr).
- */
-export const stopFollowing = async (
-  type: SerialMediaType,
-  seriesId: number,
-  user: User,
-  deps: SerialDeps = defaultSerialDeps
-): Promise<void> => {
-  if (!sectionEnabled(type)) {
-    throw new SerialsDisabledError(
-      type === MediaType.MANGA ? 'Manga is disabled' : 'Comics are disabled'
-    );
-  }
-  if (!user.hasPermission(Permission.MANAGE_REQUESTS)) {
-    throw new RequestPermissionError(
-      'You do not have permission to manage requests.'
-    );
-  }
-  if (!thothConfigured()) {
-    throw new ThothNotConfiguredError('Thoth is not configured.');
-  }
-  const following = await getRepository(SerialRequest).find({
-    where: {
-      followFuture: true,
-      thothSeriesId: Not(IsNull()),
-      request: {
-        media: {
-          externalSource: externalSourceOf(type),
-          externalId: String(seriesId),
-        },
-      },
-    },
-  });
-  const thothSeriesId = following[0]?.thothSeriesId;
-  if (thothSeriesId == null) {
-    throw new SerialNotFoundError('Thoth is not following this series.');
-  }
-  await deps.thoth().setFollow(thothSeriesId, false);
-  await getRepository(SerialRequest).save(
-    following.map((serial) => Object.assign(serial, { followFuture: false }))
-  );
 };

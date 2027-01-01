@@ -5,11 +5,11 @@ import { useIntl } from 'react-intl';
 const messages = defineMessages('components.Books.Settings.BookQuotaSelector', {
   requests:
     '{quotaLimit} <quotaUnits>{books} per {quotaDays} {days}</quotaUnits>',
-  books: '{count, plural, one {book} other {books}}',
+  books: '{count, plural, one {request} other {requests}}',
   days: '{count, plural, one {day} other {days}}',
   unlimited: 'Unlimited',
-  limit: 'Book request limit',
-  period: 'Book request limit period in days',
+  limit: 'Request limit',
+  period: 'Request limit period in days',
 });
 
 interface BookQuotaSelectorProps {

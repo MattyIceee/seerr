@@ -100,12 +100,6 @@ class ThothAPI extends ExternalAPI {
     this.call('retrieve request', () =>
       this.axios.get<ThothRequest>(`/requests/${id}`)
     );
-
-  /** "Stop following in Thoth" (design §8.7). */
-  public setFollow = (seriesId: number, follow: boolean) =>
-    this.call('update series', () =>
-      this.axios.put(`/series/${seriesId}`, { follow })
-    );
 }
 
 export type ThothClient = Pick<
@@ -115,7 +109,6 @@ export type ThothClient = Pick<
   | 'getProfiles'
   | 'addRequest'
   | 'getRequest'
-  | 'setFollow'
 >;
 
 export const thothConfigured = (): boolean => {
