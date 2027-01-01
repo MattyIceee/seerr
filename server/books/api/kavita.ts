@@ -46,6 +46,8 @@ export interface KavitaChapter {
   minNumber?: number;
   maxNumber?: number;
   isSpecial?: boolean;
+  /** ComicInfo `<Web>` links, comma-separated. */
+  webLinks?: string | null;
 }
 
 export interface KavitaVolume {

@@ -11,6 +11,10 @@ import Media from '@server/entity/Media';
 import MediaUnit from '@server/entity/serials/MediaUnit';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
+import {
+  createSerialsClient,
+  type SerialsClient,
+} from '@server/serials/api/scriptorium';
 import { comicsEnabled, mangaEnabled } from '@server/serials/lib/switch';
 import { In, IsNull, Not } from 'typeorm';
 
@@ -52,6 +56,65 @@ export const serialTokenOf = (
 ) =>
   parseSerialToken(series.folderPath) ??
   parseSerialToken(series.lowestFolderPath);
+
+/** A MangaBaka or ComicVine series link in the files' ComicInfo `<Web>` (as Thoth and ComicTagger write it). */
+export const serialTokenFromLinks = (
+  volumes: KavitaVolume[]
+): SerialToken | undefined => {
+  for (const volume of volumes) {
+    for (const chapter of volume.chapters ?? []) {
+      for (const link of (chapter.webLinks ?? '').split(',')) {
+        const manga = link.match(/mangabaka\.(?:org|dev)\/(?:manga\/)?(\d+)/i);
+        if (manga) {
+          return { externalSource: 'mangabaka', externalId: manga[1] };
+        }
+        const comic = link.match(
+          /comicvine\.gamespot\.com\/[^/]+\/4050-(\d+)/i
+        );
+        if (comic) {
+          return { externalSource: 'comicvine', externalId: comic[1] };
+        }
+      }
+    }
+  }
+  return undefined;
+};
+
+/** Numbers compared as Kavita's units spell them (`10.5`, `1`). */
+const unitNumber = (value: number | string) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? text(number) : String(value);
+};
+
+/**
+ * Whether Kavita holds every released unit (design §8.8): manga, each volume in scriptorium's volume map; comics, each
+ * issue in its issue list. `undefined` when it cannot be told (a manga with no volumes yet, or scriptorium failed).
+ */
+export const holdsEverything = async (
+  media: Pick<Media, 'mediaType' | 'externalId'>,
+  units: SerialUnit[],
+  scriptorium: Pick<SerialsClient, 'getMangaVolumes' | 'getComicIssues'>
+): Promise<boolean | undefined> => {
+  const id = Number(media.externalId);
+  const have = (kind: SerialUnit['kind']) =>
+    new Set(
+      units.filter((unit) => unit.kind === kind).map((unit) => unit.number)
+    );
+  if (media.mediaType === MediaType.COMIC) {
+    const issues = (await scriptorium.getComicIssues(id))?.issues ?? [];
+    if (issues.length === 0) {
+      return undefined;
+    }
+    const held = have('issue');
+    return issues.every((issue) => held.has(unitNumber(issue.number)));
+  }
+  const map = await scriptorium.getMangaVolumes(id);
+  if (!map || map.mode !== 'volumes' || map.volumes.length === 0) {
+    return undefined;
+  }
+  const held = have('volume');
+  return map.volumes.every((volume) => held.has(unitNumber(volume.volume)));
+};
 
 const present = (value?: number): value is number =>
   value !== undefined && value !== null && value > 0 && value !== KAVITA_NONE;
@@ -101,13 +164,16 @@ export const unitsFromVolumes = (
 
 export interface KavitaSerialsClients {
   kavita: Pick<KavitaAPI, 'getLibraries' | 'getLibrarySeries' | 'getVolumes'>;
+  scriptorium?: Pick<SerialsClient, 'getMangaVolumes' | 'getComicIssues'>;
 }
 
 /**
- * Reads which volumes and issues of each Thoth series Kavita holds (job `kavita-serials-scan`) into `media_unit`, and
- * marks a requested series Partially Available once any unit is there. Completing requests stays with Thoth's status
- * sync. Series are matched by Thoth's folder token; every non-book Kavita library is read. Uses the Books Kavita
- * connection.
+ * The manga and comics library scan (job `kavita-serials-scan`), like the Plex scan for TV: every series in Kavita's
+ * non-book libraries that it can identify, requested or not, gets a Media row, its held volumes and issues in
+ * `media_unit`, and Available when it holds every released unit (scriptorium's volume map or issue list), else
+ * Partially Available. A series is identified by Thoth's folder token or, failing that, a MangaBaka or ComicVine link
+ * in its ComicInfo `<Web>`; others are skipped. Completing requests stays with Thoth's status sync. Uses the Books
+ * Kavita connection.
  */
 class KavitaSerialsScanner {
   private running = false;
@@ -133,7 +199,9 @@ class KavitaSerialsScanner {
     this.running = true;
     this.cancelled = false;
     const kavita = clients?.kavita ?? new KavitaAPI(kavitaSettings);
+    const scriptorium = clients?.scriptorium ?? createSerialsClient();
     let matched = 0;
+    let added = 0;
     try {
       const media = await getRepository(Media).find({
         where: {
@@ -144,9 +212,6 @@ class KavitaSerialsScanner {
       const byToken = new Map(
         media.map((item) => [`${item.externalSource}:${item.externalId}`, item])
       );
-      if (byToken.size === 0) {
-        return;
-      }
       const libraries = (await kavita.getLibraries()).filter(
         (library) => library.type !== KAVITA_BOOK_LIBRARY_TYPE
       );
@@ -154,18 +219,44 @@ class KavitaSerialsScanner {
         for (let page = 1; !this.cancelled; page++) {
           const series = await kavita.getLibrarySeries(library.id, page);
           for (const item of series) {
-            const token = serialTokenOf(item);
-            const found =
-              token &&
-              byToken.get(`${token.externalSource}:${token.externalId}`);
-            if (!found) {
+            let volumes: KavitaVolume[] | undefined;
+            let token = serialTokenOf(item);
+            if (!token) {
+              volumes = await kavita.getVolumes(item.id);
+              token = serialTokenFromLinks(volumes);
+            }
+            if (!token) {
               continue;
             }
-            const volumes = await kavita.getVolumes(item.id);
-            await this.store(
-              found,
-              unitsFromVolumes(volumes, found.mediaType === MediaType.COMIC)
+            const mediaType =
+              token.externalSource === 'comicvine'
+                ? MediaType.COMIC
+                : MediaType.MANGA;
+            if (
+              mediaType === MediaType.COMIC ? !comicsEnabled() : !mangaEnabled()
+            ) {
+              continue;
+            }
+            const key = `${token.externalSource}:${token.externalId}`;
+            let found = byToken.get(key);
+            if (!found) {
+              found = await getRepository(Media).save(
+                new Media({
+                  mediaType,
+                  externalSource: token.externalSource,
+                  externalId: token.externalId,
+                  status: MediaStatus.UNKNOWN,
+                })
+              );
+              byToken.set(key, found);
+              added++;
+            }
+            volumes ??= await kavita.getVolumes(item.id);
+            const units = unitsFromVolumes(
+              volumes,
+              found.mediaType === MediaType.COMIC
             );
+            await this.store(found, units, scriptorium);
             matched++;
           }
           if (series.length < KAVITA_PAGE_SIZE) {
@@ -173,9 +264,10 @@ class KavitaSerialsScanner {
           }
         }
       }
-      logger.info(`Kavita serials scan complete: ${matched} series matched`, {
-        label: LABEL,
-      });
+      logger.info(
+        `Kavita serials scan complete: ${matched} series matched, ${added} added`,
+        { label: LABEL }
+      );
     } catch (error) {
       logger.error('Kavita serials scan failed', {
         label: LABEL,
@@ -186,8 +278,12 @@ class KavitaSerialsScanner {
     }
   }
 
-  /** Makes the series' stored units match Kavita's. */
-  private async store(media: Media, units: SerialUnit[]) {
+  /** Makes the series' stored units and status match Kavita's. */
+  private async store(
+    media: Media,
+    units: SerialUnit[],
+    scriptorium: NonNullable<KavitaSerialsClients['scriptorium']>
+  ) {
     const repository = getRepository(MediaUnit);
     const existing = await repository.find({
       where: { media: { id: media.id } },
@@ -218,12 +314,29 @@ class KavitaSerialsScanner {
     if (changed.length > 0) {
       await repository.save(changed);
     }
-    if (
-      units.length > 0 &&
-      media.status !== MediaStatus.AVAILABLE &&
-      media.status !== MediaStatus.PARTIALLY_AVAILABLE
-    ) {
-      media.status = MediaStatus.PARTIALLY_AVAILABLE;
+    if (units.length === 0) {
+      return;
+    }
+    let complete: boolean | undefined;
+    try {
+      complete = await holdsEverything(media, units, scriptorium);
+    } catch (error) {
+      logger.warn('Could not read released units from scriptorium', {
+        label: LABEL,
+        mediaId: media.id,
+        errorMessage: error.message,
+      });
+    }
+    const status =
+      complete === true
+        ? MediaStatus.AVAILABLE
+        : complete === false
+          ? MediaStatus.PARTIALLY_AVAILABLE
+          : media.status === MediaStatus.AVAILABLE
+            ? MediaStatus.AVAILABLE
+            : MediaStatus.PARTIALLY_AVAILABLE;
+    if (media.status !== status) {
+      media.status = status;
       await getRepository(Media).save(media);
     }
   }

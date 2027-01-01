@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import KavitaSerialsScanner, {
   parseSerialToken,
+  serialTokenFromLinks,
   unitsFromVolumes,
   type KavitaSerialsClients,
 } from './kavita';
@@ -108,7 +109,29 @@ describe('Kavita serials scanner', () => {
     );
   });
 
-  it('stores what Kavita holds for known series and marks them partially available', async () => {
+  it('reads MangaBaka and ComicVine links from ComicInfo Web', () => {
+    const linked = (webLinks: string) => [
+      { ...volume(1, 1), chapters: [{ ...chapter(1, NONE), webLinks }] },
+    ];
+    assert.deepEqual(
+      serialTokenFromLinks(
+        linked('https://mangabaka.org/manga/377,https://anilist.co/manga/30013')
+      ),
+      { externalSource: 'mangabaka', externalId: '377' }
+    );
+    assert.deepEqual(
+      serialTokenFromLinks(
+        linked('https://comicvine.gamespot.com/volume/4050-160294/')
+      ),
+      { externalSource: 'comicvine', externalId: '160294' }
+    );
+    assert.equal(
+      serialTokenFromLinks(linked('https://anilist.co/manga/30013')),
+      undefined
+    );
+  });
+
+  it('adds every identified series, stores its units and marks it available only when complete', async () => {
     const media = getRepository(Media);
     const onePiece = await media.save(
       new Media({
@@ -159,6 +182,12 @@ describe('Kavita serials scanner', () => {
           libraryId: 1,
           folderPath: '/data/manga/Berserk',
         },
+        {
+          id: 14,
+          name: 'Vagabond',
+          libraryId: 1,
+          folderPath: '/data/manga/Vagabond',
+        },
       ],
       3: [
         {
@@ -172,7 +201,21 @@ describe('Kavita serials scanner', () => {
     };
     const volumes: Record<number, KavitaVolume[]> = {
       11: [volume(1, 1), volume(2, 2)],
+      12: [volume(1, 1)],
+      14: [
+        {
+          ...volume(1, 1),
+          chapters: [
+            { ...chapter(10, NONE), webLinks: 'https://mangabaka.org/manga/9' },
+          ],
+        },
+      ],
       31: [volume(5, NONE, [chapter(1, 1), chapter(2, 2)])],
+    };
+    const released: Record<number, number[]> = {
+      377: [1, 2, 3],
+      5: [1],
+      9: [1],
     };
     const asked: number[] = [];
     const clients: KavitaSerialsClients = {
@@ -189,11 +232,21 @@ describe('Kavita serials scanner', () => {
           return volumes[seriesId] ?? [];
         },
       },
+      scriptorium: {
+        getMangaVolumes: async (id: number) => ({
+          mode: 'volumes' as const,
+          volumes: (released[id] ?? []).map((number) => ({ volume: number })),
+        }),
+        getComicIssues: async () => ({
+          issues: [{ number: '1' }, { number: '2' }],
+        }),
+      },
     };
 
     await new KavitaSerialsScanner().run(clients);
 
-    assert.deepEqual(asked, [11, 31]);
+    // Berserk has no token, so its files are read for a link, and skipped.
+    assert.deepEqual(asked, [11, 12, 13, 14, 31]);
     const units = await getRepository(MediaUnit).find({
       relations: { media: true },
       order: { id: 'ASC' },
@@ -203,22 +256,39 @@ describe('Kavita serials scanner', () => {
       [
         [onePiece.id, 'volume', '1', MediaStatus.AVAILABLE],
         [onePiece.id, 'volume', '2', MediaStatus.AVAILABLE],
+        [3, 'volume', '1', MediaStatus.AVAILABLE],
+        [4, 'volume', '1', MediaStatus.AVAILABLE],
         [batman.id, 'issue', '1', MediaStatus.AVAILABLE],
         [batman.id, 'issue', '2', MediaStatus.AVAILABLE],
       ]
     );
-    assert.equal(
-      (await media.findOneByOrFail({ id: onePiece.id })).status,
-      MediaStatus.PARTIALLY_AVAILABLE
-    );
-    assert.equal(
-      (await media.findOneByOrFail({ id: batman.id })).status,
-      MediaStatus.AVAILABLE
-    );
+    const statuses = async () =>
+      (await media.find({ order: { id: 'ASC' } })).map((item) => [
+        item.mediaType,
+        item.externalId,
+        item.status,
+      ]);
+    // One Piece lacks volume 3; the two series nobody requested are added, like Plex's scan does for TV.
+    assert.deepEqual(await statuses(), [
+      [MediaType.MANGA, '377', MediaStatus.PARTIALLY_AVAILABLE],
+      [MediaType.COMIC, '160294', MediaStatus.AVAILABLE],
+      [MediaType.MANGA, '5', MediaStatus.AVAILABLE],
+      [MediaType.MANGA, '9', MediaStatus.AVAILABLE],
+    ]);
 
-    // A second run changes nothing.
+    // A second run changes nothing...
     await new KavitaSerialsScanner().run(clients);
-    assert.equal(await getRepository(MediaUnit).count(), 4);
+    assert.equal(await getRepository(MediaUnit).count(), 6);
+    assert.equal(await media.count(), 4);
+
+    // ...until a new volume comes out.
+    released[9] = [1, 2];
+    await new KavitaSerialsScanner().run(clients);
+    assert.deepEqual((await statuses())[3], [
+      MediaType.MANGA,
+      '9',
+      MediaStatus.PARTIALLY_AVAILABLE,
+    ]);
   });
 
   it('does nothing while both sections are off', async () => {
