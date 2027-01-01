@@ -44,6 +44,17 @@ export interface MangaSeries extends MangaSummary {
   bannerImage?: string | null;
 }
 
+/** `GET /v1/manga/series/{id}/related` (scriptorium 0.1.22): AniList recommendations and MangaBaka relations. */
+export interface MangaRelated {
+  recommendations: MangaSummary[];
+  relations: { relation: string; series: MangaSummary }[];
+}
+
+/** `GET /v1/comics/series/{cvId}/related` (scriptorium 0.1.22): Metron's associated series. */
+export interface ComicRelated {
+  results: ComicSummary[];
+}
+
 export interface MangaSourceRating {
   source: 'myAnimeList' | 'aniList' | 'mangaUpdates' | string;
   rating: number;
@@ -186,6 +197,9 @@ class SerialsAPI extends ScriptoriumAPI {
   public getMangaVolumes = (id: number) =>
     this.getResource<MangaVolumeMap>(`/v1/manga/series/${id}/volumes`);
 
+  public getMangaRelated = (id: number) =>
+    this.getResource<MangaRelated>(`/v1/manga/series/${id}/related`);
+
   public getComicLists = () =>
     this.request<SerialListSummary[]>('/v1/comics/lists');
 
@@ -210,6 +224,9 @@ class SerialsAPI extends ScriptoriumAPI {
 
   public getComicIssues = (cvId: number) =>
     this.getResource<ComicIssueList>(`/v1/comics/series/${cvId}/issues`);
+
+  public getComicRelated = (cvId: number) =>
+    this.getResource<ComicRelated>(`/v1/comics/series/${cvId}/related`);
 }
 
 /**
@@ -236,12 +253,14 @@ export type SerialsClient = Pick<
   | 'getMangaGenres'
   | 'getMangaSeries'
   | 'getMangaVolumes'
+  | 'getMangaRelated'
   | 'getComicLists'
   | 'getComicList'
   | 'discoverComics'
   | 'searchComics'
   | 'getComicSeries'
   | 'getComicIssues'
+  | 'getComicRelated'
 >;
 
 export default SerialsAPI;

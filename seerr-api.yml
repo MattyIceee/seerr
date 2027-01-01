@@ -5234,6 +5234,9 @@ paths:
                     apiKey:
                       type: string
                       description: Sent as `********`, keeps the stored key
+                    externalUrl:
+                      type: string
+                      description: The address browsers use for Thoth ("Open in Thoth" links); optional
       responses:
         '200':
           description: Updated manga and comics settings
@@ -10385,6 +10388,33 @@ paths:
           description: 'The section is disabled, or not found'
         '500':
           description: 'Unable to retrieve the data from scriptorium'
+  /manga/series/{seriesId}/related:
+    get:
+      summary: 'Get recommended and related manga'
+      description: 'By MangaBaka ID. Returns 404 while the section is disabled. Read-only proxy to scriptorium (fork).'
+      tags:
+        - manga
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 'Get recommended and related manga'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
+        '404':
+          description: 'The section is disabled, or not found'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
   /comics/lists:
     get:
       summary: 'Get comic lists'
@@ -10577,6 +10607,33 @@ paths:
       responses:
         '200':
           description: 'Get the issues of a comic series'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
+        '404':
+          description: 'The section is disabled, or not found'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
+  /comics/series/{seriesId}/related:
+    get:
+      summary: 'Get related comic series'
+      description: 'By ComicVine volume ID. Returns 404 while the section is disabled. Read-only proxy to scriptorium (fork).'
+      tags:
+        - comics
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 'Get related comic series'
           content:
             application/json:
               schema:

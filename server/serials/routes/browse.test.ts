@@ -109,6 +109,13 @@ const client: SerialsClient = {
     status: 'ongoing',
   }),
   getComicIssues: record('getComicIssues', { issues: [] }),
+  getMangaRelated: record('getMangaRelated', {
+    recommendations: [ONE_PIECE],
+    relations: [{ relation: 'spin_off', series: ONE_PIECE }],
+  }),
+  getComicRelated: record('getComicRelated', {
+    results: [ABSOLUTE_BATMAN.series],
+  }),
 };
 
 const app = express();
@@ -169,6 +176,21 @@ describe('manga and comics browse routes', () => {
     assert.equal(search.status, 200);
     assert.equal(search.body.results[0].mediaType, 'comic');
     assert.equal(search.body.results[0].cvId, 160294);
+  });
+
+  it('labels related manga and comics as cards', async () => {
+    const manga = await request(app).get('/api/v1/manga/series/377/related');
+    assert.equal(manga.status, 200);
+    assert.equal(manga.body.recommendations[0].mediaType, 'manga');
+    assert.equal(manga.body.relations[0].relation, 'spin_off');
+    assert.equal(manga.body.relations[0].series.mediaType, 'manga');
+
+    const comics = await request(app).get(
+      '/api/v1/comics/series/160294/related'
+    );
+    assert.equal(comics.status, 200);
+    assert.equal(comics.body.results[0].mediaType, 'comic');
+    assert.equal(comics.body.results[0].id, 160294);
   });
 
   it('flattens comic list entries into series cards with their new issues', async () => {
