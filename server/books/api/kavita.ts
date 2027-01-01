@@ -42,11 +42,18 @@ export interface KavitaSeries {
 export interface KavitaChapter {
   id: number;
   isbn?: string | null;
+  /** Chapter or issue number; Kavita's default chapter (a whole volume) is -100000. */
+  minNumber?: number;
+  maxNumber?: number;
+  isSpecial?: boolean;
 }
 
 export interface KavitaVolume {
   id: number;
   seriesId: number;
+  /** Volume number; loose chapters and issues sit in volume -100000. */
+  minNumber?: number;
+  name?: string;
   chapters: KavitaChapter[];
 }
 
@@ -91,9 +98,13 @@ class KavitaAPI extends ExternalAPI {
 
   constructor({ url, apiKey, timeout }: KavitaClientConfig) {
     const normalizedUrl = url.replace(/\/+$/, '');
-    super(normalizedUrl, {}, {
-      timeout: timeout ?? getSettings().network.apiRequestTimeout,
-    });
+    super(
+      normalizedUrl,
+      {},
+      {
+        timeout: timeout ?? getSettings().network.apiRequestTimeout,
+      }
+    );
     this.apiKey = apiKey;
     this.cacheKey = `${normalizedUrl}\n${apiKey}`;
   }

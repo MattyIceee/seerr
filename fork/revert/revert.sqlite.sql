@@ -67,6 +67,7 @@ DELETE FROM "discover_slider" WHERE "type" IN (22, 23, 24, 25);
 -- them (the edition.hardcoverEditionId nullability, the partial unique index
 -- IDX_edition_media_book_level_format and edition_request.asin). Rows with a
 -- NULL hardcoverEditionId were deleted above, so no NOT NULL restore is needed.
+DROP TABLE "media_unit";
 DROP TABLE "serial_request";
 DROP TABLE "edition_request";
 DROP TABLE "edition";

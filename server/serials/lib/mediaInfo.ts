@@ -2,6 +2,7 @@ import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
+import MediaUnit from '@server/entity/serials/MediaUnit';
 import SerialRequest from '@server/entity/serials/SerialRequest';
 import {
   externalSourceOf,
@@ -20,10 +21,18 @@ export interface SerialRequestInfo {
   > | null;
 }
 
+/** A volume, issue or loose-chapter range Kavita holds (`media_unit`). */
+export interface SerialUnitInfo {
+  kind: string;
+  number: string;
+  status: number;
+}
+
 export interface SerialMediaInfo {
   id: number;
   status: number;
   requests: SerialRequestInfo[];
+  units: SerialUnitInfo[];
 }
 
 const unitsOf = (serial?: SerialRequest) =>
@@ -85,6 +94,10 @@ export const serialMediaInfo = async (
     order: { id: 'ASC' },
   });
   const withUnits = await attachSerialRequests(requests);
+  const units = await getRepository(MediaUnit).find({
+    where: { media: { id: media.id } },
+    order: { id: 'ASC' },
+  });
   return {
     id: media.id,
     status: media.status,
@@ -98,5 +111,6 @@ export const serialMediaInfo = async (
       },
       serialRequest: 'serialRequest' in request ? request.serialRequest : null,
     })),
+    units: units.map(({ kind, number, status }) => ({ kind, number, status })),
   };
 };

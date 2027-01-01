@@ -9,7 +9,10 @@ import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition } from '@headlessui/react';
 import { MediaRequestStatus } from '@server/constants/media';
-import type { SerialRequestInfo } from '@server/serials/lib/mediaInfo';
+import type {
+  SerialRequestInfo,
+  SerialUnitInfo,
+} from '@server/serials/lib/mediaInfo';
 import axios from 'axios';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
@@ -50,6 +53,8 @@ export interface SerialRequestModalProps {
   /** The series still runs: "all" then also follows new units (design D13). */
   ongoing?: boolean;
   requests?: SerialRequestInfo[];
+  /** What Kavita already holds (`media_unit`): shown as available, not requestable. */
+  held?: SerialUnitInfo[];
   onComplete: () => void;
   onCancel: () => void;
 }
@@ -136,12 +141,13 @@ const SerialRequestModalContent = ({
   loose,
   ongoing,
   requests,
+  held,
   onComplete,
   onCancel,
 }: SerialRequestModalProps) => {
   const intl = useIntl();
   const { addToast } = useToasts();
-  const taken = takenUnits(requests);
+  const taken = takenUnits(requests, held);
   const showLoose = type === 'manga' && units.length > 0 && !!loose;
   const ordered = units.map((row) => row.unit);
   const open = ordered.filter((unit) => !taken.has(unit));

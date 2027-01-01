@@ -1,5 +1,8 @@
-import { MediaRequestStatus } from '@server/constants/media';
-import type { SerialRequestInfo } from '@server/serials/lib/mediaInfo';
+import { MediaRequestStatus, MediaStatus } from '@server/constants/media';
+import type {
+  SerialRequestInfo,
+  SerialUnitInfo,
+} from '@server/serials/lib/mediaInfo';
 
 type Units = NonNullable<SerialRequestInfo['serialRequest']>;
 
@@ -76,10 +79,21 @@ const best = (statuses: MediaRequestStatus[]) =>
   statuses.sort((a, b) => STATUS_ORDER.indexOf(b) - STATUS_ORDER.indexOf(a))[0];
 
 /**
- * Which units the series' live requests already cover, so the request modal shows them on and disabled (design
- * §8.7), and the status of the request that covers each (for its badge).
+ * Which units the series' live requests already cover or Kavita already holds, so the request modal shows them on
+ * and disabled (design §8.7), and the status of each (for its badge; a unit in Kavita counts as completed).
  */
-export const takenUnits = (requests: SerialRequestInfo[] = []) => {
+export const takenUnits = (
+  requests: SerialRequestInfo[] = [],
+  units: SerialUnitInfo[] = []
+) => {
+  const held = units.filter((unit) => unit.status === MediaStatus.AVAILABLE);
+  const inKavita = (unit: string) =>
+    held.some(
+      (row) =>
+        row.kind !== 'chapter' &&
+        (row.number === unit || numeric(row.number) === numeric(unit))
+    );
+  const looseInKavita = held.some((row) => row.kind === 'chapter');
   const live = requests
     .filter((request) => LIVE.includes(request.status))
     .filter(
@@ -88,24 +102,32 @@ export const takenUnits = (requests: SerialRequestInfo[] = []) => {
     );
   const all = live.some((request) => isWholeSeries(request.serialRequest));
   const statusOf = (unit: string): MediaRequestStatus | undefined =>
-    best(
-      live
-        .filter((request) => covers(request.serialRequest, unit))
-        .map((request) => request.status)
-    );
+    inKavita(unit)
+      ? MediaRequestStatus.COMPLETED
+      : best(
+          live
+            .filter((request) => covers(request.serialRequest, unit))
+            .map((request) => request.status)
+        );
   const looseStatus = (): MediaRequestStatus | undefined =>
-    best(
-      live
-        .filter(
-          (request) =>
-            request.serialRequest.isLoose ||
-            isWholeSeries(request.serialRequest)
-        )
-        .map((request) => request.status)
-    );
+    looseInKavita
+      ? MediaRequestStatus.COMPLETED
+      : best(
+          live
+            .filter(
+              (request) =>
+                request.serialRequest.isLoose ||
+                isWholeSeries(request.serialRequest)
+            )
+            .map((request) => request.status)
+        );
   return {
     all,
     loose: looseStatus() !== undefined,
+    /** Kavita holds this volume or issue. */
+    available: inKavita,
+    /** Kavita holds loose chapters (the "TBD volume"). */
+    looseAvailable: looseInKavita,
     has: (unit: string) => statusOf(unit) !== undefined,
     statusOf,
     looseStatus,

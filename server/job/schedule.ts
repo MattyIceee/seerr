@@ -29,6 +29,7 @@ import { getSettings } from '@server/lib/settings';
 import watchlistSync from '@server/lib/watchlistsync';
 import logger from '@server/logger';
 import { syncSerialRequests } from '@server/serials/lib/dispatch';
+import { kavitaSerialsScanner } from '@server/serials/scanners/kavita';
 import schedule from 'node-schedule';
 
 interface ScheduledJob {
@@ -192,6 +193,21 @@ export const startJobs = (): void => {
         );
       }),
     });
+
+    if (kavitaConfigured(getSettings().books.kavita)) {
+      scheduledJobs.push({
+        id: 'kavita-serials-scan',
+        name: 'Kavita Manga & Comics Scan',
+        type: 'process',
+        interval: 'minutes',
+        cronSchedule: jobs['kavita-serials-scan'].schedule,
+        job: schedule.scheduleJob(jobs['kavita-serials-scan'].schedule, () => {
+          kavitaSerialsScanner.run();
+        }),
+        running: () => kavitaSerialsScanner.status().running,
+        cancelFn: () => kavitaSerialsScanner.cancel(),
+      });
+    }
 
     scheduledJobs.push({
       id: 'plex-refresh-token',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { MediaRequestStatus } from '@server/constants/media';
+import { MediaRequestStatus, MediaStatus } from '@server/constants/media';
 import { describeUnits, takenUnits, toRequestUnits } from './requestUnits';
 
 const request = (
@@ -97,5 +97,24 @@ describe('unit status', () => {
       request({ fromUnit: '1', toUnit: '5' }, MediaRequestStatus.DECLINED),
     ]);
     assert.equal(taken.has('2'), false);
+  });
+
+  it('counts units Kavita holds as available', () => {
+    const taken = takenUnits(
+      [request({ fromUnit: '1', toUnit: '2' }, MediaRequestStatus.PENDING)],
+      [
+        { kind: 'volume', number: '2', status: MediaStatus.AVAILABLE },
+        { kind: 'volume', number: '7', status: MediaStatus.AVAILABLE },
+        { kind: 'chapter', number: '80-91', status: MediaStatus.AVAILABLE },
+        { kind: 'volume', number: '9', status: MediaStatus.UNKNOWN },
+      ]
+    );
+    assert.equal(taken.statusOf('1'), MediaRequestStatus.PENDING);
+    assert.equal(taken.statusOf('2'), MediaRequestStatus.COMPLETED);
+    assert.equal(taken.statusOf('007'), MediaRequestStatus.COMPLETED);
+    assert.equal(taken.has('9'), false);
+    assert.equal(taken.looseAvailable, true);
+    assert.equal(taken.looseStatus(), MediaRequestStatus.COMPLETED);
+    assert.equal(taken.all, false);
   });
 });
