@@ -37,9 +37,9 @@ const plainText = (text?: string | null) =>
     .trim();
 
 /** Subject, message, cover and the requested units of a manga or comic request's notification. */
-export const getSerialNotificationInfo = async (
-  media: Media,
-  requestId: number
+/** A manga or comic series' name ("One Piece (1997)"), description and cover, for notifications. */
+export const getSerialTitle = async (
+  media: Pick<Media, 'mediaType' | 'externalId'>
 ) => {
   const client = createSerialsClient();
   const id = Number(media.externalId);
@@ -66,7 +66,14 @@ export const getSerialNotificationInfo = async (
       image = series.image ?? undefined;
     }
   }
+  return { subject, description, image };
+};
 
+export const getSerialNotificationInfo = async (
+  media: Media,
+  requestId: number
+) => {
+  const { subject, description, image } = await getSerialTitle(media);
   const serial = await getRepository(SerialRequest).findOne({
     where: { request: { id: requestId } },
   });

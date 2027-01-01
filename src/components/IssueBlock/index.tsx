@@ -1,5 +1,5 @@
 import Button from '@app/components/Common/Button';
-import { issueOptions } from '@app/components/IssueModal/constants';
+import { issueTypeLabel } from '@app/components/IssueModal/constants';
 import { useUser } from '@app/hooks/useUser';
 import {
   CalendarIcon,
@@ -13,16 +13,16 @@ import { useIntl } from 'react-intl';
 
 interface IssueBlockProps {
   issue: Issue;
+  /** Manga and comics name two issue types differently. */
+  mediaType?: string;
 }
 
-const IssueBlock = ({ issue }: IssueBlockProps) => {
+const IssueBlock = ({ issue, mediaType }: IssueBlockProps) => {
   const { user } = useUser();
   const intl = useIntl();
-  const issueOption = issueOptions.find(
-    (opt) => opt.issueType === issue.issueType
-  );
+  const label = issueTypeLabel(issue.issueType, mediaType);
 
-  if (!issueOption) {
+  if (!label) {
     return null;
   }
 
@@ -33,7 +33,7 @@ const IssueBlock = ({ issue }: IssueBlockProps) => {
           <div className="flex flex-nowrap">
             <ExclamationTriangleIcon className="mr-1.5 h-5 w-5 flex-shrink-0" />
             <span className="w-40 truncate md:w-auto">
-              {intl.formatMessage(issueOption.name)}
+              {intl.formatMessage(label)}
             </span>
           </div>
           <div className="white mb-1 flex flex-nowrap">

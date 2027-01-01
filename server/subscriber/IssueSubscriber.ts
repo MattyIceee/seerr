@@ -1,5 +1,9 @@
 import TheMovieDb from '@server/api/themoviedb';
-import { IssueStatus, IssueType, IssueTypeName } from '@server/constants/issue';
+import {
+  IssueStatus,
+  IssueType,
+  issueTypeNameFor,
+} from '@server/constants/issue';
 import { MediaType } from '@server/constants/media';
 import Issue from '@server/entity/Issue';
 import notificationManager, { Notification } from '@server/lib/notifications';
@@ -53,12 +57,37 @@ export class IssueSubscriber implements EntitySubscriberInterface<Issue> {
 
         title = info.subject;
         image = info.image;
+      } else if (
+        entity.media.mediaType === MediaType.MANGA ||
+        entity.media.mediaType === MediaType.COMIC
+      ) {
+        // Loaded lazily like the book modules.
+        const { getSerialTitle } =
+          await import('@server/serials/lib/notificationInfo');
+        const info = await getSerialTitle(entity.media);
+
+        title = info.subject;
+        image = info.image;
       } else {
         return;
       }
 
       const [firstComment] = sortBy(entity.comments, 'id');
       const extra: { name: string; value: string }[] = [];
+
+      if (
+        (entity.media.mediaType === MediaType.MANGA ||
+          entity.media.mediaType === MediaType.COMIC) &&
+        entity.problemSeason > 0
+      ) {
+        extra.push({
+          name:
+            entity.media.mediaType === MediaType.COMIC
+              ? 'Affected Issue'
+              : 'Affected Volume',
+          value: entity.problemSeason.toString(),
+        });
+      }
 
       if (entity.media.mediaType === MediaType.TV && entity.problemSeason > 0) {
         extra.push({
@@ -79,18 +108,18 @@ export class IssueSubscriber implements EntitySubscriberInterface<Issue> {
           type === Notification.ISSUE_CREATED
             ? `New ${
                 entity.issueType !== IssueType.OTHER
-                  ? `${IssueTypeName[entity.issueType]} `
+                  ? `${issueTypeNameFor(entity.issueType, entity.media.mediaType)} `
                   : ''
               }Issue Reported`
             : type === Notification.ISSUE_RESOLVED
               ? `${
                   entity.issueType !== IssueType.OTHER
-                    ? `${IssueTypeName[entity.issueType]} `
+                    ? `${issueTypeNameFor(entity.issueType, entity.media.mediaType)} `
                     : ''
                 }Issue Resolved`
               : `${
                   entity.issueType !== IssueType.OTHER
-                    ? `${IssueTypeName[entity.issueType]} `
+                    ? `${issueTypeNameFor(entity.issueType, entity.media.mediaType)} `
                     : ''
                 }Issue Reopened`,
         subject: title,

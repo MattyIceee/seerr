@@ -2,16 +2,17 @@ import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import Tooltip from '@app/components/Common/Tooltip';
-import { issueOptions } from '@app/components/IssueModal/constants';
+import { issueTypeLabel } from '@app/components/IssueModal/constants';
+import {
+  issueMediaApi,
+  issueMediaView,
+} from '@app/components/IssueModal/issueMedia';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { EyeIcon } from '@heroicons/react/24/solid';
 import { IssueStatus } from '@server/constants/issue';
-import { MediaType } from '@server/constants/media';
 import type Issue from '@server/entity/Issue';
-import type { MovieDetails } from '@server/models/Movie';
-import type { TvDetails } from '@server/models/Tv';
 import Link from 'next/link';
 import { useInView } from 'react-intersection-observer';
 import { FormattedRelativeTime, useIntl } from 'react-intl';
@@ -22,6 +23,8 @@ const messages = defineMessages('components.IssueList.IssueItem', {
   seasons: '{seasonCount, plural, one {Season} other {Seasons}}',
   episodes: '{episodeCount, plural, one {Episode} other {Episodes}}',
   problemepisode: 'Affected Episode',
+  volume: 'Volume',
+  issue: 'Issue',
   issuetype: 'Type',
   issuestatus: 'Status',
   opened: 'Opened',
@@ -29,10 +32,6 @@ const messages = defineMessages('components.IssueList.IssueItem', {
   unknownissuetype: 'Unknown',
   descriptionpreview: 'Issue Description',
 });
-
-const isMovie = (movie: MovieDetails | TvDetails): movie is MovieDetails => {
-  return (movie as MovieDetails).title !== undefined;
-};
 
 interface IssueItemProps {
   issue: Issue;
@@ -44,15 +43,13 @@ const IssueItem = ({ issue }: IssueItemProps) => {
   const { ref, inView } = useInView({
     triggerOnce: true,
   });
-  const url =
-    issue.media.mediaType === 'movie'
-      ? `/api/v1/movie/${issue.media.tmdbId}`
-      : `/api/v1/tv/${issue.media.tmdbId}`;
-  const { data: title, error } = useSWR<MovieDetails | TvDetails>(
+  // Any media type the issue can be on (fork: books, manga and comics too).
+  const url = issueMediaApi(issue.media);
+  const { data: title, error } = useSWR<Parameters<typeof issueMediaView>[1]>(
     inView ? url : null
   );
 
-  if (!title && !error) {
+  if (!title && !error && url) {
     return (
       <div
         className="h-64 w-full animate-pulse rounded-xl bg-gray-800 xl:h-28"
@@ -65,13 +62,31 @@ const IssueItem = ({ issue }: IssueItemProps) => {
     return <div>uh oh</div>;
   }
 
-  const issueOption = issueOptions.find(
-    (opt) => opt.issueType === issue?.issueType
-  );
+  const media = issueMediaView(issue.media, title);
+  const issueLabel = issueTypeLabel(issue.issueType, issue.media.mediaType);
 
   const problemSeasonEpisodeLine: React.ReactNode[] = [];
 
-  if (!isMovie(title) && issue) {
+  if (media.unitKind === 'volume' || media.unitKind === 'issue') {
+    problemSeasonEpisodeLine.push(
+      <>
+        <span className="card-field-name">
+          {intl.formatMessage(
+            media.unitKind === 'volume' ? messages.volume : messages.issue
+          )}
+        </span>
+        <span className="mr-4 uppercase">
+          <Badge>
+            {issue.problemSeason > 0
+              ? issue.problemSeason
+              : intl.formatMessage(globalMessages.all)}
+          </Badge>
+        </span>
+      </>
+    );
+  }
+
+  if (media.unitKind === 'season' && issue) {
     problemSeasonEpisodeLine.push(
       <>
         <span className="card-field-name">
@@ -118,11 +133,11 @@ const IssueItem = ({ issue }: IssueItemProps) => {
 
   return (
     <div className="relative flex w-full flex-col justify-between overflow-hidden rounded-xl bg-gray-800 py-4 text-gray-400 shadow-md ring-1 ring-gray-700 xl:flex-row">
-      {title.backdropPath && (
+      {media.backdrop && (
         <div className="absolute inset-0 z-0 w-full bg-cover bg-center xl:w-2/3">
           <CachedImage
-            type="tmdb"
-            src={`https://image.tmdb.org/t/p/w1920_and_h800_multi_faces/${title.backdropPath}`}
+            type={media.imageType}
+            src={media.backdrop}
             alt=""
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             fill
@@ -139,20 +154,12 @@ const IssueItem = ({ issue }: IssueItemProps) => {
       <div className="relative flex w-full flex-col justify-between overflow-hidden sm:flex-row">
         <div className="relative z-10 flex w-full items-center overflow-hidden pl-4 pr-4 sm:pr-0 xl:w-7/12 2xl:w-2/3">
           <Link
-            href={
-              issue.media.mediaType === MediaType.MOVIE
-                ? `/movie/${issue.media.tmdbId}`
-                : `/tv/${issue.media.tmdbId}`
-            }
+            href={media.href}
             className="relative h-auto w-12 flex-shrink-0 scale-100 transform-gpu overflow-hidden rounded-md transition duration-300 hover:scale-105"
           >
             <CachedImage
-              type="tmdb"
-              src={
-                title.posterPath
-                  ? `https://image.tmdb.org/t/p/w600_and_h900_bestv2${title.posterPath}`
-                  : '/images/seerr_poster_not_found.png'
-              }
+              type={media.imageType}
+              src={media.poster || '/images/seerr_poster_not_found.png'}
               alt=""
               sizes="100vw"
               style={{ width: '100%', height: 'auto', objectFit: 'cover' }}
@@ -162,20 +169,13 @@ const IssueItem = ({ issue }: IssueItemProps) => {
           </Link>
           <div className="flex flex-col justify-center overflow-hidden pl-2 xl:pl-4">
             <div className="pt-0.5 text-xs text-white sm:pt-1">
-              {(isMovie(title) ? title.releaseDate : title.firstAirDate)?.slice(
-                0,
-                4
-              )}
+              {media.year}
             </div>
             <Link
-              href={
-                issue.media.mediaType === MediaType.MOVIE
-                  ? `/movie/${issue.media.tmdbId}`
-                  : `/tv/${issue.media.tmdbId}`
-              }
+              href={media.href}
               className="mr-2 min-w-0 truncate text-lg font-bold text-white hover:underline xl:text-xl"
             >
-              {isMovie(title) ? title.title : title.name}
+              {media.title}
             </Link>
             {description && (
               <div className="mt-1 max-w-full">
@@ -236,9 +236,7 @@ const IssueItem = ({ issue }: IssueItemProps) => {
               {intl.formatMessage(messages.issuetype)}
             </span>
             <span className="flex truncate text-sm text-gray-300">
-              {intl.formatMessage(
-                issueOption?.name ?? messages.unknownissuetype
-              )}
+              {intl.formatMessage(issueLabel ?? messages.unknownissuetype)}
             </span>
           </div>
           <div className="card-field">

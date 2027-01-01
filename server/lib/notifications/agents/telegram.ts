@@ -1,4 +1,4 @@
-import { IssueStatus, IssueTypeName } from '@server/constants/issue';
+import { IssueStatus, issueTypeNameFor } from '@server/constants/issue';
 import { MediaStatus } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import { User } from '@server/entity/User';
@@ -131,7 +131,7 @@ class TelegramAgent
       )}:\* ${this.escapeText(payload.issue.createdBy.displayName)}`;
       message += `\n\*${this.escapeText(
         intl.formatMessage(globalMessages.issueType)
-      )}:\* ${this.escapeText(IssueTypeName[payload.issue.issueType])}`;
+      )}:\* ${this.escapeText(issueTypeNameFor(payload.issue.issueType, payload.media?.mediaType))}`;
       message += `\n\*${this.escapeText(
         intl.formatMessage(globalMessages.issueStatus)
       )}:\* ${this.escapeText(

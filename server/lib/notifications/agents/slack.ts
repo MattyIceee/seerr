@@ -1,4 +1,4 @@
-import { IssueStatus, IssueTypeName } from '@server/constants/issue';
+import { IssueStatus, issueTypeNameFor } from '@server/constants/issue';
 import { getIntl } from '@server/i18n';
 import globalMessages from '@server/i18n/globalMessages';
 import type { NotificationAgentSlack } from '@server/lib/settings';
@@ -118,7 +118,7 @@ class SlackAgent
         },
         {
           type: 'mrkdwn',
-          text: `*${intl.formatMessage(globalMessages.issueType)}*\n${IssueTypeName[payload.issue.issueType]}`,
+          text: `*${intl.formatMessage(globalMessages.issueType)}*\n${issueTypeNameFor(payload.issue.issueType, payload.media?.mediaType)}`,
         },
         {
           type: 'mrkdwn',

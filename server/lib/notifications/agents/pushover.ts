@@ -1,4 +1,4 @@
-import { IssueStatus, IssueTypeName } from '@server/constants/issue';
+import { IssueStatus, issueTypeNameFor } from '@server/constants/issue';
 import { MediaStatus } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import { User } from '@server/entity/User';
@@ -144,7 +144,7 @@ class PushoverAgent
       message += `<small>\n\n<b>${intl.formatMessage(globalMessages.commentFrom, { userName: payload.comment.user.displayName })}:</b> ${payload.comment.message}</small>`;
     } else if (payload.issue) {
       message += `<small>\n\n<b>${intl.formatMessage(globalMessages.reportedBy)}:</b> ${payload.issue.createdBy.displayName}</small>`;
-      message += `<small>\n<b>${intl.formatMessage(globalMessages.issueType)}:</b> ${IssueTypeName[payload.issue.issueType]}</small>`;
+      message += `<small>\n<b>${intl.formatMessage(globalMessages.issueType)}:</b> ${issueTypeNameFor(payload.issue.issueType, payload.media?.mediaType)}</small>`;
       message += `<small>\n<b>${intl.formatMessage(globalMessages.issueStatus)}:</b> ${
         payload.issue.status === IssueStatus.OPEN
           ? intl.formatMessage(globalMessages.open)

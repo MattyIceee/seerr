@@ -1,4 +1,4 @@
-import { IssueType, IssueTypeName } from '@server/constants/issue';
+import { IssueType, issueTypeNameFor } from '@server/constants/issue';
 import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import { User } from '@server/entity/User';
@@ -218,7 +218,10 @@ class EmailAgent
       const issueType =
         payload.issue && payload.issue.issueType !== IssueType.OTHER
           ? intl.formatMessage(messages.issueType, {
-              type: IssueTypeName[payload.issue.issueType].toLowerCase(),
+              type: issueTypeNameFor(
+                payload.issue.issueType,
+                payload.media?.mediaType
+              ).toLowerCase(),
             })
           : intl.formatMessage(messages.issue);
 

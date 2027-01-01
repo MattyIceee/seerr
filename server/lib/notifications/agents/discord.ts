@@ -2,7 +2,7 @@ import {
   DISCORD_SNOWFLAKE_REGEX,
   EmbedColors,
 } from '@server/constants/discord';
-import { IssueStatus, IssueTypeName } from '@server/constants/issue';
+import { IssueStatus, issueTypeNameFor } from '@server/constants/issue';
 import { getRepository } from '@server/datasource';
 import { User } from '@server/entity/User';
 import { getIntl } from '@server/i18n';
@@ -161,7 +161,10 @@ class DiscordAgent
         },
         {
           name: intl.formatMessage(globalMessages.issueType),
-          value: IssueTypeName[payload.issue.issueType],
+          value: issueTypeNameFor(
+            payload.issue.issueType,
+            payload.media?.mediaType
+          ),
           inline: true,
         },
         {
