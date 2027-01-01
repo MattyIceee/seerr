@@ -5,6 +5,7 @@ import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import Tooltip from '@app/components/Common/Tooltip';
 import RequestModal from '@app/components/RequestModal';
+import { describeUnits } from '@app/components/Serials/requestUnits';
 import useRequestOverride from '@app/hooks/useRequestOverride';
 import { useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
@@ -21,6 +22,7 @@ import {
 import type { BookMediaRequest } from '@server/books/interfaces/book';
 import { MediaRequestStatus } from '@server/constants/media';
 import type { MediaRequest } from '@server/entity/MediaRequest';
+import type { SerialRequestInfo } from '@server/serials/lib/mediaInfo';
 import axios from 'axios';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -29,6 +31,10 @@ import { mutate } from 'swr';
 
 const messages = defineMessages('components.RequestBlock', {
   seasons: '{seasonCount, plural, one {Season} other {Seasons}}',
+  volumes: 'Volumes',
+  issues: 'Issues',
+  allUnits: 'All',
+  inProgress: 'In progress',
   requestoverrides: 'Request Overrides',
   server: 'Destination Server',
   profilechanged: 'Quality Profile',
@@ -79,9 +85,22 @@ const RequestBlock = ({ request, onUpdate }: RequestBlockProps) => {
     setIsUpdating(false);
   };
 
+  // Manga and comic requests have no edit dialog; their rows show the requested units instead.
+  const isSerial = request.type === 'manga' || request.type === 'comic';
+  const serialUnits = (
+    request as { serialRequest?: SerialRequestInfo['serialRequest'] }
+  ).serialRequest;
+  const serialUnitText = [
+    describeUnits(serialUnits) ||
+      (serialUnits?.isLoose ? '' : intl.formatMessage(messages.allUnits)),
+    serialUnits?.isLoose ? intl.formatMessage(messages.inProgress) : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
   return (
     <div className="block">
-      {request.type === 'book' ? (
+      {isSerial ? null : request.type === 'book' ? (
         <BookRequestModal
           show={showEditModal}
           hardcoverId={request.media.hardcoverId ?? 0}
@@ -195,15 +214,17 @@ const RequestBlock = ({ request, onUpdate }: RequestBlockProps) => {
                     <XMarkIcon />
                   </Button>
                 </Tooltip>
-                <Tooltip content={intl.formatMessage(messages.edit)}>
-                  <Button
-                    buttonType="warning"
-                    onClick={() => setShowEditModal(true)}
-                    disabled={isUpdating}
-                  >
-                    <PencilIcon className="icon-sm" />
-                  </Button>
-                </Tooltip>
+                {!isSerial && (
+                  <Tooltip content={intl.formatMessage(messages.edit)}>
+                    <Button
+                      buttonType="warning"
+                      onClick={() => setShowEditModal(true)}
+                      disabled={isUpdating}
+                    >
+                      <PencilIcon className="icon-sm" />
+                    </Button>
+                  </Tooltip>
+                )}
               </>
             )}
             {request.status !== MediaRequestStatus.PENDING && (
@@ -282,6 +303,16 @@ const RequestBlock = ({ request, onUpdate }: RequestBlockProps) => {
           <BookRequestFormats
             editionRequests={(request as BookMediaRequest).editionRequests}
           />
+        )}
+        {isSerial && (
+          <div className="mt-2 flex flex-col text-sm">
+            <div className="mb-1 font-medium">
+              {intl.formatMessage(
+                request.type === 'comic' ? messages.issues : messages.volumes
+              )}
+            </div>
+            <div>{serialUnitText}</div>
+          </div>
         )}
         {(request.seasons ?? []).length > 0 && (
           <div className="mt-2 flex flex-col text-sm">

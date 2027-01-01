@@ -28,7 +28,10 @@ import {
   syncSerialRequests,
   type SerialDeps,
 } from '@server/serials/lib/dispatch';
-import { attachSerialRequests } from '@server/serials/lib/mediaInfo';
+import {
+  attachSerialRequests,
+  serialMediaInfo,
+} from '@server/serials/lib/mediaInfo';
 import {
   SerialRequestValidationError,
   SerialsDisabledError,
@@ -373,5 +376,21 @@ describe('manga and comic requests', () => {
       ),
       SerialRequestValidationError
     );
+  });
+
+  it("gives the Manage panel the requests' users, the issues and the Thoth link", async () => {
+    const admin = await user('admin@seerr.dev');
+    await requestSerial(MediaType.MANGA, { seriesId: 377 }, admin, deps);
+
+    const withoutUrl = await serialMediaInfo(MediaType.MANGA, 377);
+    assert.equal(withoutUrl?.thothUrl, null);
+    assert.deepEqual(withoutUrl?.issues, []);
+    assert.equal(withoutUrl?.requests[0].type, MediaType.MANGA);
+    assert.equal(withoutUrl?.requests[0].requestedBy.id, admin.id);
+    assert.ok('avatar' in (withoutUrl?.requests[0].requestedBy ?? {}));
+
+    settings.serials.thoth.externalUrl = 'https://thoth.example/';
+    const withUrl = await serialMediaInfo(MediaType.MANGA, 377);
+    assert.equal(withUrl?.thothUrl, 'https://thoth.example/series/?id=5');
   });
 });
