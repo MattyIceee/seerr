@@ -227,6 +227,22 @@ export const createMangaRoutes = (
   get('/series/:id/volumes', 'manga volumes', (client, req) =>
     client.getMangaVolumes(parse(IdSchema, req.params.id))
   );
+  // Recommendations and related series, as cards (the detail page's sliders).
+  get('/series/:id/related', 'related manga', async (client, req) => {
+    const data = await client.getMangaRelated(parse(IdSchema, req.params.id));
+    return (
+      data && {
+        recommendations: data.recommendations.map((series) => ({
+          ...series,
+          mediaType: 'manga' as const,
+        })),
+        relations: data.relations.map(({ relation, series }) => ({
+          relation,
+          series: { ...series, mediaType: 'manga' as const },
+        })),
+      }
+    );
+  });
   routes.post(
     '/request',
     requestRoute(MediaType.MANGA, createClient, createThoth)
@@ -290,6 +306,10 @@ export const createComicRoutes = (
   get('/series/:id/issues', 'comic issues', (client, req) =>
     client.getComicIssues(parse(IdSchema, req.params.id))
   );
+  get('/series/:id/related', 'related comics', async (client, req) => {
+    const data = await client.getComicRelated(parse(IdSchema, req.params.id));
+    return data && withMediaType(data, 'comic');
+  });
   routes.post(
     '/request',
     requestRoute(MediaType.COMIC, createClient, createThoth)

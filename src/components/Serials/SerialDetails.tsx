@@ -6,11 +6,20 @@ import PageTitle from '@app/components/Common/PageTitle';
 import Tag from '@app/components/Common/Tag';
 import Tooltip from '@app/components/Common/Tooltip';
 import IssueModal from '@app/components/IssueModal';
+import SerialCard from '@app/components/Serials/SerialCard';
 import SerialManageSlideOver from '@app/components/Serials/SerialManageSlideOver';
 import SerialRequestModal from '@app/components/Serials/SerialRequestModal';
 import SourceRatings from '@app/components/Serials/SourceRatings';
 import { takenUnits } from '@app/components/Serials/requestUnits';
-import { chapterRows, mangaCoverUrl } from '@app/components/Serials/serials';
+import {
+  chapterRows,
+  mangaCoverUrl,
+  type ComicCardItem,
+  type MangaCardItem,
+  type SerialCardItem,
+} from '@app/components/Serials/serials';
+import Slider from '@app/components/Slider';
+import TitleCard from '@app/components/TitleCard';
 import useSettings from '@app/hooks/useSettings';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
@@ -45,6 +54,8 @@ import useSWR from 'swr';
 
 const messages = defineMessages('components.Serials.SerialDetails', {
   overview: 'Overview',
+  recommendations: 'Recommendations',
+  relatedSeries: 'Related Series',
   manageManga: 'Manage Manga',
   reportissue: 'Report an Issue',
   manageComic: 'Manage Comic',
@@ -105,6 +116,8 @@ interface LayoutProps {
   tags: string[];
   facts: ReactNode;
   children: ReactNode;
+  /** Below the overview, like TV's Recommendations and Similar sliders. */
+  footer?: ReactNode;
 }
 
 const DetailLayout = ({
@@ -120,6 +133,7 @@ const DetailLayout = ({
   tags,
   facts,
   children,
+  footer,
 }: LayoutProps) => {
   const intl = useIntl();
   const text = plainText(description);
@@ -197,6 +211,8 @@ const DetailLayout = ({
           <div className="media-facts">{facts}</div>
         </div>
       </div>
+      {footer}
+      <div className="extra-bottom-space relative" />
     </div>
   );
 };
@@ -269,6 +285,35 @@ const RequestButton = ({
     </Button>
   );
 };
+
+/** A detail page slider of series cards (TV's Recommendations/Similar); nothing while it is empty or failed. */
+const SeriesSlider = ({
+  title,
+  sliderKey,
+  items,
+}: {
+  title: string;
+  sliderKey: string;
+  items?: SerialCardItem[];
+}) =>
+  items && items.length > 0 ? (
+    <>
+      <div className="slider-header">
+        <div className="slider-title">
+          <span>{title}</span>
+        </div>
+      </div>
+      <Slider
+        sliderKey={sliderKey}
+        isLoading={false}
+        isEmpty={false}
+        placeholder={<TitleCard.Placeholder />}
+        items={items.slice(0, 20).map((item) => (
+          <SerialCard key={`${item.mediaType}-${item.id}`} item={item} />
+        ))}
+      />
+    </>
+  ) : null;
 
 /** TV's Report an Issue button, once Kavita holds some of the series. */
 const ReportIssueButton = ({
@@ -502,6 +547,10 @@ export const MangaDetails = () => {
   const { data: map, error: mapError } = useSWR<MangaVolumeMap>(
     enabled && id ? `/api/v1/manga/series/${id}/volumes` : null
   );
+  const { data: related } = useSWR<{
+    recommendations: MangaCardItem[];
+    relations: { relation: string; series: MangaCardItem }[];
+  }>(enabled && id ? `/api/v1/manga/series/${id}/related` : null);
 
   if (!enabled || !id) {
     return <ErrorPage statusCode={404} />;
@@ -570,6 +619,28 @@ export const MangaDetails = () => {
       tagline={data.nativeTitle}
       description={data.description}
       tags={data.genres ?? []}
+      footer={
+        <>
+          <SeriesSlider
+            title={intl.formatMessage(messages.recommendations)}
+            sliderKey="manga-recommendations"
+            items={related?.recommendations}
+          />
+          <SeriesSlider
+            title={intl.formatMessage(messages.relatedSeries)}
+            sliderKey="manga-related"
+            items={[
+              // A series can be related more than one way: one card each.
+              ...new Map(
+                (related?.relations ?? []).map(({ series }) => [
+                  series.id,
+                  series,
+                ])
+              ).values(),
+            ]}
+          />
+        </>
+      }
       facts={
         <>
           <SourceRatings ratings={data.sourceRatings} />
@@ -684,6 +755,9 @@ export const ComicDetails = () => {
   const { data: issues, error: issuesError } = useSWR<ComicIssueList>(
     enabled && id ? `/api/v1/comics/series/${id}/issues` : null
   );
+  const { data: related } = useSWR<{ results: ComicCardItem[] }>(
+    enabled && id ? `/api/v1/comics/series/${id}/related` : null
+  );
 
   if (!enabled || !id) {
     return <ErrorPage statusCode={404} />;
@@ -751,6 +825,13 @@ export const ComicDetails = () => {
       attributes={[data.publisher ?? '', data.imprint ?? '']}
       description={data.description}
       tags={data.genres ?? []}
+      footer={
+        <SeriesSlider
+          title={intl.formatMessage(messages.relatedSeries)}
+          sliderKey="comic-related"
+          items={related?.results}
+        />
+      }
       facts={
         <>
           <Fact label={intl.formatMessage(messages.status)}>

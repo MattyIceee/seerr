@@ -937,6 +937,8 @@
   "components.Serials.SerialDetails.overviewunavailable": "Overview unavailable.",
   "components.Serials.SerialDetails.publisher": "Publisher",
   "components.Serials.SerialDetails.publishers": "Publishers",
+  "components.Serials.SerialDetails.recommendations": "Recommendations",
+  "components.Serials.SerialDetails.relatedSeries": "Related Series",
   "components.Serials.SerialDetails.reportissue": "Report an Issue",
   "components.Serials.SerialDetails.request": "Request",
   "components.Serials.SerialDetails.requestMore": "Request More",
