@@ -22,6 +22,8 @@ const messages = defineMessages('components.Serials.SerialCard', {
 interface SerialCardProps {
   item: SerialCardItem;
   canExpand?: boolean;
+  /** A short marker under the title, e.g. a collection's "Main story". */
+  note?: string;
 }
 
 const badge = (item: SerialCardItem) =>
@@ -30,7 +32,7 @@ const badge = (item: SerialCardItem) =>
     : (messages[item.format as keyof typeof messages] ?? messages.manga);
 
 /** A poster card for a manga or comic series (fork); browse only, no requests yet. */
-const SerialCard = ({ item, canExpand = false }: SerialCardProps) => {
+const SerialCard = ({ item, canExpand = false, note }: SerialCardProps) => {
   const intl = useIntl();
   const image = cardImage(item);
   const title = item.mediaType === 'manga' ? item.title : item.displayName;
@@ -88,6 +90,14 @@ const SerialCard = ({ item, canExpand = false }: SerialCardProps) => {
               {title}
             </h1>
             <div className="truncate text-xs">{cardSubtitle(item)}</div>
+            {note && (
+              <div
+                className="mt-1 text-xs font-semibold text-emerald-300"
+                data-testid="serial-card-note"
+              >
+                {note}
+              </div>
+            )}
             {newest && (
               <div className="mt-1 text-xs font-semibold text-emerald-300">
                 {intl.formatMessage(messages.newIssue, { number: newest })}

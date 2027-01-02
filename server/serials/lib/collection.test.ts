@@ -54,15 +54,25 @@ const SOLO_LEVELING: MangaCollection = {
   rootId: 3397,
   overview: 'E-rank hunter.',
   members: [
-    { position: 1, relation: 'root', series: manga(3397, 'Solo Leveling') },
+    {
+      position: 1,
+      relation: 'root',
+      section: 'manga',
+      mainLine: true,
+      series: manga(3397, 'Solo Leveling'),
+    },
     {
       position: 2,
       relation: 'spin_off',
+      section: 'manga',
+      mainLine: false,
       series: manga(78950, 'Hunter: Origin'),
     },
     {
       position: 3,
       relation: 'sequel',
+      section: 'manga',
+      mainLine: true,
       series: manga(1252, 'Solo Leveling: Ragnarok'),
     },
   ],
@@ -201,11 +211,13 @@ describe('serial collections', () => {
         member.series.id,
         member.series.mediaType,
         isRequestable(member.mediaInfo),
+        member.section,
+        member.mainLine,
       ]),
       [
-        [3397, 'manga', true],
-        [78950, 'manga', true],
-        [1252, 'manga', false],
+        [3397, 'manga', true, 'manga', true],
+        [78950, 'manga', true, 'manga', false],
+        [1252, 'manga', false, 'manga', true],
       ]
     );
 

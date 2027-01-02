@@ -10617,7 +10617,7 @@ paths:
   /manga/series/{seriesId}/collection:
     get:
       summary: 'Get the manga collection a series belongs to'
-      description: 'By MangaBaka ID. The series joined to it (catalog plan §6), members in publication order with their Seerr status (`mediaInfo.status`, `mediaInfo.requested`). 404 when the series stands alone, the section is disabled or scriptorium has no local catalog. Proxy to scriptorium (fork).'
+      description: 'By MangaBaka ID. The series joined to it (catalog plan §6), named after its most popular series, with their Seerr status (`mediaInfo.status`, `mediaInfo.requested`). scriptorium 0.1.34+ leaves out guidebooks, magazines, doujinshi and one-shots and gives each member a `section` (`manga`, `novel`, `artbook`) and `mainLine`; members come grouped by section, main line first. 404 when the series stands alone, the section is disabled or scriptorium has no local catalog. Proxy to scriptorium (fork).'
       tags:
         - manga
       parameters:

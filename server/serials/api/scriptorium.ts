@@ -58,11 +58,19 @@ export interface ComicRelated {
   creators?: string[];
 }
 
-/** One member of a collection (scriptorium 0.1.31): its place in publication order and how it joins. */
+/** A manga collection's shelf (scriptorium 0.1.34): manga/manhwa/manhua/OEL, light novels, art books. */
+export type CollectionSection = 'manga' | 'novel' | 'artbook';
+
+/** One member of a collection (scriptorium 0.1.31): its place in the listing and how it joins. */
 export interface CollectionMember<T> {
   position: number;
-  /** `root`; manga: `sequel`, `prequel`, `parent`, `main`, `side_story`, `spin_off`; comics: `volume`, `continuation`. */
+  /** `root`; manga: `sequel`, `prequel`, `parent`, `main`, `side_story`, `spin_off`; comics: `volume`, `continuation`.
+   * Not shown since manga collections have sections. */
   relation: string;
+  /** Manga only (scriptorium 0.1.34); older scriptorium leaves it out. */
+  section?: CollectionSection;
+  /** Manga only (scriptorium 0.1.34): the root and its sequel/prequel chain. */
+  mainLine?: boolean;
   series: T;
 }
 
