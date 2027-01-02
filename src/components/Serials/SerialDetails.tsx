@@ -7,6 +7,7 @@ import Tag from '@app/components/Common/Tag';
 import Tooltip from '@app/components/Common/Tooltip';
 import IssueModal from '@app/components/IssueModal';
 import SerialCard from '@app/components/Serials/SerialCard';
+import { SerialCollectionCard } from '@app/components/Serials/SerialCollection';
 import SerialManageSlideOver from '@app/components/Serials/SerialManageSlideOver';
 import SerialRequestModal from '@app/components/Serials/SerialRequestModal';
 import SourceRatings from '@app/components/Serials/SourceRatings';
@@ -118,6 +119,8 @@ interface LayoutProps {
   description?: string | null;
   tags: string[];
   facts: ReactNode;
+  /** Above the facts, like a movie's "Part of…" collection card. */
+  aside?: ReactNode;
   children: ReactNode;
   /** Below the overview, like TV's Recommendations and Similar sliders. */
   footer?: ReactNode;
@@ -135,6 +138,7 @@ const DetailLayout = ({
   description,
   tags,
   facts,
+  aside,
   children,
   footer,
 }: LayoutProps) => {
@@ -211,6 +215,7 @@ const DetailLayout = ({
           <div className="mt-6">{children}</div>
         </div>
         <div className="media-overview-right">
+          {aside}
           <div className="media-facts">{facts}</div>
         </div>
       </div>
@@ -622,6 +627,7 @@ export const MangaDetails = () => {
       tagline={data.nativeTitle}
       description={data.description}
       tags={data.genres ?? []}
+      aside={<SerialCollectionCard type="manga" seriesId={data.id} />}
       footer={
         <>
           <SeriesSlider
@@ -829,6 +835,7 @@ export const ComicDetails = () => {
       attributes={[data.publisher ?? '', data.imprint ?? '']}
       description={data.description}
       tags={data.genres ?? []}
+      aside={<SerialCollectionCard type="comic" seriesId={data.cvId} />}
       footer={
         <>
           <SeriesSlider

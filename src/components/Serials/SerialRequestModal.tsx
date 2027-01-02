@@ -77,7 +77,7 @@ export interface SerialRequestModalProps {
 }
 
 /** TV's switch (`TvRequestModal`), as a component. */
-const Toggle = ({
+export const Toggle = ({
   checked,
   disabled,
   label,

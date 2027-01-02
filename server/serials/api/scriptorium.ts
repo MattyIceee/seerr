@@ -58,6 +58,34 @@ export interface ComicRelated {
   creators?: string[];
 }
 
+/** One member of a collection (scriptorium 0.1.31): its place in publication order and how it joins. */
+export interface CollectionMember<T> {
+  position: number;
+  /** `root`; manga: `sequel`, `prequel`, `parent`, `main`, `side_story`, `spin_off`; comics: `volume`, `continuation`. */
+  relation: string;
+  series: T;
+}
+
+/** `GET /v1/manga/series/{id}/collection` (scriptorium 0.1.31): 404 when the series stands alone. */
+export interface MangaCollection {
+  name: string;
+  rootId: number;
+  overview?: string | null;
+  members: CollectionMember<MangaSummary>[];
+  totalMembers: number;
+  truncated: boolean;
+}
+
+/** `GET /v1/comics/series/{cvId}/collection` (scriptorium 0.1.31): a title's relaunches and volumes. */
+export interface ComicCollection {
+  name: string;
+  rootCvId: number;
+  overview?: string | null;
+  members: CollectionMember<ComicSummary>[];
+  totalMembers: number;
+  truncated: boolean;
+}
+
 export interface MangaSourceRating {
   source: 'myAnimeList' | 'aniList' | 'mangaUpdates' | string;
   rating: number;
@@ -203,6 +231,9 @@ class SerialsAPI extends ScriptoriumAPI {
   public getMangaRelated = (id: number) =>
     this.getResource<MangaRelated>(`/v1/manga/series/${id}/related`);
 
+  public getMangaCollection = (id: number) =>
+    this.getResource<MangaCollection>(`/v1/manga/series/${id}/collection`);
+
   public getComicLists = () =>
     this.request<SerialListSummary[]>('/v1/comics/lists');
 
@@ -230,6 +261,9 @@ class SerialsAPI extends ScriptoriumAPI {
 
   public getComicRelated = (cvId: number) =>
     this.getResource<ComicRelated>(`/v1/comics/series/${cvId}/related`);
+
+  public getComicCollection = (cvId: number) =>
+    this.getResource<ComicCollection>(`/v1/comics/series/${cvId}/collection`);
 }
 
 /**
@@ -257,6 +291,7 @@ export type SerialsClient = Pick<
   | 'getMangaSeries'
   | 'getMangaVolumes'
   | 'getMangaRelated'
+  | 'getMangaCollection'
   | 'getComicLists'
   | 'getComicList'
   | 'discoverComics'
@@ -264,6 +299,7 @@ export type SerialsClient = Pick<
   | 'getComicSeries'
   | 'getComicIssues'
   | 'getComicRelated'
+  | 'getComicCollection'
 >;
 
 export default SerialsAPI;
