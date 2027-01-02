@@ -1,3 +1,4 @@
+import { serialImageUrl } from '@app/components/Serials/serialImage';
 import useSettings from '@app/hooks/useSettings';
 import type { ImageLoader, ImageProps } from 'next/image';
 import Image from 'next/image';
@@ -41,8 +42,8 @@ const CachedImage = ({ src, type, ...props }: CachedImageProps) => {
           )
         : src;
   } else if (type === 'serial') {
-    // Manga and comic covers (fork) are not proxied.
-    imageUrl = src;
+    // Manga and comic covers and banners (fork)
+    imageUrl = serialImageUrl(src, currentSettings.cacheImages);
   } else if (type === 'avatar') {
     // jellyfin avatar (if any)
     imageUrl = src;
