@@ -15,6 +15,11 @@ import {
   thothConfigured,
   type ThothClient,
 } from '@server/serials/api/thoth';
+import {
+  requestCollection,
+  serialCollection,
+  type CollectionRequestBody,
+} from '@server/serials/lib/collection';
 import { serialMediaInfo } from '@server/serials/lib/mediaInfo';
 import {
   SerialNotFoundError,
@@ -148,6 +153,55 @@ const thothOptionsRoute =
     }
   };
 
+const requestErrorStatus = (error: unknown) =>
+  error instanceof SerialsDisabledError || error instanceof SerialNotFoundError
+    ? 404
+    : error instanceof SerialRequestValidationError
+      ? 400
+      : error instanceof RequestPermissionError ||
+          error instanceof QuotaRestrictedError
+        ? 403
+        : error instanceof ThothNotConfiguredError ||
+            error instanceof ScriptoriumError
+          ? 503
+          : 500;
+
+/** `POST /series/:id/collection/request`: one whole-series request per collection member not yet requested. */
+const collectionRequestRoute =
+  (
+    type: SerialMediaType,
+    createClient: () => SerialsClient,
+    createThoth: () => ThothClient
+  ) =>
+  async (req: Request, res: Response, next: NextFunction) => {
+    const id = IdSchema.safeParse(req.params.id);
+    if (!id.success) {
+      return next({ status: 400, message: 'Invalid request parameters.' });
+    }
+    try {
+      const result = await requestCollection(
+        type,
+        id.data,
+        req.body as CollectionRequestBody,
+        req.user as NonNullable<Request['user']>,
+        { scriptorium: createClient, thoth: createThoth }
+      );
+      if (!result) {
+        return next({ status: 404, message: 'Collection not found.' });
+      }
+      return res.status(201).json(result);
+    } catch (error) {
+      const status = requestErrorStatus(error);
+      if (status === 500) {
+        logger.error('Failed to request a serial collection', {
+          label: 'API',
+          errorMessage: error.message,
+        });
+      }
+      return next({ status, message: error.message });
+    }
+  };
+
 /** `POST /request`: records a manga or comic request (and sends an auto-approved one to Thoth). */
 const requestRoute =
   (
@@ -165,19 +219,7 @@ const requestRoute =
       );
       return res.status(201).json(request);
     } catch (error) {
-      const status =
-        error instanceof SerialsDisabledError ||
-        error instanceof SerialNotFoundError
-          ? 404
-          : error instanceof SerialRequestValidationError
-            ? 400
-            : error instanceof RequestPermissionError ||
-                error instanceof QuotaRestrictedError
-              ? 403
-              : error instanceof ThothNotConfiguredError ||
-                  error instanceof ScriptoriumError
-                ? 503
-                : 500;
+      const status = requestErrorStatus(error);
       if (status === 500) {
         logger.error('Failed to record a serial request', {
           label: 'API',
@@ -243,6 +285,14 @@ export const createMangaRoutes = (
       }
     );
   });
+  // Sequels, prequels, side stories and spin-offs as one collection (catalog plan §6).
+  get('/series/:id/collection', 'manga collection', (client, req) =>
+    serialCollection(MediaType.MANGA, parse(IdSchema, req.params.id), client)
+  );
+  routes.post(
+    '/series/:id/collection/request',
+    collectionRequestRoute(MediaType.MANGA, createClient, createThoth)
+  );
   routes.post(
     '/request',
     requestRoute(MediaType.MANGA, createClient, createThoth)
@@ -319,6 +369,14 @@ export const createComicRoutes = (
       }
     );
   });
+  // A title's relaunches and volumes as one collection (catalog plan §6).
+  get('/series/:id/collection', 'comic collection', (client, req) =>
+    serialCollection(MediaType.COMIC, parse(IdSchema, req.params.id), client)
+  );
+  routes.post(
+    '/series/:id/collection/request',
+    collectionRequestRoute(MediaType.COMIC, createClient, createThoth)
+  );
   routes.post(
     '/request',
     requestRoute(MediaType.COMIC, createClient, createThoth)

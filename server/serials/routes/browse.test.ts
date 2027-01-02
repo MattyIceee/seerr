@@ -113,6 +113,8 @@ const client: SerialsClient = {
     recommendations: [ONE_PIECE],
     relations: [{ relation: 'spin_off', series: ONE_PIECE }],
   }),
+  getMangaCollection: record('getMangaCollection', null),
+  getComicCollection: record('getComicCollection', null),
   getComicRelated: record('getComicRelated', {
     results: [ABSOLUTE_BATMAN.series],
     fromCreators: [ABSOLUTE_BATMAN.series],
@@ -247,6 +249,23 @@ describe('manga and comics browse routes', () => {
     );
     failure = new ScriptoriumError(503, 'upstream down');
     assert.equal((await request(app).get('/api/v1/comics/lists')).status, 500);
+  });
+
+  it('answers 404 for a series outside any collection, or without the local catalog', async () => {
+    assert.equal(
+      (await request(app).get('/api/v1/manga/series/377/collection')).status,
+      404
+    );
+    assert.deepEqual(calls[0], { method: 'getMangaCollection', args: [377] });
+    failure = new ScriptoriumError(503, 'no catalog');
+    assert.equal(
+      (await request(app).get('/api/v1/comics/series/2127/collection')).status,
+      404
+    );
+    assert.equal(
+      (await request(app).get('/api/v1/comics/series/x/collection')).status,
+      400
+    );
   });
 
   it('answers 404 while a section is off, forced off or without scriptorium', async () => {

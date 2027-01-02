@@ -10388,6 +10388,86 @@ paths:
           description: 'The section is disabled, or not found'
         '500':
           description: 'Unable to retrieve the data from scriptorium'
+  /manga/series/{seriesId}/collection:
+    get:
+      summary: 'Get the manga collection a series belongs to'
+      description: 'By MangaBaka ID. The series joined to it (catalog plan §6), members in publication order with their Seerr status (`mediaInfo.status`, `mediaInfo.requested`). 404 when the series stands alone, the section is disabled or scriptorium has no local catalog. Proxy to scriptorium (fork).'
+      tags:
+        - manga
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 'The collection'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
+        '404':
+          description: 'No collection, or the section is disabled'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
+  /manga/series/{seriesId}/collection/request:
+    post:
+      summary: 'Request a manga collection'
+      description: 'One whole-series request (Standard edition) per member not yet requested, in order; `seriesIds` limits it to those members. Nothing is requested when the quota cannot cover them all (403). A member that fails on its own is listed in `failed`. Fork.'
+      tags:
+        - manga
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                seriesIds:
+                  type: array
+                  items:
+                    type: integer
+      responses:
+        '201':
+          description: 'The members requested, and any that failed'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requested:
+                    type: array
+                    items:
+                      type: integer
+                  failed:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        seriesId:
+                          type: integer
+                        message:
+                          type: string
+        '400':
+          description: 'Invalid request, or nothing left to request'
+        '403':
+          description: 'No permission to request, or over quota'
+        '404':
+          description: 'No collection, or the section is disabled'
+        '503':
+          description: 'Thoth is not configured, or scriptorium is unavailable'
   /manga/series/{seriesId}/related:
     get:
       summary: 'Get recommended and related manga'
@@ -10618,6 +10698,86 @@ paths:
           description: 'The section is disabled, or not found'
         '500':
           description: 'Unable to retrieve the data from scriptorium'
+  /comics/series/{seriesId}/collection:
+    get:
+      summary: 'Get the comic collection a series belongs to'
+      description: 'By ComicVine volume ID. The series joined to it (catalog plan §6), members in publication order with their Seerr status (`mediaInfo.status`, `mediaInfo.requested`). 404 when the series stands alone, the section is disabled or scriptorium has no local catalog. Proxy to scriptorium (fork).'
+      tags:
+        - comics
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 'The collection'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
+        '404':
+          description: 'No collection, or the section is disabled'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
+  /comics/series/{seriesId}/collection/request:
+    post:
+      summary: 'Request a comic collection'
+      description: 'One whole-series request (Standard edition) per member not yet requested, in order; `seriesIds` limits it to those members. Nothing is requested when the quota cannot cover them all (403). A member that fails on its own is listed in `failed`. Fork.'
+      tags:
+        - comics
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                seriesIds:
+                  type: array
+                  items:
+                    type: integer
+      responses:
+        '201':
+          description: 'The members requested, and any that failed'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requested:
+                    type: array
+                    items:
+                      type: integer
+                  failed:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        seriesId:
+                          type: integer
+                        message:
+                          type: string
+        '400':
+          description: 'Invalid request, or nothing left to request'
+        '403':
+          description: 'No permission to request, or over quota'
+        '404':
+          description: 'No collection, or the section is disabled'
+        '503':
+          description: 'Thoth is not configured, or scriptorium is unavailable'
   /comics/series/{seriesId}/related:
     get:
       summary: 'Get related comic series'
