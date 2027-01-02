@@ -2,12 +2,18 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  activeContentRatings,
   cardHref,
   chapterRows,
+  clearedSerialFilters,
+  contentRatingValue,
   countSerialFilters,
   isIssueReleased,
   mangaCoverUrl,
+  rangeValue,
   readSerialFilters,
+  seriesTypeChoices,
+  seriesTypeValue,
 } from './serials';
 
 describe('serials browse helpers', () => {
@@ -15,7 +21,7 @@ describe('serials browse helpers', () => {
     const filters = readSerialFilters('manga', {
       genre: '39,12',
       sort: 'rating',
-      publisher: 'Marvel',
+      publisherId: '7',
       yearFrom: ' ',
     });
     assert.deepEqual(filters, { genre: '39,12', sort: 'rating' });
@@ -23,6 +29,67 @@ describe('serials browse helpers', () => {
     assert.deepEqual(readSerialFilters('comics', { publisher: ['Image'] }), {
       publisher: 'Image',
     });
+    assert.deepEqual(readSerialFilters('comics', { sort: 'recent' }), {
+      sort: 'recent',
+    });
+  });
+
+  it('counts a range once, like the Books and Movies panels', () => {
+    assert.equal(
+      countSerialFilters('manga', {
+        yearFrom: '1990',
+        yearTo: '2000',
+        volumesMax: '10',
+        printOnly: 'true',
+      }),
+      3
+    );
+    assert.equal(
+      countSerialFilters('comics', { issuesMin: '5', issuesMax: '50' }),
+      1
+    );
+    assert.deepEqual(Object.keys(clearedSerialFilters('comics')).sort(), [
+      'activeWithin',
+      'genre',
+      'imprint',
+      'issuesMax',
+      'issuesMin',
+      'publisher',
+      'publisherId',
+      'seriesType',
+      'status',
+      'year',
+      'yearFrom',
+      'yearTo',
+    ]);
+  });
+
+  it('keeps content ratings at Safe + Suggestive unless others are chosen', () => {
+    assert.deepEqual(activeContentRatings({}), ['safe', 'suggestive']);
+    assert.equal(contentRatingValue(['suggestive', 'safe']), undefined);
+    assert.equal(contentRatingValue([]), undefined);
+    assert.equal(
+      contentRatingValue(['pornographic', 'safe', 'erotica']),
+      'safe,erotica,pornographic'
+    );
+    assert.deepEqual(activeContentRatings({ contentRating: 'safe,erotica' }), [
+      'safe',
+      'erotica',
+    ]);
+  });
+
+  it('folds collected editions into one series type choice', () => {
+    assert.deepEqual(
+      seriesTypeChoices('single_issue,trade_paperback,hardcover,omnibus'),
+      ['single_issue', 'collected']
+    );
+    assert.equal(
+      seriesTypeValue(['limited_series', 'collected']),
+      'limited_series,trade_paperback,hardcover,omnibus'
+    );
+    assert.equal(seriesTypeValue([]), undefined);
+    assert.equal(rangeValue(100, 100), undefined);
+    assert.equal(rangeValue(12, 100), '12');
   });
 
   it('links manga by MangaBaka ID and comics by ComicVine ID', () => {

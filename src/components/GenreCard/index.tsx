@@ -1,4 +1,6 @@
-import CachedImage from '@app/components/Common/CachedImage';
+import CachedImage, {
+  type CachedImageProps,
+} from '@app/components/Common/CachedImage';
 import { withProperties } from '@app/utils/typeHelpers';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -8,9 +10,17 @@ interface GenreCardProps {
   image: string;
   url: string;
   canExpand?: boolean;
+  /** Fork: manga and comic genre cards show covers through the serial image proxy. */
+  imageType?: CachedImageProps['type'];
 }
 
-const GenreCard = ({ image, url, name, canExpand = false }: GenreCardProps) => {
+const GenreCard = ({
+  image,
+  url,
+  name,
+  canExpand = false,
+  imageType = 'tmdb',
+}: GenreCardProps) => {
   const [isHovered, setHovered] = useState(false);
 
   return (
@@ -36,7 +46,7 @@ const GenreCard = ({ image, url, name, canExpand = false }: GenreCardProps) => {
       tabIndex={0}
     >
       <CachedImage
-        type="tmdb"
+        type={imageType}
         src={image}
         alt=""
         style={{ width: '100%', height: '100%', objectFit: 'cover' }}

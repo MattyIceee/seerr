@@ -7,6 +7,7 @@ import CreateSlider from '@app/components/Discover/CreateSlider';
 import { sliderTitles } from '@app/components/Discover/constants';
 import GenreTag from '@app/components/GenreTag';
 import KeywordTag from '@app/components/KeywordTag';
+import { builtInSerialListTitle } from '@app/components/Serials/serialSliders';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
@@ -174,9 +175,32 @@ const DiscoverSliderEdit = ({
       case DiscoverSliderType.BOOK_GENRES:
         return intl.formatMessage(sliderTitles.bookgenres);
       case DiscoverSliderType.MANGA_LIST:
-        return slider.title || intl.formatMessage(sliderTitles.trendingmanga);
       case DiscoverSliderType.COMIC_LIST:
-        return slider.title || intl.formatMessage(sliderTitles.newcomics);
+        return (
+          slider.title ||
+          intl.formatMessage(
+            sliderTitles[
+              builtInSerialListTitle(
+                slider.type === DiscoverSliderType.MANGA_LIST
+                  ? 'manga'
+                  : 'comics',
+                slider.data
+              ) as keyof typeof sliderTitles
+            ]
+          )
+        );
+      case DiscoverSliderType.MANGA_GENRES:
+        return intl.formatMessage(sliderTitles.mangagenres);
+      case DiscoverSliderType.COMIC_GENRES:
+        return intl.formatMessage(sliderTitles.comicgenres);
+      case DiscoverSliderType.MANGA_TAG:
+        return slider.title || intl.formatMessage(sliderTitles.mangatag);
+      case DiscoverSliderType.MANGA_PUBLISHER:
+        return slider.title || intl.formatMessage(sliderTitles.mangapublisher);
+      case DiscoverSliderType.COMIC_PUBLISHER:
+        return slider.title || intl.formatMessage(sliderTitles.comicpublisher);
+      case DiscoverSliderType.COMIC_GENRE:
+        return slider.title || intl.formatMessage(sliderTitles.comicgenre);
       default:
         return 'Unknown Slider';
     }

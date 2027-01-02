@@ -10235,11 +10235,77 @@ paths:
             minimum: 0
             maximum: 100
         - in: query
+          name: tag
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: excludeTag
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: demographic
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: contentRating
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: publisher
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: language
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: licensedEn
+          required: false
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - in: query
+          name: printOnly
+          required: false
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - in: query
+          name: animeExists
+          required: false
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - in: query
+          name: ratingCountMin
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - in: query
+          name: volumesMin
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - in: query
+          name: volumesMax
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - in: query
           name: sort
           required: false
           schema:
             type: string
-            enum: ['popular', 'rating', 'newest', 'updated']
+            enum: ['popular', 'rating', 'newest', 'updated', 'rising', 'title']
         - in: query
           name: page
           required: false
@@ -10297,9 +10363,15 @@ paths:
   /manga/genres:
     get:
       summary: 'Get manga genres'
-      description: 'Returns 404 while the section is disabled. Read-only proxy to scriptorium (fork).'
+      description: 'With series counts among the content ratings and a cover per genre (genre cards). Returns 404 while the section is disabled. Read-only proxy to scriptorium (fork).'
       tags:
         - manga
+      parameters:
+        - in: query
+          name: contentRating
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           description: 'Get manga genres'
@@ -10310,6 +10382,96 @@ paths:
                 items:
                   type: object
                   additionalProperties: true
+        '404':
+          description: 'The section is disabled, or not found'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
+  /manga/tags:
+    get:
+      summary: 'Search manga tags'
+      description: 'Genre and tag typeahead (`q`) or lookup by `ids`. Returns 404 while the section is disabled. Read-only proxy to scriptorium (fork).'
+      tags:
+        - manga
+      parameters:
+        - in: query
+          name: q
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: ids
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: contentRating
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: 'Search manga tags'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
+        '404':
+          description: 'The section is disabled, or not found'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
+  /manga/publishers:
+    get:
+      summary: 'Search manga publishers'
+      description: 'Publisher typeahead (`q`) or lookup by `ids`, with series counts. Returns 404 while the section is disabled. Read-only proxy to scriptorium (fork).'
+      tags:
+        - manga
+      parameters:
+        - in: query
+          name: q
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: ids
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: language
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: 'Search manga publishers'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
         '404':
           description: 'The section is disabled, or not found'
         '500':
@@ -10571,6 +10733,61 @@ paths:
           schema:
             type: string
         - in: query
+          name: publisherId
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: imprint
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: status
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: genre
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: yearFrom
+          required: false
+          schema:
+            type: integer
+        - in: query
+          name: yearTo
+          required: false
+          schema:
+            type: integer
+        - in: query
+          name: issuesMin
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - in: query
+          name: issuesMax
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - in: query
+          name: activeWithin
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 3660
+        - in: query
+          name: sort
+          required: false
+          schema:
+            type: string
+            enum: ['name', 'newest', 'recent', 'issues']
+        - in: query
           name: page
           required: false
           schema:
@@ -10585,6 +10802,96 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
+        '404':
+          description: 'The section is disabled, or not found'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
+  /comics/publishers:
+    get:
+      summary: 'Search comic publishers'
+      description: 'Metron publisher typeahead (`q`) or lookup by `ids`, with series counts. Returns 404 while the section is disabled. Read-only proxy to scriptorium (fork).'
+      tags:
+        - comics
+      parameters:
+        - in: query
+          name: q
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: ids
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: 'Search comic publishers'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
+        '404':
+          description: 'The section is disabled, or not found'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
+  /comics/imprints:
+    get:
+      summary: 'Get comic imprints'
+      description: 'Imprints (of the given publisher IDs), with series counts. Returns 404 while the section is disabled. Read-only proxy to scriptorium (fork).'
+      tags:
+        - comics
+      parameters:
+        - in: query
+          name: publisher
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Get comic imprints'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
+        '404':
+          description: 'The section is disabled, or not found'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
+  /comics/genres:
+    get:
+      summary: 'Get comic genres'
+      description: 'Metron genres with series counts and a cover each (genre cards). Returns 404 while the section is disabled. Read-only proxy to scriptorium (fork).'
+      tags:
+        - comics
+      responses:
+        '200':
+          description: 'Get comic genres'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
         '400':
           description: 'Invalid parameters'
         '404':
