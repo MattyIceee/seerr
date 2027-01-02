@@ -10069,6 +10069,38 @@ paths:
                   type: integer
                   nullable: true
                   description: A Thoth profile id; ignored without advanced request permission
+                edition:
+                  type: object
+                  nullable: true
+                  description: "A collected edition (catalog plan §7), from the series' editions list. The units are then that edition's own volumes (unitKind volume or null; no isLoose). Left out, null or kind standard = the Standard edition. Sent to Thoth as `edition`."
+                  required: [name, kind]
+                  properties:
+                    sourceId:
+                      type: string
+                      nullable: true
+                      description: "scriptorium's edition id: ComicVine volume id, metron-<id> / gcd-<id>, or MangaBaka collection id"
+                    name:
+                      type: string
+                    kind:
+                      type: string
+                      enum:
+                        [
+                          standard,
+                          colour,
+                          omnibus,
+                          kanzenban,
+                          deluxe,
+                          definitive,
+                          new_edition,
+                          box_set,
+                          tpb,
+                          hardcover,
+                          compendium,
+                        ]
+                    unitCount:
+                      type: integer
+                      nullable: true
+                      minimum: 1
       responses:
         '201':
           description: The request
@@ -10126,6 +10158,38 @@ paths:
                   type: integer
                   nullable: true
                   description: A Thoth profile id; ignored without advanced request permission
+                edition:
+                  type: object
+                  nullable: true
+                  description: "A collected edition (catalog plan §7), from the series' editions list. The units are then that edition's own volumes (unitKind volume or null; no isLoose). Left out, null or kind standard = the Standard edition. Sent to Thoth as `edition`."
+                  required: [name, kind]
+                  properties:
+                    sourceId:
+                      type: string
+                      nullable: true
+                      description: "scriptorium's edition id: ComicVine volume id, metron-<id> / gcd-<id>, or MangaBaka collection id"
+                    name:
+                      type: string
+                    kind:
+                      type: string
+                      enum:
+                        [
+                          standard,
+                          colour,
+                          omnibus,
+                          kanzenban,
+                          deluxe,
+                          definitive,
+                          new_edition,
+                          box_set,
+                          tpb,
+                          hardcover,
+                          compendium,
+                        ]
+                    unitCount:
+                      type: integer
+                      nullable: true
+                      minimum: 1
       responses:
         '201':
           description: The request
@@ -10630,6 +10694,66 @@ paths:
           description: 'No collection, or the section is disabled'
         '503':
           description: 'Thoth is not configured, or scriptorium is unavailable'
+  /manga/series/{seriesId}/editions:
+    get:
+      summary: 'Get the collected editions of a manga series'
+      description: 'By MangaBaka ID. English publisher editions (catalog plan §7) from scriptorium `GET /v1/manga/series/{mbId}/editions`: `{mbId, editions[], credits[]}`, Standard first; each edition has sourceId, name, kind, publisher, unitCount. A series scriptorium does not know, or scriptorium without MangaBaka (404/503), answers an empty list. Proxy to scriptorium (fork).'
+      tags:
+        - manga
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 'The list (empty when there is none)'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
+        '404':
+          description: 'The section is disabled'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
+  /manga/series/{seriesId}/editions/{editionId}/volumes:
+    get:
+      summary: 'Get the volumes of one manga edition'
+      description: "By MangaBaka ID and the edition's sourceId (a MangaBaka collection id). The edition's books in its own numbering from scriptorium `GET /v1/manga/series/{mbId}/editions/{id}/volumes`: `{mbId, collectionId, edition, volumes[], credits[]}`. scriptorium 404/503 answers an empty volume list. Proxy to scriptorium (fork)."
+      tags:
+        - manga
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - in: path
+          name: editionId
+          required: true
+          schema:
+            type: string
+            pattern: '^[\w.:-]{1,64}$'
+      responses:
+        '200':
+          description: 'The list (empty when there is none)'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
+        '404':
+          description: 'The section is disabled'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
   /manga/series/{seriesId}/related:
     get:
       summary: 'Get recommended and related manga'
@@ -11085,6 +11209,33 @@ paths:
           description: 'No collection, or the section is disabled'
         '503':
           description: 'Thoth is not configured, or scriptorium is unavailable'
+  /comics/series/{seriesId}/editions:
+    get:
+      summary: 'Get the collected editions of a comic series'
+      description: 'By ComicVine volume ID. Trades, hardcovers, omnibuses and compendiums collecting the series (catalog plan §7) from scriptorium `GET /v1/comics/series/{cvId}/editions`: `{cvId, source, complete, editions[], credits[]}`. Each edition has sourceId, name, kind, publisher, year, unitCount, collectsLabel, source (gcd or metron) and volumes[] (number, title, contents[], label, contentsKnown; false = contents unknown). scriptorium 404/503 answers an empty list. Proxy to scriptorium (fork).'
+      tags:
+        - comics
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 'The list (empty when there is none)'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: 'Invalid parameters'
+        '404':
+          description: 'The section is disabled'
+        '500':
+          description: 'Unable to retrieve the data from scriptorium'
   /comics/series/{seriesId}/related:
     get:
       summary: 'Get related comic series'

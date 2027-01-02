@@ -29,6 +29,17 @@ export interface ThothRequestBody {
   followFuture?: boolean;
   isLoose?: boolean;
   tradeCvIssueId?: number | null;
+  /** The collected edition (catalog plan §7); left out = Standard. */
+  edition?: ThothEditionBody;
+}
+
+/** Thoth's `EditionBody` (thoth-vault `src/api/editions.rs`), as Seerr sends it (never Thoth's own `id`). */
+export interface ThothEditionBody {
+  sourceId?: string;
+  name: string;
+  /** snake_case: colour, omnibus, kanzenban, deluxe, definitive, new_edition, box_set, tpb, hardcover, compendium. */
+  kind: string;
+  unitCount?: number;
 }
 
 export type ThothRequestStatus =
@@ -45,6 +56,8 @@ export interface ThothRequest {
   kind: ThothKind;
   follow: boolean;
   status: ThothRequestStatus;
+  /** Thoth's id of the request's edition; null = Standard (catalog plan §7). */
+  editionId?: number | null;
 }
 
 export interface ThothConfig {

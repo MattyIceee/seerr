@@ -8,6 +8,11 @@ import type {
   MangaSummary,
   SerialsClient,
 } from '@server/serials/api/scriptorium';
+import {
+  onePieceEditions,
+  onePieceOmnibusVolumes,
+  walkingDeadEditions,
+} from '@server/serials/test/editionFixtures';
 import express from 'express';
 import request from 'supertest';
 import { createComicRoutes, createMangaRoutes } from './browse';
@@ -52,6 +57,7 @@ const original = {
 };
 let calls: { method: string; args: unknown[] }[];
 let failure: Error | undefined;
+let comicEditionsAnswer: ReturnType<typeof walkingDeadEditions> | null;
 
 const page = <T>(results: T[]) => ({
   page: 1,
@@ -128,6 +134,18 @@ const client: SerialsClient = {
   }),
   getMangaCollection: record('getMangaCollection', null),
   getComicCollection: record('getComicCollection', null),
+  getMangaEditions: record('getMangaEditions', onePieceEditions()),
+  getMangaEditionVolumes: record(
+    'getMangaEditionVolumes',
+    onePieceOmnibusVolumes()
+  ),
+  getComicEditions: async (...args: unknown[]) => {
+    calls.push({ method: 'getComicEditions', args });
+    if (failure) {
+      throw failure;
+    }
+    return structuredClone(comicEditionsAnswer);
+  },
   getComicRelated: record('getComicRelated', {
     results: [ABSOLUTE_BATMAN.series],
     fromCreators: [ABSOLUTE_BATMAN.series],
@@ -169,6 +187,7 @@ beforeEach(() => {
   delete process.env.MANGA_FORCE_DISABLED;
   calls = [];
   failure = undefined;
+  comicEditionsAnswer = walkingDeadEditions();
 });
 
 afterEach(() => {
@@ -354,6 +373,118 @@ describe('manga and comics browse routes', () => {
     );
     assert.equal(
       (await request(app).get('/api/v1/comics/series/x/collection')).status,
+      400
+    );
+  });
+
+  it('lists comic editions from GCD and Metron, contents unknown included', async () => {
+    const response = await request(app).get(
+      '/api/v1/comics/series/18166/editions'
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(calls[0], { method: 'getComicEditions', args: [18166] });
+    const [tpb, compendium] = response.body.editions;
+    assert.equal(tpb.source, 'gcd');
+    assert.equal(compendium.source, 'metron');
+    assert.equal(compendium.sourceId, 'metron-3902');
+    assert.deepEqual(
+      tpb.volumes.map((volume: { number: string; contentsKnown: boolean }) => [
+        volume.number,
+        volume.contentsKnown,
+      ]),
+      [
+        ['1', true],
+        ['2', true],
+        ['19', false],
+      ]
+    );
+  });
+
+  it('fills in per-edition source and contentsKnown for an older scriptorium', async () => {
+    const old = walkingDeadEditions();
+    for (const edition of old.editions) {
+      delete edition.source;
+      for (const volume of edition.volumes) {
+        delete volume.contentsKnown;
+      }
+    }
+    comicEditionsAnswer = old;
+    const response = await request(app).get(
+      '/api/v1/comics/series/18166/editions'
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.body.editions[1].source, 'gcd');
+    assert.equal(response.body.editions[0].volumes[0].contentsKnown, true);
+    assert.equal(response.body.editions[0].volumes[2].contentsKnown, false);
+  });
+
+  it('answers an empty edition list when scriptorium has none or no catalog', async () => {
+    comicEditionsAnswer = null;
+    const missing = await request(app).get(
+      '/api/v1/comics/series/18166/editions'
+    );
+    assert.equal(missing.status, 200);
+    assert.deepEqual(missing.body.editions, []);
+
+    failure = new ScriptoriumError(503, 'no catalog');
+    const comic = await request(app).get(
+      '/api/v1/comics/series/18166/editions'
+    );
+    assert.equal(comic.status, 200);
+    assert.deepEqual(comic.body.editions, []);
+    const manga = await request(app).get('/api/v1/manga/series/377/editions');
+    assert.equal(manga.status, 200);
+    assert.deepEqual(manga.body, { mbId: 377, editions: [], credits: [] });
+    const volumes = await request(app).get(
+      '/api/v1/manga/series/377/editions/c-omnibus/volumes'
+    );
+    assert.equal(volumes.status, 200);
+    assert.deepEqual(volumes.body.volumes, []);
+
+    failure = new ScriptoriumError(500, 'broken');
+    assert.equal(
+      (await request(app).get('/api/v1/comics/series/18166/editions')).status,
+      500
+    );
+  });
+
+  it("lists manga editions and loads one edition's volumes", async () => {
+    const editions = await request(app).get(
+      '/api/v1/manga/series/377/editions'
+    );
+    assert.equal(editions.status, 200);
+    assert.deepEqual(
+      editions.body.editions.map(
+        (edition: { kind: string; unitCount: number }) => [
+          edition.kind,
+          edition.unitCount,
+        ]
+      ),
+      [
+        ['standard', 114],
+        ['omnibus', 37],
+        ['box_set', 5],
+      ]
+    );
+    const volumes = await request(app).get(
+      '/api/v1/manga/series/377/editions/c-omnibus/volumes'
+    );
+    assert.equal(volumes.status, 200);
+    assert.equal(volumes.body.volumes[1].subtitle, 'East Blue 4-5-6');
+    assert.deepEqual(calls.at(-1), {
+      method: 'getMangaEditionVolumes',
+      args: [377, 'c-omnibus'],
+    });
+    assert.equal(
+      (
+        await request(app).get(
+          '/api/v1/manga/series/377/editions/a%20b%3B/volumes'
+        )
+      ).status,
+      400
+    );
+    assert.equal(
+      (await request(app).get('/api/v1/manga/series/0/editions')).status,
       400
     );
   });

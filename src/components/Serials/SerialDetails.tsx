@@ -8,6 +8,9 @@ import Tooltip from '@app/components/Common/Tooltip';
 import IssueModal from '@app/components/IssueModal';
 import SerialCard from '@app/components/Serials/SerialCard';
 import { SerialCollectionCard } from '@app/components/Serials/SerialCollection';
+import SerialEditions, {
+  useSerialEditions,
+} from '@app/components/Serials/SerialEditions';
 import SerialManageSlideOver from '@app/components/Serials/SerialManageSlideOver';
 import SerialRequestModal from '@app/components/Serials/SerialRequestModal';
 import SourceRatings from '@app/components/Serials/SourceRatings';
@@ -267,10 +270,13 @@ const SerialStatus = ({ mediaInfo }: { mediaInfo?: SerialMediaInfo }) => {
 const RequestButton = ({
   type,
   mediaInfo,
+  hasEditions,
   onClick,
 }: {
   type: 'manga' | 'comic';
   mediaInfo?: SerialMediaInfo;
+  /** Collected editions can still be requested once the Standard edition is all requested. */
+  hasEditions?: boolean;
   onClick: () => void;
 }) => {
   const intl = useIntl();
@@ -279,7 +285,7 @@ const RequestButton = ({
     return null;
   }
   const taken = takenUnits(mediaInfo?.requests, mediaInfo?.units);
-  if (taken.all) {
+  if (taken.all && !hasEditions) {
     return null;
   }
   return (
@@ -559,6 +565,7 @@ export const MangaDetails = () => {
     recommendations: MangaCardItem[];
     relations: { relation: string; series: MangaCardItem }[];
   }>(enabled && id ? `/api/v1/manga/series/${id}/related` : null);
+  const editions = useSerialEditions('manga', id, enabled);
 
   if (!enabled || !id) {
     return <ErrorPage statusCode={404} />;
@@ -583,6 +590,9 @@ export const MangaDetails = () => {
           <RequestButton
             type="manga"
             mediaInfo={data.mediaInfo}
+            hasEditions={editions.editions.some(
+              (edition) => edition.kind !== 'standard'
+            )}
             onClick={() => setRequesting(true)}
           />
           <SerialRequestModal
@@ -601,6 +611,7 @@ export const MangaDetails = () => {
             loose={map?.loose}
             requests={data.mediaInfo?.requests}
             held={data.mediaInfo?.units}
+            editions={editions.editions}
             onComplete={() => {
               setRequesting(false);
               mutate();
@@ -743,13 +754,13 @@ export const MangaDetails = () => {
           </ul>
         </>
       )}
+      <SerialEditions {...editions} requests={data.mediaInfo?.requests} />
     </DetailLayout>
   );
 };
 
 /**
- * `/comics/[seriesId]` (fork): series facts and its issues, read-only. Trade reprint lists are
- * never loaded here (a cold one takes ~25 s at scriptorium); there are no requests yet.
+ * `/comics/[seriesId]` (fork): series facts, its issues and its collected editions (catalog plan §7).
  */
 export const ComicDetails = () => {
   const intl = useIntl();
@@ -768,6 +779,7 @@ export const ComicDetails = () => {
     results: ComicCardItem[];
     fromCreators?: ComicCardItem[];
   }>(enabled && id ? `/api/v1/comics/series/${id}/related` : null);
+  const editions = useSerialEditions('comic', id, enabled);
 
   if (!enabled || !id) {
     return <ErrorPage statusCode={404} />;
@@ -801,6 +813,7 @@ export const ComicDetails = () => {
           <RequestButton
             type="comic"
             mediaInfo={data.mediaInfo}
+            hasEditions={editions.editions.length > 0}
             onClick={() => setRequesting(true)}
           />
           <SerialRequestModal
@@ -811,6 +824,7 @@ export const ComicDetails = () => {
             units={issueRows}
             requests={data.mediaInfo?.requests}
             held={data.mediaInfo?.units}
+            editions={editions.editions}
             onComplete={() => {
               setRequesting(false);
               mutate();
@@ -931,6 +945,7 @@ export const ComicDetails = () => {
           ))}
         </ul>
       )}
+      <SerialEditions {...editions} requests={data.mediaInfo?.requests} />
     </DetailLayout>
   );
 };

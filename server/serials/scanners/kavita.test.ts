@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import KavitaSerialsScanner, {
+  isEditionFolder,
   parseSerialToken,
   serialTokenFromLinks,
   unitsFromVolumes,
@@ -78,6 +79,30 @@ describe('Kavita serials scanner', () => {
       undefined
     );
     assert.equal(parseSerialToken('/manga/Berserk'), undefined);
+  });
+
+  it("never counts an edition folder's files as Standard units", () => {
+    assert.equal(
+      isEditionFolder({
+        folderPath: '/manga/Vagabond (VIZBIG Edition) [mb-377][ed-5521]',
+        lowestFolderPath: null,
+      } as unknown as KavitaSeries),
+      true
+    );
+    assert.equal(
+      isEditionFolder({
+        folderPath: '/manga',
+        lowestFolderPath: '/manga/One Piece (Colour) [mb-377][ed-thoth-12]/',
+      } as unknown as KavitaSeries),
+      true
+    );
+    assert.equal(
+      isEditionFolder({
+        folderPath: '/manga/Vagabond [mb-377]',
+        lowestFolderPath: '/manga/Vagabond [mb-377]',
+      } as unknown as KavitaSeries),
+      false
+    );
   });
 
   it('turns volumes into units, loose chapters into one range, and comic chapters into issues', () => {

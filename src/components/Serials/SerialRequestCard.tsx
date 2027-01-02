@@ -92,6 +92,8 @@ const SerialRequestCard = ({
   const href = `/${isManga ? 'manga' : 'comics'}/${seriesId}`;
   const units = request.serialRequest;
   const unitText = [
+    // A collected edition's name first ("Compendium, 1–2"); none = Standard.
+    units?.edition?.name,
     describeUnits(units) ||
       (units?.isLoose ? '' : intl.formatMessage(messages.all)),
     units?.isLoose ? intl.formatMessage(messages.inProgress) : '',

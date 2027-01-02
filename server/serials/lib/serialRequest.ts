@@ -30,6 +30,11 @@ import {
   dispatchSerialRequest,
   type SerialDeps,
 } from '@server/serials/lib/dispatch';
+import {
+  parseSerialEdition,
+  type SerialEdition,
+  type SerialEditionBody,
+} from '@server/serials/lib/editions';
 import { comicsEnabled, mangaEnabled } from '@server/serials/lib/switch';
 import requestLock, {
   mediaKey,
@@ -64,12 +69,25 @@ export interface SerialRequestBody {
   /** Advanced requesters only (else ignored): a Thoth root folder path and profile id. */
   rootFolder?: string | null;
   profileId?: number | null;
+  /**
+   * A collected edition (catalog plan §7): the units are then that edition's own volumes. Left out, null or kind
+   * `standard` = the Standard edition (single issues / standard volumes), as before.
+   */
+  edition?: SerialEditionBody | null;
 }
 
 export const externalSourceOf = (type: SerialMediaType) =>
   type === MediaType.MANGA ? 'mangabaka' : 'comicvine';
 
 const UNIT = /^[\w ./-]{1,24}$/;
+
+/** The edition as `serial_request` columns; all null = Standard. */
+const editionColumns = (edition: SerialEdition | null) => ({
+  editionSourceId: edition?.sourceId ?? null,
+  editionName: edition?.name ?? null,
+  editionKind: edition?.kind ?? null,
+  editionUnitCount: edition?.unitCount ?? null,
+});
 
 const cleanUnit = (value: unknown, field: string): string | null => {
   if (value === undefined || value === null || value === '') {
@@ -96,8 +114,22 @@ export const validateSerialBody = (body: SerialRequestBody) => {
   if (!Array.isArray(extras) || extras.length > 500) {
     throw new SerialRequestValidationError('extraUnits is not valid.');
   }
+  const edition = parseSerialEdition(body.edition);
+  if (!edition.ok) {
+    throw new SerialRequestValidationError('edition is not valid.');
+  }
+  // Thoth counts an edition in its own volumes: no chapters, issues or loose chapters (seerr-contract "Editions").
+  if (
+    edition.edition &&
+    ((body.unitKind != null && body.unitKind !== 'volume') || body.isLoose)
+  ) {
+    throw new SerialRequestValidationError(
+      'An edition is requested by its volumes.'
+    );
+  }
   return {
-    unitKind: body.unitKind ?? null,
+    ...editionColumns(edition.edition),
+    unitKind: edition.edition ? 'volume' : (body.unitKind ?? null),
     fromUnit: cleanUnit(body.fromUnit, 'fromUnit'),
     toUnit: cleanUnit(body.toUnit, 'toUnit'),
     extraUnits: [
@@ -220,7 +252,8 @@ export const requestSerial = async (
   const request = await requestLock.dispatch(userKey(user.id), () =>
     mediaLock.dispatch(mediaKey(type, body.seriesId), () =>
       dataSource.transaction(async (manager) => {
-        // The book quota covers manga and comics too; a series request counts as one (D12).
+        // The book quota covers manga and comics too; a series request counts as one (D12), and so does an edition
+        // request (one media_request, like a book request covering audiobook + ebook editions).
         if ((await getBookQuota(user, manager)).restricted) {
           throw new QuotaRestrictedError('Quota exceeded.');
         }

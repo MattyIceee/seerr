@@ -30,10 +30,23 @@ export interface SerialRequestInfo {
   seasons?: never[];
   requestedBy: SerialRequestUser;
   modifiedBy?: SerialRequestUser | null;
-  serialRequest: Pick<
-    SerialRequest,
-    'unitKind' | 'fromUnit' | 'toUnit' | 'extraUnits' | 'isLoose'
-  > | null;
+  serialRequest:
+    | (Pick<
+        SerialRequest,
+        'unitKind' | 'fromUnit' | 'toUnit' | 'extraUnits' | 'isLoose'
+      > & {
+        /** The collected edition requested (catalog plan §7); null = Standard. Left out by older callers. */
+        edition?: SerialRequestEdition | null;
+      })
+    | null;
+}
+
+/** A request's collected edition, as the series page matches it to scriptorium's editions (by `sourceId`). */
+export interface SerialRequestEdition {
+  sourceId: string | null;
+  name: string;
+  kind: string;
+  unitCount: number | null;
 }
 
 /** A volume, issue or loose-chapter range Kavita holds (`media_unit`). */
@@ -67,6 +80,14 @@ const unitsOf = (serial?: SerialRequest) =>
         toUnit: serial.toUnit,
         extraUnits: serial.extraUnits,
         isLoose: serial.isLoose,
+        edition: serial.editionKind
+          ? {
+              sourceId: serial.editionSourceId ?? null,
+              name: serial.editionName ?? '',
+              kind: serial.editionKind,
+              unitCount: serial.editionUnitCount ?? null,
+            }
+          : null,
       }
     : null;
 

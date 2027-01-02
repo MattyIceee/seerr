@@ -17,6 +17,7 @@ import {
   createThothClient,
   thothConfigured,
   type ThothClient,
+  type ThothEditionBody,
   type ThothKind,
 } from '@server/serials/api/thoth';
 import { comicsEnabled, mangaEnabled } from '@server/serials/lib/switch';
@@ -70,6 +71,24 @@ const thothKind = async (
   return series?.format === 'novel' ? 'novel' : 'manga';
 };
 
+/** The stored edition as Thoth's `edition`; `undefined` (left out) = Standard. */
+export const thothEdition = (
+  serial: Pick<
+    SerialRequest,
+    'editionSourceId' | 'editionName' | 'editionKind' | 'editionUnitCount'
+  >
+): ThothEditionBody | undefined =>
+  serial.editionKind
+    ? {
+        ...(serial.editionSourceId ? { sourceId: serial.editionSourceId } : {}),
+        name: serial.editionName ?? '',
+        kind: serial.editionKind,
+        ...(serial.editionUnitCount
+          ? { unitCount: serial.editionUnitCount }
+          : {}),
+      }
+    : undefined;
+
 /**
  * Sends an approved manga or comic request to Thoth (idempotent: Thoth keys it on the Seerr request ID) and keeps
  * Thoth's IDs. Like Radarr and Sonarr requests, any error (Thoth refusing it or unreachable) fails the request and
@@ -117,6 +136,7 @@ export const dispatchSerialRequest = async (
       await markFailed(request, `Thoth has no ${kind} root folder or profile`);
       return;
     }
+    const edition = thothEdition(serial);
     const created = await thoth.addRequest({
       mediaType: request.type === MediaType.COMIC ? 'comic' : 'manga',
       externalId: request.media.externalId,
@@ -130,6 +150,7 @@ export const dispatchSerialRequest = async (
       followFuture: serial.followFuture,
       isLoose: serial.isLoose,
       tradeCvIssueId: serial.tradeCvIssueId,
+      ...(edition ? { edition } : {}),
     });
     serial.thothRequestId = created.id;
     serial.thothSeriesId = created.seriesId;
