@@ -26,6 +26,13 @@ export enum DiscoverSliderType {
   BOOK_GENRES,
   MANGA_LIST,
   COMIC_LIST,
+  // Fork: genre card rows and filter-built custom sliders for manga and comics.
+  MANGA_GENRES,
+  COMIC_GENRES,
+  MANGA_TAG,
+  MANGA_PUBLISHER,
+  COMIC_PUBLISHER,
+  COMIC_GENRE,
 }
 
 export const defaultSliders: Partial<DiscoverSlider>[] = [
@@ -121,5 +128,46 @@ export const defaultSliders: Partial<DiscoverSlider>[] = [
     isBuiltIn: true,
     order: 14,
     data: 'metron-new-this-week',
+  },
+  {
+    type: DiscoverSliderType.MANGA_GENRES,
+    enabled: true,
+    isBuiltIn: true,
+    order: 15,
+  },
+  {
+    type: DiscoverSliderType.MANGA_LIST,
+    enabled: false,
+    isBuiltIn: true,
+    order: 16,
+    data: 'mangabaka-popular-manhwa',
+  },
+  {
+    type: DiscoverSliderType.MANGA_LIST,
+    enabled: false,
+    isBuiltIn: true,
+    order: 17,
+    data: 'mangabaka-popular-novels',
+  },
+  // Comic genre cards hide until Metron's series details give a genre enough series.
+  {
+    type: DiscoverSliderType.COMIC_GENRES,
+    enabled: true,
+    isBuiltIn: true,
+    order: 18,
+  },
+  {
+    type: DiscoverSliderType.COMIC_LIST,
+    enabled: false,
+    isBuiltIn: true,
+    order: 19,
+    data: 'metron-coming-soon',
+  },
+  {
+    type: DiscoverSliderType.COMIC_LIST,
+    enabled: false,
+    isBuiltIn: true,
+    order: 20,
+    data: 'metron-new-number-ones',
   },
 ];

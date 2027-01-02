@@ -94,6 +94,16 @@ export const sliderTitles = defineMessages('components.Discover', {
   newcomics: 'New Comics This Week',
   mangalist: 'Manga List',
   comiclist: 'Comic List',
+  mangagenres: 'Manga Genres',
+  comicgenres: 'Comic Genres',
+  popularmanhwa: 'Popular Manhwa',
+  popularnovels: 'Popular Light Novels',
+  comingsooncomics: 'Coming Soon Comics',
+  newnumberones: 'New #1s',
+  mangatag: 'Manga Genre / Tag',
+  mangapublisher: 'Manga Publisher',
+  comicpublisher: 'Comic Publisher',
+  comicgenre: 'Comic Genre',
 });
 
 export const QueryFilterOptions = z.object({

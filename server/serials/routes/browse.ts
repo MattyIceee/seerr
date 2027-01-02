@@ -45,21 +45,67 @@ const SearchSchema = PageSchema.extend({
 
 const IdSchema = z.coerce.number().int().positive();
 
+/** A comma-separated list (IDs or keys) as scriptorium takes it. */
+const List = z.string().trim().max(2000).optional();
+const Flag = z.enum(['true', 'false']).optional();
+
 const MangaDiscoverSchema = PageSchema.extend({
-  format: z.string().optional(),
-  genre: z.string().optional(),
-  status: z.string().optional(),
+  format: List,
+  genre: List,
+  tag: List,
+  excludeTag: List,
+  demographic: List,
+  status: List,
   yearFrom: z.coerce.number().int().optional(),
   yearTo: z.coerce.number().int().optional(),
   ratingMin: z.coerce.number().int().min(0).max(100).optional(),
-  sort: z.enum(['popular', 'rating', 'newest', 'updated']).optional(),
+  ratingCountMin: z.coerce.number().int().min(0).optional(),
+  contentRating: List,
+  publisher: List,
+  licensedEn: Flag,
+  printOnly: Flag,
+  animeExists: Flag,
+  language: List,
+  volumesMin: z.coerce.number().int().min(0).optional(),
+  volumesMax: z.coerce.number().int().min(0).optional(),
+  sort: z
+    .enum(['popular', 'rating', 'newest', 'updated', 'rising', 'title'])
+    .optional(),
 });
 
 const ComicDiscoverSchema = PageSchema.extend({
   publisher: z.string().trim().max(200).optional(),
+  publisherId: List,
+  imprint: List,
   year: z.coerce.number().int().optional(),
-  seriesType: z.string().optional(),
+  yearFrom: z.coerce.number().int().optional(),
+  yearTo: z.coerce.number().int().optional(),
+  seriesType: List,
+  status: List,
+  issuesMin: z.coerce.number().int().min(0).optional(),
+  issuesMax: z.coerce.number().int().min(0).optional(),
+  genre: List,
+  activeWithin: z.coerce.number().int().min(1).max(3660).optional(),
+  sort: z.enum(['name', 'newest', 'recent', 'issues']).optional(),
 });
+
+const ContentRatingSchema = z.object({ contentRating: List });
+
+const MangaTagsSchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  ids: List,
+  contentRating: List,
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+});
+
+const PublisherLookupSchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  ids: List,
+  language: z.string().trim().max(16).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+});
+
+const ImprintsSchema = z.object({ publisher: List });
 
 type Load = (client: SerialsClient, req: Request) => Promise<unknown | null>;
 
@@ -255,7 +301,16 @@ export const createMangaRoutes = (
     const { query, page } = parse(SearchSchema, req.query);
     return withMediaType(await client.searchManga(query, page), 'manga');
   });
-  get('/genres', 'manga genres', (client) => client.getMangaGenres());
+  get('/genres', 'manga genres', (client, req) =>
+    client.getMangaGenres(parse(ContentRatingSchema, req.query))
+  );
+  // Typeahead and saved-selection lookups for the tag and publisher pickers.
+  get('/tags', 'manga tags', (client, req) =>
+    client.getMangaTags(parse(MangaTagsSchema, req.query))
+  );
+  get('/publishers', 'manga publishers', (client, req) =>
+    client.getMangaPublishers(parse(PublisherLookupSchema, req.query))
+  );
   get('/series/:id', 'manga series', async (client, req) => {
     const id = parse(IdSchema, req.params.id);
     const series = await client.getMangaSeries(id);
@@ -338,6 +393,14 @@ export const createComicRoutes = (
       'comic'
     )
   );
+  get('/publishers', 'comic publishers', (client, req) => {
+    const { q, ids, limit } = parse(PublisherLookupSchema, req.query);
+    return client.getComicPublishers({ q, ids, limit });
+  });
+  get('/imprints', 'comic imprints', (client, req) =>
+    client.getComicImprints(parse(ImprintsSchema, req.query))
+  );
+  get('/genres', 'comic genres', (client) => client.getComicGenres());
   get('/search', 'comic search results', async (client, req) => {
     const { query, page } = parse(SearchSchema, req.query);
     return withMediaType(await client.searchComics(query, page), 'comic');

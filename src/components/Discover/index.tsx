@@ -16,7 +16,14 @@ import StudioSlider from '@app/components/Discover/StudioSlider';
 import TvGenreSlider from '@app/components/Discover/TvGenreSlider';
 import { sliderTitles } from '@app/components/Discover/constants';
 import MediaSlider from '@app/components/MediaSlider';
+import SerialGenreSlider from '@app/components/Serials/SerialGenreSlider';
 import SerialListSlider from '@app/components/Serials/SerialListSlider';
+import SerialSlider from '@app/components/Serials/SerialSlider';
+import {
+  builtInSerialListTitle,
+  queryString,
+  serialSliderQuery,
+} from '@app/components/Serials/serialSliders';
 import { encodeURIExtraParams } from '@app/hooks/useDiscover';
 import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
@@ -229,9 +236,19 @@ const Discover = () => {
         }
 
         if (
-          (slider.type === DiscoverSliderType.MANGA_LIST &&
+          ([
+            DiscoverSliderType.MANGA_LIST,
+            DiscoverSliderType.MANGA_GENRES,
+            DiscoverSliderType.MANGA_TAG,
+            DiscoverSliderType.MANGA_PUBLISHER,
+          ].includes(slider.type as DiscoverSliderType) &&
             !settings.currentSettings.mangaEnabled) ||
-          (slider.type === DiscoverSliderType.COMIC_LIST &&
+          ([
+            DiscoverSliderType.COMIC_LIST,
+            DiscoverSliderType.COMIC_GENRES,
+            DiscoverSliderType.COMIC_PUBLISHER,
+            DiscoverSliderType.COMIC_GENRE,
+          ].includes(slider.type as DiscoverSliderType) &&
             !settings.currentSettings.comicsEnabled)
         ) {
           return null;
@@ -447,7 +464,14 @@ const Discover = () => {
                 }
                 title={
                   (!slider.isBuiltIn && slider.title) ||
-                  intl.formatMessage(sliderTitles.trendingmanga)
+                  intl.formatMessage(
+                    sliderTitles[
+                      builtInSerialListTitle(
+                        'manga',
+                        slider.data
+                      ) as keyof typeof sliderTitles
+                    ]
+                  )
                 }
                 slug={slider.data || 'anilist-trending-manga'}
               />
@@ -462,12 +486,49 @@ const Discover = () => {
                 }
                 title={
                   (!slider.isBuiltIn && slider.title) ||
-                  intl.formatMessage(sliderTitles.newcomics)
+                  intl.formatMessage(
+                    sliderTitles[
+                      builtInSerialListTitle(
+                        'comics',
+                        slider.data
+                      ) as keyof typeof sliderTitles
+                    ]
+                  )
                 }
                 slug={slider.data || 'metron-new-this-week'}
               />
             );
             break;
+          case DiscoverSliderType.MANGA_GENRES:
+            sliderComponent = <SerialGenreSlider media="manga" />;
+            break;
+          case DiscoverSliderType.COMIC_GENRES:
+            sliderComponent = <SerialGenreSlider media="comics" />;
+            break;
+          case DiscoverSliderType.MANGA_TAG:
+          case DiscoverSliderType.MANGA_PUBLISHER:
+          case DiscoverSliderType.COMIC_PUBLISHER:
+          case DiscoverSliderType.COMIC_GENRE: {
+            const { media, params } = serialSliderQuery(
+              slider.type === DiscoverSliderType.MANGA_TAG
+                ? 'mangaTag'
+                : slider.type === DiscoverSliderType.MANGA_PUBLISHER
+                  ? 'mangaPublisher'
+                  : slider.type === DiscoverSliderType.COMIC_PUBLISHER
+                    ? 'comicPublisher'
+                    : 'comicGenre',
+              slider.data ?? ''
+            );
+            sliderComponent = (
+              <SerialSlider
+                sliderKey={`custom-slider-${slider.id}`}
+                title={slider.title ?? ''}
+                url={`/api/v1/${media}/discover?page=1&${queryString(params)}`}
+                linkUrl={`/discover/${media}?${queryString(params)}`}
+              />
+            );
+            break;
+          }
         }
 
         if (isEditing) {

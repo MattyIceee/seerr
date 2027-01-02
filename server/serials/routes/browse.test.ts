@@ -85,6 +85,10 @@ const client: SerialsClient = {
   discoverManga: record('discoverManga', page([ONE_PIECE])),
   searchManga: record('searchManga', page([ONE_PIECE])),
   getMangaGenres: record('getMangaGenres', [{ id: 39, name: 'Action' }]),
+  getMangaTags: record('getMangaTags', [{ id: 30, name: 'Sports' }]),
+  getMangaPublishers: record('getMangaPublishers', [
+    { id: 7, name: 'VIZ Media', medium: 'both' as const, seriesCount: 999 },
+  ]),
   getMangaSeries: record('getMangaSeries', null),
   getMangaVolumes: record('getMangaVolumes', {
     mode: 'volumes' as const,
@@ -103,6 +107,15 @@ const client: SerialsClient = {
     },
   }),
   discoverComics: record('discoverComics', page([ABSOLUTE_BATMAN.series])),
+  getComicPublishers: record('getComicPublishers', [
+    { id: 2, name: 'DC Comics', seriesCount: 2000 },
+  ]),
+  getComicImprints: record('getComicImprints', [
+    { name: 'Vertigo', publisherId: 2, seriesCount: 300 },
+  ]),
+  getComicGenres: record('getComicGenres', [
+    { id: 10, name: 'Super-Hero', seriesCount: 5000, image: null },
+  ]),
   searchComics: record('searchComics', page([ABSOLUTE_BATMAN.series])),
   getComicSeries: record('getComicSeries', {
     ...ABSOLUTE_BATMAN.series,
@@ -229,8 +242,85 @@ describe('manga and comics browse routes', () => {
     });
     const bad = await request(app).get('/api/v1/manga/discover?sort=random');
     assert.equal(bad.status, 400);
+
+    calls = [];
+    const manga = await request(app).get(
+      '/api/v1/manga/discover?tag=30,39&excludeTag=41&contentRating=safe,erotica&licensedEn=true&printOnly=true&animeExists=true&ratingCountMin=100&volumesMin=1&volumesMax=10&publisher=7&sort=rising'
+    );
+    assert.equal(manga.status, 200);
+    assert.deepEqual(calls[0].args[0], {
+      page: 1,
+      tag: '30,39',
+      excludeTag: '41',
+      contentRating: 'safe,erotica',
+      licensedEn: 'true',
+      printOnly: 'true',
+      animeExists: 'true',
+      ratingCountMin: 100,
+      volumesMin: 1,
+      volumesMax: 10,
+      publisher: '7',
+      sort: 'rising',
+    });
+    const badFlag = await request(app).get(
+      '/api/v1/manga/discover?printOnly=yes'
+    );
+    assert.equal(badFlag.status, 400);
+
+    calls = [];
+    const comics = await request(app).get(
+      '/api/v1/comics/discover?publisherId=2&imprint=Vertigo&status=ongoing&yearFrom=1990&yearTo=2000&issuesMin=5&issuesMax=100&genre=10&activeWithin=30&seriesType=single_issue,limited_series&sort=recent'
+    );
+    assert.equal(comics.status, 200);
+    assert.deepEqual(calls[0].args[0], {
+      page: 1,
+      publisherId: '2',
+      imprint: 'Vertigo',
+      status: 'ongoing',
+      yearFrom: 1990,
+      yearTo: 2000,
+      issuesMin: 5,
+      issuesMax: 100,
+      genre: '10',
+      activeWithin: 30,
+      seriesType: 'single_issue,limited_series',
+      sort: 'recent',
+    });
+    const badSort = await request(app).get(
+      '/api/v1/comics/discover?sort=rating'
+    );
+    assert.equal(badSort.status, 400);
     const badSearch = await request(app).get('/api/v1/manga/search?query=%20');
     assert.equal(badSearch.status, 400);
+  });
+
+  it('proxies the genre, tag, publisher and imprint lookups', async () => {
+    const genres = await request(app).get(
+      '/api/v1/manga/genres?contentRating=safe,suggestive,erotica'
+    );
+    assert.equal(genres.status, 200);
+    assert.deepEqual(calls.at(-1), {
+      method: 'getMangaGenres',
+      args: [{ contentRating: 'safe,suggestive,erotica' }],
+    });
+    const tags = await request(app).get('/api/v1/manga/tags?q=spo&limit=20');
+    assert.equal(tags.status, 200);
+    assert.deepEqual(calls.at(-1)?.args[0], { q: 'spo', limit: 20 });
+    const publishers = await request(app).get('/api/v1/manga/publishers?ids=7');
+    assert.equal(publishers.body[0].name, 'VIZ Media');
+    assert.deepEqual(calls.at(-1)?.args[0], { ids: '7' });
+
+    const comicPublishers = await request(app).get(
+      '/api/v1/comics/publishers?q=dc'
+    );
+    assert.equal(comicPublishers.body[0].id, 2);
+    const imprints = await request(app).get(
+      '/api/v1/comics/imprints?publisher=2'
+    );
+    assert.equal(imprints.body[0].name, 'Vertigo');
+    assert.deepEqual(calls.at(-1)?.args[0], { publisher: '2' });
+    const comicGenres = await request(app).get('/api/v1/comics/genres');
+    assert.equal(comicGenres.body[0].name, 'Super-Hero');
   });
 
   it('maps missing series to 404, scriptorium 400s to 400 and failures to 500', async () => {

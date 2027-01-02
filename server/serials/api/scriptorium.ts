@@ -122,6 +122,45 @@ export interface MangaVolumeMap {
 export interface MangaTag {
   id: number;
   name: string;
+  /** The tag's place in MangaBaka's tree, e.g. "Themes > Sports". */
+  path?: string | null;
+  isGenre?: boolean;
+  seriesCount?: number;
+}
+
+/** A genre for genre cards and pickers: series among the asked content ratings, the cover of its most popular one. */
+export interface MangaGenre extends MangaTag {
+  cover?: MangaCover | null;
+  coverSeriesId?: number | null;
+}
+
+export interface MangaPublisherSummary {
+  id: number;
+  name: string;
+  kind?: string | null;
+  medium?: 'digital' | 'physical' | 'both' | null;
+  seriesCount: number;
+}
+
+export interface ComicPublisher {
+  id: number;
+  name: string;
+  seriesCount: number;
+}
+
+export interface ComicImprint {
+  name: string;
+  publisherId?: number | null;
+  publisher?: string | null;
+  seriesCount: number;
+}
+
+/** A Metron genre with its series count and the newest released cover among its series. */
+export interface ComicGenre {
+  id: number;
+  name: string;
+  seriesCount: number;
+  image?: string | null;
 }
 
 export interface SerialPage<T> {
@@ -220,7 +259,16 @@ class SerialsAPI extends ScriptoriumAPI {
       params: { q, page },
     });
 
-  public getMangaGenres = () => this.request<MangaTag[]>('/v1/manga/genres');
+  public getMangaGenres = (params: Params = {}) =>
+    this.request<MangaGenre[]>('/v1/manga/genres', { params: clean(params) });
+
+  public getMangaTags = (params: Params) =>
+    this.request<MangaTag[]>('/v1/manga/tags', { params: clean(params) });
+
+  public getMangaPublishers = (params: Params) =>
+    this.request<MangaPublisherSummary[]>('/v1/manga/publishers', {
+      params: clean(params),
+    });
 
   public getMangaSeries = (id: number) =>
     this.getResource<MangaSeries>(`/v1/manga/series/${id}`);
@@ -247,6 +295,18 @@ class SerialsAPI extends ScriptoriumAPI {
     this.request<SerialPage<ComicSummary>>('/v1/comics/discover', {
       params: clean(params),
     });
+
+  public getComicPublishers = (params: Params) =>
+    this.request<ComicPublisher[]>('/v1/comics/publishers', {
+      params: clean(params),
+    });
+
+  public getComicImprints = (params: Params) =>
+    this.request<ComicImprint[]>('/v1/comics/imprints', {
+      params: clean(params),
+    });
+
+  public getComicGenres = () => this.request<ComicGenre[]>('/v1/comics/genres');
 
   public searchComics = (q: string, page: number) =>
     this.request<SerialPage<ComicSummary>>('/v1/comics/search', {
@@ -288,6 +348,8 @@ export type SerialsClient = Pick<
   | 'discoverManga'
   | 'searchManga'
   | 'getMangaGenres'
+  | 'getMangaTags'
+  | 'getMangaPublishers'
   | 'getMangaSeries'
   | 'getMangaVolumes'
   | 'getMangaRelated'
@@ -295,6 +357,9 @@ export type SerialsClient = Pick<
   | 'getComicLists'
   | 'getComicList'
   | 'discoverComics'
+  | 'getComicPublishers'
+  | 'getComicImprints'
+  | 'getComicGenres'
   | 'searchComics'
   | 'getComicSeries'
   | 'getComicIssues'

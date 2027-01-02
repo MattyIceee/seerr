@@ -19,6 +19,8 @@ class DiscoverSlider {
       const existingSlider = await sliderRepository.findOne({
         where: {
           type: slider.type,
+          // Fork: several built-in list sliders share a type and differ by list.
+          ...(slider.data ? { data: slider.data } : {}),
         },
       });
 

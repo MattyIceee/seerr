@@ -32,7 +32,7 @@ describe('DiscoverSliderType', () => {
     assert.equal(DiscoverSliderType.MANGA_LIST, 24);
     assert.equal(DiscoverSliderType.COMIC_LIST, 25);
     assert.deepEqual(
-      defaultSliders.slice(-2).map(({ type, order, data }) => ({
+      defaultSliders.slice(13, 15).map(({ type, order, data }) => ({
         type,
         order,
         data,
@@ -47,6 +47,61 @@ describe('DiscoverSliderType', () => {
           type: DiscoverSliderType.COMIC_LIST,
           order: 14,
           data: 'metron-new-this-week',
+        },
+      ]
+    );
+  });
+
+  it('appends the manga and comic genre and filter sliders, and lists that start off', () => {
+    assert.equal(DiscoverSliderType.MANGA_GENRES, 26);
+    assert.equal(DiscoverSliderType.COMIC_GENRES, 27);
+    assert.equal(DiscoverSliderType.MANGA_TAG, 28);
+    assert.equal(DiscoverSliderType.MANGA_PUBLISHER, 29);
+    assert.equal(DiscoverSliderType.COMIC_PUBLISHER, 30);
+    assert.equal(DiscoverSliderType.COMIC_GENRE, 31);
+    assert.deepEqual(
+      defaultSliders.slice(15).map(({ type, enabled, order, data }) => ({
+        type,
+        enabled,
+        order,
+        data,
+      })),
+      [
+        {
+          type: DiscoverSliderType.MANGA_GENRES,
+          enabled: true,
+          order: 15,
+          data: undefined,
+        },
+        {
+          type: DiscoverSliderType.MANGA_LIST,
+          enabled: false,
+          order: 16,
+          data: 'mangabaka-popular-manhwa',
+        },
+        {
+          type: DiscoverSliderType.MANGA_LIST,
+          enabled: false,
+          order: 17,
+          data: 'mangabaka-popular-novels',
+        },
+        {
+          type: DiscoverSliderType.COMIC_GENRES,
+          enabled: true,
+          order: 18,
+          data: undefined,
+        },
+        {
+          type: DiscoverSliderType.COMIC_LIST,
+          enabled: false,
+          order: 19,
+          data: 'metron-coming-soon',
+        },
+        {
+          type: DiscoverSliderType.COMIC_LIST,
+          enabled: false,
+          order: 20,
+          data: 'metron-new-number-ones',
         },
       ]
     );

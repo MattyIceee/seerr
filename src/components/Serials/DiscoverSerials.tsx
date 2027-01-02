@@ -2,12 +2,14 @@ import Button from '@app/components/Common/Button';
 import Header from '@app/components/Common/Header';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
-import SerialFilterSlideover from '@app/components/Serials/SerialFilterSlideover';
+import ComicFilterSlideover from '@app/components/Serials/ComicFilterSlideover';
+import MangaFilterSlideover from '@app/components/Serials/MangaFilterSlideover';
 import SerialGrid from '@app/components/Serials/SerialGrid';
 import {
   countSerialFilters,
-  MANGA_SORTS,
+  DEFAULT_SERIAL_SORT,
   readSerialFilters,
+  SERIAL_SORTS,
   serialBase,
   type SerialMedia,
 } from '@app/components/Serials/serials';
@@ -33,6 +35,11 @@ const messages = defineMessages('components.Serials.DiscoverSerials', {
   rating: 'Highest Rated',
   newest: 'Newest',
   updated: 'Recently Updated',
+  rising: 'Rising',
+  title: 'Title A–Z',
+  name: 'Name A–Z',
+  recent: 'Latest Issue',
+  issues: 'Most Issues',
 });
 
 /**
@@ -77,7 +84,7 @@ const DiscoverSerials = ({ media }: { media: SerialMedia }) => {
       <div className="mb-4 flex flex-col justify-between lg:flex-row lg:items-end">
         <Header>{title}</Header>
         <div className="mt-2 flex flex-grow flex-col sm:flex-row lg:flex-grow-0">
-          {(filterCount > 0 ? media === 'manga' : !!lists?.length) && (
+          {(filterCount > 0 || !!lists?.length) && (
             <div className="mb-2 flex flex-grow sm:mb-0 sm:mr-2 lg:flex-grow-0">
               <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-gray-100 sm:text-sm">
                 <BarsArrowDownIcon className="h-6 w-6" />
@@ -86,13 +93,15 @@ const DiscoverSerials = ({ media }: { media: SerialMedia }) => {
                 <select
                   aria-label={intl.formatMessage(messages.sortBy)}
                   className="rounded-r-only"
-                  value={filters.sort ?? 'popular'}
+                  value={filters.sort ?? DEFAULT_SERIAL_SORT[media]}
                   onChange={(e) => updateQueryParams('sort', e.target.value)}
                   data-testid="serial-sort-select"
                 >
-                  {MANGA_SORTS.map((sort) => (
+                  {SERIAL_SORTS[media].map((sort) => (
                     <option key={sort} value={sort}>
-                      {intl.formatMessage(messages[sort])}
+                      {intl.formatMessage(
+                        messages[sort as keyof typeof messages]
+                      )}
                     </option>
                   ))}
                 </select>
@@ -113,12 +122,19 @@ const DiscoverSerials = ({ media }: { media: SerialMedia }) => {
               )}
             </div>
           )}
-          <SerialFilterSlideover
-            media={media}
-            filters={filters}
-            show={showFilters}
-            onClose={() => setShowFilters(false)}
-          />
+          {media === 'manga' ? (
+            <MangaFilterSlideover
+              filters={filters}
+              show={showFilters}
+              onClose={() => setShowFilters(false)}
+            />
+          ) : (
+            <ComicFilterSlideover
+              filters={filters}
+              show={showFilters}
+              onClose={() => setShowFilters(false)}
+            />
+          )}
           <div className="mb-2 flex flex-grow sm:mb-0 lg:flex-grow-0">
             <Button
               onClick={() => setShowFilters(true)}

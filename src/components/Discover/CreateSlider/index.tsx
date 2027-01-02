@@ -6,6 +6,16 @@ import { sliderTitles } from '@app/components/Discover/constants';
 import MediaSlider from '@app/components/MediaSlider';
 import { WatchProviderSelector } from '@app/components/Selector';
 import SerialListSlider from '@app/components/Serials/SerialListSlider';
+import {
+  ComicGenreSelector,
+  SerialPublisherSelector,
+  SerialTagSelector,
+} from '@app/components/Serials/SerialSelectors';
+import SerialSlider from '@app/components/Serials/SerialSlider';
+import {
+  queryString,
+  serialSliderQuery,
+} from '@app/components/Serials/serialSliders';
 import { encodeURIExtraParams } from '@app/hooks/useDiscover';
 import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
@@ -345,12 +355,48 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
           },
         ]
       : []),
+    ...(settings.currentSettings.mangaEnabled
+      ? [
+          {
+            type: DiscoverSliderType.MANGA_TAG,
+            title: intl.formatMessage(sliderTitles.mangatag),
+            dataUrl: '/api/v1/manga/discover',
+            titlePlaceholderText: intl.formatMessage(
+              messages.slidernameplaceholder
+            ),
+          },
+          {
+            type: DiscoverSliderType.MANGA_PUBLISHER,
+            title: intl.formatMessage(sliderTitles.mangapublisher),
+            dataUrl: '/api/v1/manga/discover',
+            titlePlaceholderText: intl.formatMessage(
+              messages.slidernameplaceholder
+            ),
+          },
+        ]
+      : []),
     ...(settings.currentSettings.comicsEnabled
       ? [
           {
             type: DiscoverSliderType.COMIC_LIST,
             title: intl.formatMessage(sliderTitles.comiclist),
             dataUrl: '/api/v1/comics/lists/$value',
+            titlePlaceholderText: intl.formatMessage(
+              messages.slidernameplaceholder
+            ),
+          },
+          {
+            type: DiscoverSliderType.COMIC_PUBLISHER,
+            title: intl.formatMessage(sliderTitles.comicpublisher),
+            dataUrl: '/api/v1/comics/discover',
+            titlePlaceholderText: intl.formatMessage(
+              messages.slidernameplaceholder
+            ),
+          },
+          {
+            type: DiscoverSliderType.COMIC_GENRE,
+            title: intl.formatMessage(sliderTitles.comicgenre),
+            dataUrl: '/api/v1/comics/discover',
             titlePlaceholderText: intl.formatMessage(
               messages.slidernameplaceholder
             ),
@@ -623,6 +669,41 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
             );
             break;
           }
+          case DiscoverSliderType.MANGA_TAG:
+            dataInput = (
+              <SerialTagSelector
+                inputId="data"
+                isMulti
+                value={values.data}
+                onChange={(value) => setFieldValue('data', value ?? '')}
+              />
+            );
+            break;
+          case DiscoverSliderType.MANGA_PUBLISHER:
+          case DiscoverSliderType.COMIC_PUBLISHER:
+            dataInput = (
+              <SerialPublisherSelector
+                key={`publisher-select-${activeOption.type}`}
+                media={
+                  activeOption.type === DiscoverSliderType.MANGA_PUBLISHER
+                    ? 'manga'
+                    : 'comics'
+                }
+                inputId="data"
+                value={values.data}
+                onChange={(value) => setFieldValue('data', value ?? '')}
+              />
+            );
+            break;
+          case DiscoverSliderType.COMIC_GENRE:
+            dataInput = (
+              <ComicGenreSelector
+                inputId="data"
+                value={values.data}
+                onChange={(value) => setFieldValue('data', value ?? '')}
+              />
+            );
+            break;
           default:
             dataInput = (
               <Field
@@ -648,7 +729,11 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
                   if (
                     sliderType === DiscoverSliderType.BOOK_LIST ||
                     sliderType === DiscoverSliderType.MANGA_LIST ||
-                    sliderType === DiscoverSliderType.COMIC_LIST
+                    sliderType === DiscoverSliderType.COMIC_LIST ||
+                    sliderType === DiscoverSliderType.MANGA_TAG ||
+                    sliderType === DiscoverSliderType.MANGA_PUBLISHER ||
+                    sliderType === DiscoverSliderType.COMIC_PUBLISHER ||
+                    sliderType === DiscoverSliderType.COMIC_GENRE
                   ) {
                     setFieldValue('data', '');
                     setFieldValue('title', '');
@@ -722,7 +807,35 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
                     sliderKey={`preview-${values.title}`}
                     title={values.title}
                     slug={values.data}
+                    onNewTitles={updateResultCount}
                   />
+                ) : activeOption.type === DiscoverSliderType.MANGA_TAG ||
+                  activeOption.type === DiscoverSliderType.MANGA_PUBLISHER ||
+                  activeOption.type === DiscoverSliderType.COMIC_PUBLISHER ||
+                  activeOption.type === DiscoverSliderType.COMIC_GENRE ? (
+                  (() => {
+                    const { media, params } = serialSliderQuery(
+                      activeOption.type === DiscoverSliderType.MANGA_TAG
+                        ? 'mangaTag'
+                        : activeOption.type ===
+                            DiscoverSliderType.MANGA_PUBLISHER
+                          ? 'mangaPublisher'
+                          : activeOption.type ===
+                              DiscoverSliderType.COMIC_PUBLISHER
+                            ? 'comicPublisher'
+                            : 'comicGenre',
+                      values.data
+                    );
+                    return (
+                      <SerialSlider
+                        sliderKey={`preview-${values.title}`}
+                        title={values.title}
+                        url={`/api/v1/${media}/discover?page=1&${queryString(params)}`}
+                        linkUrl={`/discover/${media}?${queryString(params)}`}
+                        onNewTitles={updateResultCount}
+                      />
+                    );
+                  })()
                 ) : (
                   <MediaSlider
                     sliderKey={`preview-${values.title}`}
