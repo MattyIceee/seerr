@@ -13,6 +13,7 @@ import {
 } from '@server/entity/MediaRequest';
 import type { User } from '@server/entity/User';
 import type {
+  CollectionSection,
   ComicSummary,
   MangaSummary,
   SerialsClient,
@@ -48,6 +49,10 @@ export interface SerialCollection {
   members: {
     position: number;
     relation: string;
+    /** Manga: the member's shelf (scriptorium 0.1.34; absent from older ones and for comics). */
+    section?: CollectionSection;
+    /** Manga: on the root's sequel/prequel chain (scriptorium 0.1.34). */
+    mainLine?: boolean;
     series: CollectionCard;
     mediaInfo?: CollectionMemberStatus;
   }[];

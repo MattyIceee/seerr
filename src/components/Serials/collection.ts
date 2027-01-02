@@ -1,4 +1,5 @@
 import { MediaStatus } from '@server/constants/media';
+import type { CollectionSection } from '@server/serials/api/scriptorium';
 import type {
   CollectionMemberStatus,
   SerialCollection,
@@ -46,3 +47,41 @@ export const memberTitle = (member: CollectionMember) =>
   member.series.mediaType === 'manga'
     ? member.series.title
     : member.series.displayName;
+
+/** A manga member's shelf; older scriptorium sends none, so light novels are told apart by format. Comics have none. */
+export const memberSection = (
+  member: CollectionMember
+): CollectionSection | null => {
+  if (member.series.mediaType !== 'manga') {
+    return null;
+  }
+  return (
+    member.section ?? (member.series.format === 'novel' ? 'novel' : 'manga')
+  );
+};
+
+export interface CollectionGroup {
+  /** `null`: comics, one unnamed group. */
+  section: CollectionSection | null;
+  members: CollectionMember[];
+}
+
+/**
+ * Members by section, empty sections left out: sections in the order their first member comes (scriptorium puts the
+ * root's section first), members in scriptorium's order (main line first, then by start date).
+ */
+export const collectionGroups = (
+  members: CollectionMember[]
+): CollectionGroup[] => {
+  const groups: CollectionGroup[] = [];
+  for (const member of members) {
+    const section = memberSection(member);
+    const group = groups.find((other) => other.section === section);
+    if (group) {
+      group.members.push(member);
+    } else {
+      groups.push({ section, members: [member] });
+    }
+  }
+  return groups;
+};

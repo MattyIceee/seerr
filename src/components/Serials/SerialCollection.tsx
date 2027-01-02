@@ -9,10 +9,12 @@ import PageTitle from '@app/components/Common/PageTitle';
 import SerialCard from '@app/components/Serials/SerialCard';
 import { Toggle } from '@app/components/Serials/SerialRequestModal';
 import {
+  collectionGroups,
   collectionPath,
   collectionStatus,
   memberOpen,
   memberTitle,
+  type CollectionGroup,
   type CollectionMember,
 } from '@app/components/Serials/collection';
 import { cardImage, cardYear } from '@app/components/Serials/serials';
@@ -32,6 +34,7 @@ import {
   canRequestSerial,
 } from '@server/books/lib/permissionsExt';
 import { MediaStatus } from '@server/constants/media';
+import type { CollectionSection } from '@server/serials/api/scriptorium';
 import type {
   CollectionRequestResult,
   SerialCollection,
@@ -39,7 +42,7 @@ import type {
 import axios from 'axios';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
@@ -62,15 +65,28 @@ const messages = defineMessages('components.Serials.SerialCollection', {
     '{count, plural, one {# series} other {# series}} could not be requested.',
   failed: 'Something went wrong while requesting {name}.',
   relation_root: 'First',
-  relation_sequel: 'Sequel',
-  relation_prequel: 'Prequel',
-  relation_parent: 'Parent story',
-  relation_main: 'Main story',
-  relation_side_story: 'Side story',
-  relation_spin_off: 'Spin-off',
   relation_volume: 'Volume',
   relation_continuation: 'Continuation',
+  section_manga: 'Manga',
+  section_novel: 'Light Novels',
+  section_artbook: 'Art Books',
+  count_manga: '{count, plural, one {# manga} other {# manga}}',
+  count_novel: '{count, plural, one {# light novel} other {# light novels}}',
+  count_artbook: '{count, plural, one {# art book} other {# art books}}',
+  mainStory: 'Main story',
 });
+
+const SECTION_HEADINGS: Record<CollectionSection, keyof typeof messages> = {
+  manga: 'section_manga',
+  novel: 'section_novel',
+  artbook: 'section_artbook',
+};
+
+const SECTION_COUNTS: Record<CollectionSection, keyof typeof messages> = {
+  manga: 'count_manga',
+  novel: 'count_novel',
+  artbook: 'count_artbook',
+};
 
 type SerialType = 'manga' | 'comic';
 
@@ -112,6 +128,14 @@ export const SerialCollectionCard = ({
     return null;
   }
   const image = collectionImage(data.members);
+  const shelves = collectionGroups(data.members)
+    .filter((group) => group.section)
+    .map((group) =>
+      intl.formatMessage(
+        messages[SECTION_COUNTS[group.section as CollectionSection]],
+        { count: group.members.length }
+      )
+    );
   return (
     <div className="mb-6" data-testid="serial-collection-card">
       <Link href={collectionPath(type, data.rootId)}>
@@ -136,7 +160,17 @@ export const SerialCollectionCard = ({
           )}
           <div className="relative z-10 flex h-full items-center justify-between p-4 text-gray-200 transition duration-300 group-hover:text-white">
             <div>
-              {intl.formatMessage(messages.partOf, { name: data.name })}
+              <div>
+                {intl.formatMessage(messages.partOf, { name: data.name })}
+              </div>
+              {shelves.length > 1 && (
+                <div
+                  className="text-sm text-gray-300"
+                  data-testid="serial-collection-card-sections"
+                >
+                  {shelves.join(' · ')}
+                </div>
+              )}
             </div>
             <Button buttonSize="sm">
               {intl.formatMessage(globalMessages.view)}
@@ -184,12 +218,30 @@ const MemberBadge = ({ member }: { member: CollectionMember }) => {
   ) : null;
 };
 
-const useRelationLabel = () => {
+/** The small line under a member: "Main story" for a manga's main line; comics keep their relation (volume,
+ * continuation). Manga relations aren't shown: they read relative to whichever neighbour the walk came from. */
+const useMemberNote = () => {
   const intl = useIntl();
-  return (relation: string) => {
-    const key = `relation_${relation}` as keyof typeof messages;
-    return messages[key] ? intl.formatMessage(messages[key]) : relation;
+  return (member: CollectionMember): string | undefined => {
+    if (member.series.mediaType === 'manga') {
+      return member.mainLine
+        ? intl.formatMessage(messages.mainStory)
+        : undefined;
+    }
+    const key = `relation_${member.relation}` as keyof typeof messages;
+    return messages[key] ? intl.formatMessage(messages[key]) : member.relation;
   };
+};
+
+/** A group's heading: its section, or "Series" for comics. */
+const useGroupHeading = () => {
+  const intl = useIntl();
+  return (group: CollectionGroup) =>
+    intl.formatMessage(
+      group.section
+        ? messages[SECTION_HEADINGS[group.section]]
+        : messages.series
+    );
 };
 
 const cell =
@@ -215,7 +267,9 @@ const CollectionRequestModalContent = ({
   const intl = useIntl();
   const { addToast } = useToasts();
   const { user } = useUser();
-  const relationLabel = useRelationLabel();
+  const memberNote = useMemberNote();
+  const groupHeading = useGroupHeading();
+  const groups = collectionGroups(collection.members);
   const open = collection.members
     .filter((member) => memberOpen(member.mediaInfo))
     .map((member) => member.series.id);
@@ -321,38 +375,53 @@ const CollectionRequestModalContent = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-700">
-                {collection.members.map((member) => {
-                  const id = member.series.id;
-                  const isOpen = open.includes(id);
-                  const title = memberTitle(member);
-                  const year = cardYear(member.series);
-                  return (
-                    <tr key={id}>
-                      <td className="whitespace-nowrap px-4 py-4">
-                        <Toggle
-                          checked={!isOpen || chosen.includes(id)}
-                          disabled={!isOpen}
-                          label={title}
-                          onChange={() => toggle(id)}
-                        />
-                      </td>
-                      <td className={cell}>
-                        <div className="font-medium">
-                          {title}
-                          {year != null && member.series.mediaType === 'manga'
-                            ? ` (${year})`
-                            : ''}
-                        </div>
-                        <div className="text-xs text-gray-400">
-                          {relationLabel(member.relation)}
-                        </div>
-                      </td>
-                      <td className={cell}>
-                        <MemberBadge member={member} />
-                      </td>
-                    </tr>
-                  );
-                })}
+                {groups.map((group) => (
+                  <Fragment key={group.section ?? 'series'}>
+                    {groups.length > 1 && (
+                      <tr data-testid="serial-collection-request-section">
+                        <th colSpan={3} className={`${headCell} px-4`}>
+                          {groupHeading(group)}
+                        </th>
+                      </tr>
+                    )}
+                    {group.members.map((member) => {
+                      const id = member.series.id;
+                      const isOpen = open.includes(id);
+                      const title = memberTitle(member);
+                      const year = cardYear(member.series);
+                      const note = memberNote(member);
+                      return (
+                        <tr key={id}>
+                          <td className="whitespace-nowrap px-4 py-4">
+                            <Toggle
+                              checked={!isOpen || chosen.includes(id)}
+                              disabled={!isOpen}
+                              label={title}
+                              onChange={() => toggle(id)}
+                            />
+                          </td>
+                          <td className={cell}>
+                            <div className="font-medium">
+                              {title}
+                              {year != null &&
+                              member.series.mediaType === 'manga'
+                                ? ` (${year})`
+                                : ''}
+                            </div>
+                            {note && (
+                              <div className="text-xs text-gray-400">
+                                {note}
+                              </div>
+                            )}
+                          </td>
+                          <td className={cell}>
+                            <MemberBadge member={member} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                ))}
               </tbody>
             </table>
           </div>
@@ -389,6 +458,7 @@ const SerialCollectionDetails = ({ type }: { type: SerialType }) => {
   const seriesId = Number.isInteger(raw) && raw > 0 ? raw : null;
   const { data, error, mutate } = useCollection(type, seriesId);
   const [requesting, setRequesting] = useState(false);
+  const groupHeading = useGroupHeading();
 
   if (!seriesId) {
     return <ErrorPage statusCode={404} />;
@@ -416,6 +486,7 @@ const SerialCollectionDetails = ({ type }: { type: SerialType }) => {
       : '',
   ].filter(Boolean);
   const image = collectionImage(data.members);
+  const groups = collectionGroups(data.members);
 
   return (
     <div
@@ -478,23 +549,32 @@ const SerialCollectionDetails = ({ type }: { type: SerialType }) => {
           </div>
         </div>
       )}
-      <div className="slider-header">
-        <div className="slider-title">
-          <span>{intl.formatMessage(messages.series)}</span>
-        </div>
-      </div>
-      <Slider
-        sliderKey={`${type}-collection`}
-        isLoading={false}
-        isEmpty={data.members.length === 0}
-        placeholder={<TitleCard.Placeholder />}
-        items={data.members.map((member) => (
-          <SerialCard
-            key={`${member.series.mediaType}-${member.series.id}`}
-            item={member.series}
+      {groups.map((group) => (
+        <Fragment key={group.section ?? 'series'}>
+          <div className="slider-header">
+            <div className="slider-title">
+              <span>{groupHeading(group)}</span>
+            </div>
+          </div>
+          <Slider
+            sliderKey={`${type}-collection-${group.section ?? 'series'}`}
+            isLoading={false}
+            isEmpty={group.members.length === 0}
+            placeholder={<TitleCard.Placeholder />}
+            items={group.members.map((member) => (
+              <SerialCard
+                key={`${member.series.mediaType}-${member.series.id}`}
+                item={member.series}
+                note={
+                  member.series.mediaType === 'manga' && member.mainLine
+                    ? intl.formatMessage(messages.mainStory)
+                    : undefined
+                }
+              />
+            ))}
           />
-        ))}
-      />
+        </Fragment>
+      ))}
       <div className="extra-bottom-space relative" />
     </div>
   );
