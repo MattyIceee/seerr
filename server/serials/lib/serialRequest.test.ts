@@ -188,7 +188,103 @@ describe('manga and comic requests', () => {
       toUnit: null,
       extraUnits: [],
       isLoose: true,
+      edition: null,
     });
+  });
+
+  it('passes a collected edition through to Thoth, counted in its own volumes', async () => {
+    const admin = await user('admin@seerr.dev');
+    const request = await requestSerial(
+      MediaType.COMIC,
+      {
+        seriesId: 18166,
+        fromUnit: '1',
+        toUnit: '2',
+        edition: {
+          sourceId: 'metron-3902',
+          name: 'The Walking Dead Compendium',
+          kind: 'compendium',
+          unitCount: 4,
+        },
+      },
+      admin,
+      deps
+    );
+    assert.deepEqual(sent[0].edition, {
+      sourceId: 'metron-3902',
+      name: 'The Walking Dead Compendium',
+      kind: 'compendium',
+      unitCount: 4,
+    });
+    assert.equal(sent[0].unitKind, 'volume');
+    assert.equal(sent[0].rootFolder, '/comics');
+
+    const info = await serialMediaInfo(MediaType.COMIC, 18166);
+    assert.deepEqual(info?.requests[0].serialRequest?.edition, {
+      sourceId: 'metron-3902',
+      name: 'The Walking Dead Compendium',
+      kind: 'compendium',
+      unitCount: 4,
+    });
+    const serial = await getRepository(SerialRequest).findOneByOrFail({
+      request: { id: request.id },
+    });
+    assert.equal(serial.editionKind, 'compendium');
+  });
+
+  it('sends no edition for Standard (left out or kind standard), and leaves out unknown fields', async () => {
+    const admin = await user('admin@seerr.dev');
+    await requestSerial(
+      MediaType.MANGA,
+      {
+        seriesId: 377,
+        edition: {
+          sourceId: 'c-standard',
+          name: 'Standard Edition',
+          kind: 'standard',
+          unitCount: 114,
+        },
+      },
+      admin,
+      deps
+    );
+    await requestSerial(
+      MediaType.MANGA,
+      {
+        seriesId: 377,
+        edition: { name: 'Box Set', kind: 'box_set' },
+      },
+      admin,
+      deps
+    );
+    assert.equal('edition' in sent[0], false);
+    assert.equal(sent[0].unitKind, null);
+    assert.deepEqual(sent[1].edition, { name: 'Box Set', kind: 'box_set' });
+    const info = await serialMediaInfo(MediaType.MANGA, 377);
+    assert.equal(info?.requests[0].serialRequest?.edition, null);
+  });
+
+  it('refuses a malformed edition, or an edition with chapters, issues or loose chapters', async () => {
+    const admin = await user('admin@seerr.dev');
+    const edition = { sourceId: 'c-omnibus', name: '3-in-1', kind: 'omnibus' };
+    for (const body of [
+      { seriesId: 377, edition: { ...edition, kind: 'vizbig' } },
+      { seriesId: 377, edition: { ...edition, name: '' } },
+      { seriesId: 377, edition: { ...edition, sourceId: 'a b;' } },
+      { seriesId: 377, edition, isLoose: true },
+      { seriesId: 377, edition, unitKind: 'chapter' },
+    ]) {
+      await assert.rejects(
+        requestSerial(
+          MediaType.MANGA,
+          body as Parameters<typeof requestSerial>[1],
+          admin,
+          deps
+        ),
+        SerialRequestValidationError
+      );
+    }
+    assert.equal(sent.length, 0);
   });
 
   it('files light novels under the novel folder and never follows a list of units', async () => {
@@ -338,6 +434,16 @@ describe('manga and comic requests', () => {
     await assert.rejects(
       requestSerial(MediaType.COMIC, { seriesId: 160294 }, demo, deps),
       QuotaRestrictedError
+    );
+    await assert.rejects(
+      requestSerial(
+        MediaType.MANGA,
+        { seriesId: 377, edition: { name: 'Box Set', kind: 'box_set' } },
+        demo,
+        deps
+      ),
+      QuotaRestrictedError,
+      'an edition request counts like any series request'
     );
   });
 

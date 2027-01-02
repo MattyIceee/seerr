@@ -91,6 +91,8 @@ const RequestBlock = ({ request, onUpdate }: RequestBlockProps) => {
     request as { serialRequest?: SerialRequestInfo['serialRequest'] }
   ).serialRequest;
   const serialUnitText = [
+    // A collected edition's name first ("Compendium, 1–2"); none = Standard.
+    serialUnits?.edition?.name,
     describeUnits(serialUnits) ||
       (serialUnits?.isLoose ? '' : intl.formatMessage(messages.allUnits)),
     serialUnits?.isLoose ? intl.formatMessage(messages.inProgress) : '',

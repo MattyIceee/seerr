@@ -51,6 +51,20 @@ export const parseSerialToken = (
   };
 };
 
+/**
+ * Thoth's edition folders, `Vagabond (VIZBIG Edition) [mb-377][ed-5521]` (catalog plan §7): their files carry the
+ * series' links like Standard's but are numbered in the edition's own volumes, so they never count as Standard units.
+ * Edition availability comes from Thoth's request status instead.
+ */
+export const isEditionFolder = (
+  series: Pick<KavitaSeries, 'folderPath' | 'lowestFolderPath'>
+) =>
+  [series.folderPath, series.lowestFolderPath].some((path) =>
+    /\[ed-[\w-]+\]/i.test(
+      path?.replace(/\\/g, '/').split('/').filter(Boolean).at(-1) ?? ''
+    )
+  );
+
 export const serialTokenOf = (
   series: Pick<KavitaSeries, 'folderPath' | 'lowestFolderPath'>
 ) =>
@@ -219,6 +233,9 @@ class KavitaSerialsScanner {
         for (let page = 1; !this.cancelled; page++) {
           const series = await kavita.getLibrarySeries(library.id, page);
           for (const item of series) {
+            if (isEditionFolder(item)) {
+              continue;
+            }
             let volumes: KavitaVolume[] | undefined;
             let token = serialTokenOf(item);
             if (!token) {

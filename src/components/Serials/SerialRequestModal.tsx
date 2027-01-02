@@ -1,7 +1,16 @@
 import BookQuotaDisplay from '@app/components/Books/BookRequestModal/BookQuotaDisplay';
 import Alert from '@app/components/Common/Alert';
 import Badge from '@app/components/Common/Badge';
+import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import Modal from '@app/components/Common/Modal';
+import { useEditionKindLabel } from '@app/components/Serials/SerialEditions';
+import {
+  comicVolumeRows,
+  mangaVolumeRows,
+  requestableEditions,
+  toEditionBody,
+  type EditionItem,
+} from '@app/components/Serials/editions';
 import {
   takenUnits,
   toRequestUnits,
@@ -16,6 +25,7 @@ import { Transition } from '@headlessui/react';
 import type { BookQuotaResponse } from '@server/books/interfaces/book';
 import { autoApprovesSerial } from '@server/books/lib/permissionsExt';
 import { MediaRequestStatus } from '@server/constants/media';
+import type { MangaEditionVolumes } from '@server/serials/api/scriptorium';
 import type { ThothProfile, ThothRootFolder } from '@server/serials/api/thoth';
 import type {
   SerialRequestInfo,
@@ -47,6 +57,12 @@ const messages = defineMessages('components.Serials.SerialRequestModal', {
   requested: 'Requested {title}.',
   failed: 'Something went wrong while requesting {title}.',
   nothing: 'Everything here is already requested.',
+  edition: 'Edition',
+  singleIssues: 'Single Issues',
+  standardEdition: 'Standard',
+  wholeEdition: 'The whole edition',
+  contents: 'Contents',
+  volumeTitle: 'Title',
 });
 
 /** One requestable unit: a volume (manga, light novels) or an issue (comics). */
@@ -72,6 +88,11 @@ export interface SerialRequestModalProps {
   held?: SerialUnitInfo[];
   /** Thoth's kind for the series (light novels are manga with format `novel`), for the root folder/profile choice. */
   thothKind?: 'manga' | 'novel' | 'comic';
+  /**
+   * The series' collected editions (catalog plan §7): the edition picker offers "Single Issues" / "Standard" (the
+   * units above, the default) plus each of these; choosing one lists that edition's volumes instead.
+   */
+  editions?: EditionItem[];
   onComplete: () => void;
   onCancel: () => void;
 }
@@ -153,6 +174,8 @@ const unitCell =
   'whitespace-nowrap px-1 py-4 text-sm font-medium leading-5 text-gray-100 md:px-6';
 const detailCell =
   'whitespace-nowrap px-5 py-4 text-sm leading-5 text-gray-200 md:px-6';
+// What a trade collects can be long: it wraps.
+const editionDetailCell = 'px-5 py-4 text-sm leading-5 text-gray-200 md:px-6';
 const statusCell =
   'whitespace-nowrap py-4 pr-2 text-sm leading-5 text-gray-200 md:px-6';
 
@@ -166,15 +189,33 @@ const SerialRequestModalContent = ({
   requests,
   held,
   thothKind,
+  editions,
   onComplete,
   onCancel,
 }: SerialRequestModalProps) => {
   const intl = useIntl();
   const { addToast } = useToasts();
   const { currentSettings } = useSettings();
-  const taken = takenUnits(requests, held);
-  const showLoose = type === 'manga' && units.length > 0 && !!loose;
-  const ordered = units.map((row) => row.unit);
+  const kindLabel = useEditionKindLabel();
+  const choices = requestableEditions(editions ?? []);
+  const [editionId, setEditionId] = useState('');
+  const edition = choices.find((choice) => choice.sourceId === editionId);
+  // A manga edition's books come from their own endpoint; a comic edition carries its volumes.
+  const { data: books, error: booksError } = useSWR<MangaEditionVolumes>(
+    edition?.volumesUrl ?? null
+  );
+  const loadingRows = !!edition?.volumesUrl && !books && !booksError;
+  const rows: SerialUnitRow[] = !edition
+    ? units
+    : edition.volumesUrl
+      ? mangaVolumeRows(books?.volumes ?? [])
+      : comicVolumeRows(edition);
+  // Each edition is its own set of units: only its own requests count, and Kavita's units are Standard's.
+  const taken = edition
+    ? takenUnits(requests, [], edition.sourceId)
+    : takenUnits(requests, held);
+  const showLoose = !edition && type === 'manga' && units.length > 0 && !!loose;
+  const ordered = rows.map((row) => row.unit);
   const open = ordered.filter((unit) => !taken.has(unit));
   const looseOpen = showLoose && !taken.loose;
   const [all, setAll] = useState(false);
@@ -233,19 +274,35 @@ const SerialRequestModalContent = ({
     setWithLoose(!withLoose);
   };
 
+  const chooseEdition = (sourceId: string) => {
+    setEditionId(sourceId);
+    setAll(false);
+    setChosen([]);
+    setWithLoose(false);
+  };
+
   const toggleAll = () => {
     setAll(!all);
     setChosen([]);
     setWithLoose(false);
   };
 
-  const body = () =>
-    all
+  const body = () => {
+    const picked = all
       ? { isLoose: showLoose }
       : { ...toRequestUnits(chosen, ordered), isLoose: withLoose };
+    const editionBody = toEditionBody(edition);
+    // An edition is requested in its own volumes (Thoth: unitKind volume, no loose chapters).
+    return editionBody
+      ? { ...picked, unitKind: 'volume', isLoose: false, edition: editionBody }
+      : picked;
+  };
 
   const canSubmit =
-    !busy && !taken.all && (all || chosen.length > 0 || withLoose);
+    !busy &&
+    !loadingRows &&
+    !taken.all &&
+    (all || chosen.length > 0 || withLoose);
 
   const submit = async () => {
     setBusy(true);
@@ -270,18 +327,40 @@ const SerialRequestModalContent = ({
   };
 
   const allLabel = intl.formatMessage(
-    type === 'comic'
-      ? messages.allIssues
-      : units.length
+    edition
+      ? rows.length
         ? messages.allVolumes
-        : messages.wholeSeries
+        : messages.wholeEdition
+      : type === 'comic'
+        ? messages.allIssues
+        : units.length
+          ? messages.allVolumes
+          : messages.wholeSeries
   );
   const label = (unit: string) =>
-    type === 'comic'
+    type === 'comic' && !edition
       ? intl.formatMessage(messages.issueNumber, { number: unit })
       : intl.formatMessage(messages.volumeNumber, { volume: unit });
-  // Manga with volumes get TV's middle column (chapter ranges); comics have only the issue and its status.
-  const showChapters = type === 'manga' && units.length > 0;
+  // Manga with volumes get TV's middle column (chapter ranges); comics have only the issue and its status. An
+  // edition's volumes show what they collect (comics) or their subtitle (manga) there.
+  const showChapters = edition
+    ? rows.some((row) => row.detail)
+    : type === 'manga' && units.length > 0;
+  const detailHeader = intl.formatMessage(
+    !edition
+      ? messages.chapters
+      : type === 'comic'
+        ? messages.contents
+        : messages.volumeTitle
+  );
+  const editionLabel = (choice: EditionItem) =>
+    [
+      choice.name,
+      kindLabel(choice.kind),
+      [choice.publisher, choice.year].filter(Boolean).join(', '),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   const nothingChosen = !all && chosen.length === 0 && !withLoose;
 
   return (
@@ -306,13 +385,39 @@ const SerialRequestModalContent = ({
         busy
           ? messages.requesting
           : nothingChosen && !taken.all
-            ? type === 'comic'
+            ? type === 'comic' && !edition
               ? messages.selectIssues
               : messages.selectVolumes
             : messages.requestButton
       )}
       okButtonType="primary"
     >
+      {choices.length > 0 && (
+        <div className="mb-2 mt-6">
+          <label htmlFor="serial-edition">
+            {intl.formatMessage(messages.edition)}
+          </label>
+          <select
+            id="serial-edition"
+            data-testid="serial-edition-picker"
+            value={editionId}
+            onChange={(event) => chooseEdition(event.target.value)}
+          >
+            <option value="">
+              {intl.formatMessage(
+                type === 'comic'
+                  ? messages.singleIssues
+                  : messages.standardEdition
+              )}
+            </option>
+            {choices.map((choice) => (
+              <option key={choice.sourceId} value={choice.sourceId}>
+                {editionLabel(choice)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {autoApprove && !taken.all && (
         <div className="mt-6">
           <Alert
@@ -324,7 +429,9 @@ const SerialRequestModalContent = ({
       {(quota?.limit ?? 0) > 0 && !taken.all && (
         <BookQuotaDisplay quota={quota} />
       )}
-      {taken.all ? (
+      {loadingRows ? (
+        <LoadingSpinner />
+      ) : taken.all ? (
         <p>{intl.formatMessage(messages.nothing)}</p>
       ) : (
         <div className="flex flex-col">
@@ -346,9 +453,7 @@ const SerialRequestModalContent = ({
                       </th>
                       <th className={`${headCell} px-1`}>{allLabel}</th>
                       {showChapters && (
-                        <th className={`${headCell} px-5`}>
-                          {intl.formatMessage(messages.chapters)}
-                        </th>
+                        <th className={`${headCell} px-5`}>{detailHeader}</th>
                       )}
                       <th className={`${headCell} px-2`}>
                         {intl.formatMessage(globalMessages.status)}
@@ -356,7 +461,7 @@ const SerialRequestModalContent = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-700">
-                    {units.map((row) => {
+                    {rows.map((row) => {
                       const status = taken.statusOf(row.unit);
                       return (
                         <tr key={row.unit}>
@@ -374,7 +479,13 @@ const SerialRequestModalContent = ({
                           </td>
                           <td className={unitCell}>{label(row.unit)}</td>
                           {showChapters && (
-                            <td className={detailCell}>{row.detail}</td>
+                            <td
+                              className={
+                                edition ? editionDetailCell : detailCell
+                              }
+                            >
+                              {row.detail}
+                            </td>
                           )}
                           <td className={statusCell}>
                             <StatusBadge status={status} />

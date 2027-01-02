@@ -229,6 +229,134 @@ export interface ComicListEntry {
   }[];
 }
 
+/** What an edition is: Thoth's edition kinds (thoth-vault `src/editions.rs`), scriptorium's `EditionKind`. */
+export const EDITION_KINDS = [
+  'standard',
+  'colour',
+  'omnibus',
+  'kanzenban',
+  'deluxe',
+  'definitive',
+  'new_edition',
+  'box_set',
+  'tpb',
+  'hardcover',
+  'compendium',
+] as const;
+
+export type EditionKind = (typeof EDITION_KINDS)[number];
+
+/** A run of issue numbers: `from` = `to` for a single issue. */
+export interface IssueRange {
+  from: string;
+  to: string;
+}
+
+/** The issues of one series a collected volume reprints. */
+export interface CollectedContents {
+  seriesName: string;
+  cvId?: number | null;
+  thisSeries: boolean;
+  numbers: string[];
+  ranges: IssueRange[];
+  /** "#1–6, #8". */
+  label: string;
+}
+
+/** One volume (book) of a collected comic edition, in the edition's own numbering. */
+export interface CollectedVolume {
+  number: string;
+  title?: string | null;
+  coverDate?: string | null;
+  storeDate?: string | null;
+  isbn?: string | null;
+  image?: string | null;
+  cvIssueId?: number | null;
+  /** Empty when the source's reprint list for it isn't known. */
+  contents: CollectedContents[];
+  /** "Absolute Carnage (2019) #1–5; Venom (2018) #16–20"; null with no contents. */
+  label?: string | null;
+  /** False = what it reprints is unknown (`contents` empty). Older scriptorium leaves it out. */
+  contentsKnown?: boolean;
+}
+
+/** A trade paperback, hardcover, omnibus or compendium line collecting a comic series. */
+export interface ComicEdition {
+  /** Thoth's `edition.sourceId`: the trade series' ComicVine volume ID, else `metron-<id>` / `gcd-<id>`. */
+  sourceId: string;
+  name: string;
+  kind: EditionKind;
+  publisher?: string | null;
+  year?: number | null;
+  unitCount?: number | null;
+  collects: IssueRange[];
+  /** "#1–54". */
+  collectsLabel?: string | null;
+  volumes: CollectedVolume[];
+  /** Where this edition came from; older scriptorium leaves it out (then the list's `source`). */
+  source?: 'gcd' | 'metron' | string;
+}
+
+/** `GET /v1/comics/series/{cvId}/editions` (scriptorium 0.1.31). */
+export interface ComicEditionList {
+  cvId: number;
+  /** `gcd`, `metron` or `none`. */
+  source: string;
+  /** False when the source may be missing trades. */
+  complete: boolean;
+  editions: ComicEdition[];
+  credits: { name: string; url: string }[];
+}
+
+/** One English publisher edition of a manga series (MangaBaka collections, mediums folded). */
+export interface MangaEdition {
+  /** Thoth's `edition.sourceId`: a MangaBaka collection ID. */
+  sourceId: string;
+  sourceIds: string[];
+  name: string;
+  kind: EditionKind;
+  kindDefaulted: boolean;
+  publisher?: string | null;
+  medium?: string | null;
+  mediums: string[];
+  status?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  unitCount?: number | null;
+  volumesEach?: number | null;
+  /** "≈ 3 volumes each". */
+  volumesNote?: string | null;
+}
+
+/** `GET /v1/manga/series/{mbId}/editions` (scriptorium 0.1.31): Standard first. */
+export interface MangaEditionList {
+  mbId: number;
+  editions: MangaEdition[];
+  credits: { name: string; url: string; license?: string | null }[];
+}
+
+/** One book of a manga edition, in the edition's own numbering. */
+export interface MangaEditionBook {
+  /** "1", "1-5". */
+  number: string;
+  countType: string;
+  subtitle?: string | null;
+  releaseDate?: string | null;
+  isbn?: string | null;
+  pages?: number | null;
+  sortNumber?: number | null;
+  cover?: MangaCover | null;
+}
+
+/** `GET /v1/manga/series/{mbId}/editions/{id}/volumes` (scriptorium 0.1.31). */
+export interface MangaEditionVolumes {
+  mbId: number;
+  collectionId: string;
+  edition: MangaEdition | null;
+  volumes: MangaEditionBook[];
+  credits: { name: string; url: string; license?: string | null }[];
+}
+
 type Params = Record<string, string | number | undefined>;
 
 const clean = (params: Params) =>
@@ -282,6 +410,14 @@ class SerialsAPI extends ScriptoriumAPI {
   public getMangaCollection = (id: number) =>
     this.getResource<MangaCollection>(`/v1/manga/series/${id}/collection`);
 
+  public getMangaEditions = (id: number) =>
+    this.getResource<MangaEditionList>(`/v1/manga/series/${id}/editions`);
+
+  public getMangaEditionVolumes = (id: number, editionId: string) =>
+    this.getResource<MangaEditionVolumes>(
+      `/v1/manga/series/${id}/editions/${encodeURIComponent(editionId)}/volumes`
+    );
+
   public getComicLists = () =>
     this.request<SerialListSummary[]>('/v1/comics/lists');
 
@@ -324,6 +460,9 @@ class SerialsAPI extends ScriptoriumAPI {
 
   public getComicCollection = (cvId: number) =>
     this.getResource<ComicCollection>(`/v1/comics/series/${cvId}/collection`);
+
+  public getComicEditions = (cvId: number) =>
+    this.getResource<ComicEditionList>(`/v1/comics/series/${cvId}/editions`);
 }
 
 /**
@@ -354,6 +493,8 @@ export type SerialsClient = Pick<
   | 'getMangaVolumes'
   | 'getMangaRelated'
   | 'getMangaCollection'
+  | 'getMangaEditions'
+  | 'getMangaEditionVolumes'
   | 'getComicLists'
   | 'getComicList'
   | 'discoverComics'
@@ -365,6 +506,7 @@ export type SerialsClient = Pick<
   | 'getComicIssues'
   | 'getComicRelated'
   | 'getComicCollection'
+  | 'getComicEditions'
 >;
 
 export default SerialsAPI;

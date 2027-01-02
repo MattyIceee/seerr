@@ -20,6 +20,12 @@ import {
   serialCollection,
   type CollectionRequestBody,
 } from '@server/serials/lib/collection';
+import {
+  EditionIdSchema,
+  comicEditions,
+  mangaEditionVolumes,
+  mangaEditions,
+} from '@server/serials/lib/editions';
 import { serialMediaInfo } from '@server/serials/lib/mediaInfo';
 import {
   SerialNotFoundError,
@@ -348,6 +354,20 @@ export const createMangaRoutes = (
     '/series/:id/collection/request',
     collectionRequestRoute(MediaType.MANGA, createClient, createThoth)
   );
+  // Collected Editions (catalog plan §7): none (scriptorium 404/503) is an empty list.
+  get('/series/:id/editions', 'manga editions', (client, req) =>
+    mangaEditions(client, parse(IdSchema, req.params.id))
+  );
+  get(
+    '/series/:id/editions/:editionId/volumes',
+    'manga edition volumes',
+    (client, req) =>
+      mangaEditionVolumes(
+        client,
+        parse(IdSchema, req.params.id),
+        parse(EditionIdSchema, req.params.editionId)
+      )
+  );
   routes.post(
     '/request',
     requestRoute(MediaType.MANGA, createClient, createThoth)
@@ -439,6 +459,10 @@ export const createComicRoutes = (
   routes.post(
     '/series/:id/collection/request',
     collectionRequestRoute(MediaType.COMIC, createClient, createThoth)
+  );
+  // Collected Editions (catalog plan §7): trades, hardcovers, omnibuses, compendiums; none is an empty list.
+  get('/series/:id/editions', 'comic editions', (client, req) =>
+    comicEditions(client, parse(IdSchema, req.params.id))
   );
   routes.post(
     '/request',

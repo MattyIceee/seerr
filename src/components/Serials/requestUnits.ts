@@ -78,15 +78,30 @@ const STATUS_ORDER = [
 const best = (statuses: MediaRequestStatus[]) =>
   statuses.sort((a, b) => STATUS_ORDER.indexOf(b) - STATUS_ORDER.indexOf(a))[0];
 
+/** Whether a request is for this edition: `undefined` = Standard (no edition), else scriptorium's edition id. */
+export const isForEdition = (
+  units: Units | null | undefined,
+  edition?: string
+) =>
+  edition === undefined
+    ? !units?.edition
+    : units?.edition?.sourceId === edition;
+
 /**
  * Which units the series' live requests already cover or Kavita already holds, so the request modal shows them on
  * and disabled (design §8.7), and the status of each (for its badge; a unit in Kavita counts as completed).
+ * Each collected edition is its own set of units (catalog plan §7): only requests for `edition` count (left out =
+ * Standard), and Kavita's units are Standard's (its scanner skips edition folders).
  */
 export const takenUnits = (
   requests: SerialRequestInfo[] = [],
-  units: SerialUnitInfo[] = []
+  units: SerialUnitInfo[] = [],
+  edition?: string
 ) => {
-  const held = units.filter((unit) => unit.status === MediaStatus.AVAILABLE);
+  const held =
+    edition === undefined
+      ? units.filter((unit) => unit.status === MediaStatus.AVAILABLE)
+      : [];
   const inKavita = (unit: string) =>
     held.some(
       (row) =>
@@ -99,7 +114,8 @@ export const takenUnits = (
     .filter(
       (request): request is SerialRequestInfo & { serialRequest: Units } =>
         !!request.serialRequest
-    );
+    )
+    .filter((request) => isForEdition(request.serialRequest, edition));
   const all = live.some((request) => isWholeSeries(request.serialRequest));
   const statusOf = (unit: string): MediaRequestStatus | undefined =>
     inKavita(unit)

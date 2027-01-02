@@ -51,6 +51,23 @@ class SerialRequest {
   @Column({ nullable: true, type: 'int' })
   public tradeCvIssueId?: number | null;
 
+  /**
+   * The collected edition requested (catalog plan §7): scriptorium's edition id (ComicVine volume, `metron-…`/`gcd-…`,
+   * or MangaBaka collection), its name, Thoth's kind and volume count. All null = the Standard edition (single issues /
+   * standard volumes). Sent to Thoth as `edition`; the request's units are then the edition's own volumes.
+   */
+  @Column({ nullable: true, type: 'varchar' })
+  public editionSourceId?: string | null;
+
+  @Column({ nullable: true, type: 'varchar' })
+  public editionName?: string | null;
+
+  @Column({ nullable: true, type: 'varchar' })
+  public editionKind?: string | null;
+
+  @Column({ nullable: true, type: 'int' })
+  public editionUnitCount?: number | null;
+
   @Column({ nullable: true, type: 'int' })
   public thothRequestId?: number | null;
 
