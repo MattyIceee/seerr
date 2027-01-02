@@ -5,6 +5,7 @@ import {
   issueTypeLabel,
 } from '@app/components/IssueModal/constants';
 import { isIssueTypeOffered } from '@app/components/IssueModal/issueTypes';
+import { serialImageUrl } from '@app/components/Serials/serialImage';
 import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
 import { Permission, useUser } from '@app/hooks/useUser';
@@ -217,7 +218,10 @@ const CreateIssueModal = ({
               data && 'backdropPath' in data
                 ? `https://image.tmdb.org/t/p/w1920_and_h800_multi_faces/${data.backdropPath}`
                 : data && 'bannerImage' in data && data.bannerImage
-                  ? data.bannerImage
+                  ? serialImageUrl(
+                      data.bannerImage,
+                      settings.currentSettings.cacheImages
+                    )
                   : undefined
             }
           >

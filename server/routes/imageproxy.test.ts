@@ -86,6 +86,68 @@ describe('GET /imageproxy/:type/*path', () => {
     assert.strictEqual(getImageMock.mock.callCount(), 1);
   });
 
+  it('serves manga and comic images from allowlisted hosts only', async () => {
+    for (const path of [
+      '/imageproxy/metron/media/issue/2021/01/21/xmen-103.jpg',
+      '/imageproxy/comicvine/a/uploads/scale_small/0/3125/9714069-her1.jpg',
+      '/imageproxy/mangabaka/imgproxy/plain/x250@1/aHR0cHM6Ly9pbWFnZXM',
+      '/imageproxy/mangabaka-images/5/6/a/0/ab1f/e51e1f413913',
+      '/imageproxy/mangabaka-org/plain/w300/aHR0cHM6Ly9pbWFnZXM.webp',
+      '/imageproxy/anilist/file/anilistcdn/media/manga/banner/30013-x.jpg',
+    ]) {
+      assert.strictEqual(await getRawPath(path), 200, path);
+    }
+    assert.strictEqual(getImageMock.mock.callCount(), 6);
+
+    for (const path of [
+      '/imageproxy/mangabaka.org/plain/x.jpg',
+      '/imageproxy/s4.anilist.co/file/x.jpg',
+      '/imageproxy/toString/x.jpg',
+      '/imageproxy/__proto__/x.jpg',
+    ]) {
+      assert.strictEqual(await getRawPath(path), 400, path);
+    }
+    assert.strictEqual(getImageMock.mock.callCount(), 6);
+  });
+
+  it('sends the application URL as Referer to MangaBaka only', async () => {
+    getSettings().main.applicationUrl = 'https://seerr.example.com';
+    const seen = new Map<string, unknown>();
+    const recordReferer = async function (this: ImageProxy, imagePath: string) {
+      const headers = (
+        this as unknown as { axios: { defaults: { headers: object } } }
+      ).axios.defaults.headers as Record<string, unknown>;
+      seen.set(imagePath, headers.Referer);
+      return {
+        imageBuffer: Buffer.from('fake-image-bytes'),
+        meta: {
+          revalidateAfter: 3600,
+          curRevalidate: 3600,
+          isStale: false,
+          etag: 'mock-etag',
+          extension: 'jpeg',
+          cacheKey: imagePath,
+          cacheMiss: true,
+        },
+      };
+    };
+    getImageMock.mock.mockImplementationOnce(recordReferer, 0);
+    getImageMock.mock.mockImplementationOnce(recordReferer, 1);
+
+    try {
+      await request(app).get('/imageproxy/mangabaka-images/a/b/referer-check');
+      await request(app).get('/imageproxy/metron/media/referer-check.jpg');
+    } finally {
+      getSettings().main.applicationUrl = '';
+    }
+
+    assert.strictEqual(
+      seen.get('/a/b/referer-check'),
+      'https://seerr.example.com'
+    );
+    assert.strictEqual(seen.get('/media/referer-check.jpg'), undefined);
+  });
+
   it('rejects dot segments', async () => {
     for (const path of [
       '/imageproxy/tmdb/t/p/w500/./x.jpg',

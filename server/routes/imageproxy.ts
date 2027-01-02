@@ -1,6 +1,8 @@
 import ImageProxy from '@server/lib/imageproxy';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
+import { isSerialImageProxyType } from '@server/serials/imageHosts';
+import { serialImageProxy } from '@server/serials/lib/imageProxies';
 import { Router } from 'express';
 
 const router = Router();
@@ -11,7 +13,9 @@ const isAllowedSegment = (segment: string) =>
   segment !== '.' &&
   segment !== '..' &&
   (/^[\w.-]+$/.test(segment) ||
-    /^w\d+_filter\(duotone,[\da-f]{6},[\da-f]{6}\)$/i.test(segment));
+    /^w\d+_filter\(duotone,[\da-f]{6},[\da-f]{6}\)$/i.test(segment) ||
+    // MangaBaka cover sizes (fork)
+    /^x\d+@\d+$/.test(segment));
 
 // Delay the initialization of ImageProxy instances until the proxy (if any) is properly configured
 let _tmdbImageProxy: ImageProxy;
@@ -89,6 +93,8 @@ router.get<{
       imageData = await initTvdbImageProxy().getImage(imagePath);
     } else if (req.params.type === 'hardcover') {
       imageData = await initHardcoverImageProxy().getImage(imagePath);
+    } else if (isSerialImageProxyType(req.params.type)) {
+      imageData = await serialImageProxy(req.params.type).getImage(imagePath);
     } else {
       logger.error('Unsupported image type', {
         imagePath,

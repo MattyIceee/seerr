@@ -29,6 +29,7 @@ import { getSettings } from '@server/lib/settings';
 import watchlistSync from '@server/lib/watchlistsync';
 import logger from '@server/logger';
 import { syncSerialRequests } from '@server/serials/lib/dispatch';
+import { SERIAL_IMAGE_CACHE_KEYS } from '@server/serials/lib/imageProxies';
 import { kavitaSerialsScanner } from '@server/serials/scanners/kavita';
 import schedule from 'node-schedule';
 
@@ -422,6 +423,7 @@ export const startJobs = (): void => {
       ImageProxy.clearCache('tmdb');
       ImageProxy.clearCache('tvdb');
       ImageProxy.clearCache('hardcover');
+      SERIAL_IMAGE_CACHE_KEYS.forEach((key) => ImageProxy.clearCache(key));
 
       // Clean users avatar image cache
       ImageProxy.clearCache('avatar');

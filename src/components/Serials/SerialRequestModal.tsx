@@ -6,6 +6,8 @@ import {
   takenUnits,
   toRequestUnits,
 } from '@app/components/Serials/requestUnits';
+import { serialImageUrl } from '@app/components/Serials/serialImage';
+import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
@@ -169,6 +171,7 @@ const SerialRequestModalContent = ({
 }: SerialRequestModalProps) => {
   const intl = useIntl();
   const { addToast } = useToasts();
+  const { currentSettings } = useSettings();
   const taken = takenUnits(requests, held);
   const showLoose = type === 'manga' && units.length > 0 && !!loose;
   const ordered = units.map((row) => row.unit);
@@ -289,7 +292,12 @@ const SerialRequestModalContent = ({
           : messages.requestMangaTitle
       )}
       subTitle={title}
-      backdrop={backdrop ?? undefined}
+      // Modal's backdrop image is TMDB-typed; a proxied path passes through it unchanged.
+      backdrop={
+        backdrop
+          ? serialImageUrl(backdrop, currentSettings.cacheImages)
+          : undefined
+      }
       backgroundClickable
       onCancel={onCancel}
       onOk={() => submit()}
